@@ -297,10 +297,12 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       }
 
       const engine = createEngineForGame(ctx.internal.state.selectedGame);
+      ctx.internal.engine?.cleanup?.();
       ctx.internal.engine = engine;
       ctx.internal.state.status = 'playing';
       for (const p of ctx.internal.state.players) {
         p.presence = 'playing';
+        p.score = 0;
       }
 
       const gameCtx = roomManager.buildGameContext(ctx.internal, emitters);

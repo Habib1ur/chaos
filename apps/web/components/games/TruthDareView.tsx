@@ -26,6 +26,16 @@ export function TruthDareView({
   const [subType, setSubType] = useState<'truth' | 'dare'>('truth');
   const [subText, setSubText] = useState('');
   const [subFeedback, setSubFeedback] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const emitAction = (action: string, data?: unknown) => {
+    setActionError(null);
+    socket.emit('game:action', { action, data }, (res) => {
+      if (!res?.ok && res?.error) {
+        setActionError(res.error);
+      }
+    });
+  };
 
   const submitCustomPrompt = (e: React.FormEvent) => {
     e.preventDefault();
@@ -142,7 +152,7 @@ export function TruthDareView({
                 {room.settings.allowSkip && (
                   <button
                     type="button"
-                    onClick={() => socket.emit('game:action', { action: 'skip' })}
+                    onClick={() => emitAction('skip')}
                     className="chaos-btn-secondary"
                   >
                     <SkipForward className="w-4 h-4" />
@@ -151,12 +161,17 @@ export function TruthDareView({
                 )}
                 <button
                   type="button"
-                  onClick={() => socket.emit('game:action', { action: 'pass' })}
+                  onClick={() => emitAction('pass')}
                   className="chaos-btn-secondary"
                 >
                   Pass
                 </button>
               </div>
+            )}
+            {actionError && (
+              <p className="text-sm text-arcade-error font-medium" role="alert">
+                {actionError}
+              </p>
             )}
           </div>
         )}

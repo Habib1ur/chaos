@@ -67,6 +67,9 @@ export class PartyGamesEngine implements GameEngine<PartyGameState> {
     playerId: string,
     payload: unknown
   ): { ok: boolean; error?: string } {
+    if (this.state.phase !== 'prompt') {
+      return { ok: false, error: 'Submissions are only allowed during the prompt phase.' };
+    }
     if (this.gameId === 'two-truths-lie') {
       if (this.state.storytellerId !== playerId) {
         return { ok: false, error: 'Only the active storyteller can submit statements.' };

@@ -28,7 +28,7 @@ export class TruthDareEngine implements GameEngine<TruthDareState> {
       lastOutcome: null,
       skipsUsed: {},
       pendingSubmissionsCount: 0,
-      endsAt: Date.now() + ctx.settings.timerSeconds * 1000,
+      endsAt: ctx.settings.timerSeconds > 0 ? Date.now() + ctx.settings.timerSeconds * 1000 : null,
     };
     return this.getPublicState();
   }
@@ -66,7 +66,8 @@ export class TruthDareEngine implements GameEngine<TruthDareState> {
       this.state.choice = choice;
       this.state.currentPrompt = prompt;
       this.state.phase = 'performing';
-      this.state.endsAt = Date.now() + ctx.settings.timerSeconds * 1000;
+      this.state.endsAt =
+        ctx.settings.timerSeconds > 0 ? Date.now() + ctx.settings.timerSeconds * 1000 : null;
       ctx.broadcastState(this.getPublicState());
       return { ok: true };
     }
@@ -146,7 +147,8 @@ export class TruthDareEngine implements GameEngine<TruthDareState> {
       this.state.activePlayerId = nextPlayer?.id ?? null;
       this.state.choice = null;
       this.state.currentPrompt = null;
-      this.state.endsAt = Date.now() + ctx.settings.timerSeconds * 1000;
+      this.state.endsAt =
+        ctx.settings.timerSeconds > 0 ? Date.now() + ctx.settings.timerSeconds * 1000 : null;
       ctx.broadcastState(this.getPublicState());
       return { ok: true };
     }
