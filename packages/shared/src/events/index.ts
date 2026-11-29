@@ -4,6 +4,7 @@ import type {
   ChatMessage,
   GameResultSummary,
   IceServerConfig,
+  ImposterPrivateState,
   KingsPrivateState,
   PlayerInfo,
   ReactionPayload,
@@ -44,6 +45,7 @@ export interface ClientToServerEvents {
         playerId: string;
         gameState: ActiveGameState | null;
         kingsPrivate?: KingsPrivateState | null;
+        imposterPrivate?: ImposterPrivateState | null;
       }>
     ) => void
   ) => void;
@@ -78,6 +80,7 @@ export interface ServerToClientEvents {
   'game:started': (state: ActiveGameState) => void;
   'game:updated': (state: ActiveGameState) => void;
   'game:kings:private': (state: KingsPrivateState) => void;
+  'game:imposter:private': (state: ImposterPrivateState) => void;
   'game:results': (summary: GameResultSummary) => void;
   'chat:message': (message: ChatMessage) => void;
   'reaction:received': (reaction: ReactionPayload) => void;

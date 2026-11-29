@@ -12,10 +12,12 @@ import {
   type ChatMessage,
   type ClientToServerEvents,
   type GameId,
+  type ImposterSettings,
   type ServerToClientEvents,
 } from '@chaos/shared';
 import { createEngineForGame, type InternalRoom, type RoomManager } from '../rooms/roomManager';
 import { KingsGameEngine } from '../games/kings-game/kingsGameEngine';
+import { ImposterEngine } from '../games/imposter/imposterEngine';
 import { isContentSafe, sanitizeText } from '../utils/moderation';
 import { VoiceManager } from '../voice/voiceManager';
 
@@ -136,6 +138,10 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       if (res.room.engine instanceof KingsGameEngine) {
         kingsPrivate = res.room.engine.getPrivateState(res.playerId);
       }
+      let imposterPrivate = null;
+      if (res.room.engine instanceof ImposterEngine) {
+        imposterPrivate = res.room.engine.getPrivateState(res.playerId);
+      }
 
       cb({
         ok: true,
@@ -144,6 +150,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
           playerId: res.playerId,
           gameState: res.gameState,
           kingsPrivate,
+          imposterPrivate,
         },
       });
     });
@@ -194,9 +201,30 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         cb?.({ ok: false, error: 'Invalid room settings.' });
         return;
       }
+      const mergedImposter = parsed.data.imposterSettings
+        ? {
+            ...(ctx.internal.state.settings.imposterSettings ?? {
+              mode: 'classic' as const,
+              imposterCount: 'auto' as const,
+              clueRounds: 2 as const,
+              clueDurationSeconds: 30 as const,
+              discussionDurationSeconds: 60 as const,
+              votingDurationSeconds: 30 as const,
+              category: 'all' as const,
+              difficulty: 'mixed' as const,
+              anonymousVoting: true,
+              revealEliminatedRole: true,
+              finalImposterGuess: true,
+              customWords: [],
+            }),
+            ...parsed.data.imposterSettings,
+          } as ImposterSettings
+        : ctx.internal.state.settings.imposterSettings;
+
       ctx.internal.state.settings = {
         ...ctx.internal.state.settings,
         ...parsed.data,
+        imposterSettings: mergedImposter,
       };
       io.to(ctx.internal.state.code).emit('room:updated', ctx.internal.state);
       cb?.({ ok: true });
@@ -329,7 +357,21 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         return;
       }
 
-      const engine = createEngineForGame(ctx.internal.state.selectedGame);
+      if (ctx.internal.state.selectedGame === 'imposter') {
+        const unready = ctx.internal.state.players.filter((p) => !p.isHost && !p.isReady);
+        if (unready.length > 0) {
+          cb?.({
+            ok: false,
+            error: `Waiting for ${unready.map((p) => p.nickname).join(', ')} to ready up.`,
+          });
+          return;
+        }
+      }
+
+      const engine = createEngineForGame(
+        ctx.internal.state.selectedGame,
+        ctx.internal.imposterUsedWords
+      );
       ctx.internal.engine?.cleanup?.();
       ctx.internal.engine = engine;
       ctx.internal.state.status = 'playing';

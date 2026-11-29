@@ -4,6 +4,7 @@ import type {
   GameId,
   ReactionEmoji,
 } from '../constants/games';
+import type { ImposterCategoryId, ImposterWordDifficulty } from '../constants/imposterWords';
 
 export type RoomVisibility = 'public' | 'private' | 'invite-only';
 
@@ -44,6 +45,7 @@ export interface RoomSettings {
   anonymousMode: 'classic' | 'spotlight';
   revealAuthorsInAnonymous: boolean;
   noConsecutiveKing: boolean;
+  imposterSettings?: ImposterSettings;
 }
 
 export interface ChatMessage {
@@ -264,11 +266,108 @@ export interface PartyGameState {
   endsAt: number | null;
 }
 
+export type ImposterMode = 'classic' | 'undercover' | 'spy';
+
+export type ImposterPhase =
+  | 'ROLE_ASSIGNMENT'
+  | 'CLUE_PHASE'
+  | 'DISCUSSION_PHASE'
+  | 'VOTING_PHASE'
+  | 'REVOTE_PHASE'
+  | 'ELIMINATION_PHASE'
+  | 'FINAL_GUESS_PHASE'
+  | 'RESULTS_PHASE';
+
+export interface ImposterSettings {
+  mode: ImposterMode;
+  imposterCount: 'auto' | 1 | 2 | 3;
+  clueRounds: 1 | 2 | 3;
+  clueDurationSeconds: 20 | 30 | 45;
+  discussionDurationSeconds: 30 | 60 | 90;
+  votingDurationSeconds: 20 | 30 | 45;
+  category: ImposterCategoryId | 'all' | 'custom';
+  difficulty: ImposterWordDifficulty | 'mixed';
+  anonymousVoting: boolean;
+  revealEliminatedRole: boolean;
+  finalImposterGuess: boolean;
+  customWords: string[];
+}
+
+export interface ImposterClueEntry {
+  id: string;
+  round: number;
+  playerId: string;
+  playerName: string;
+  avatarId: string;
+  clue: string;
+  skipped: boolean;
+  submittedAt: number;
+}
+
+export interface ImposterEliminationInfo {
+  playerId: string;
+  nickname: string;
+  avatarId: string;
+  role: 'innocent' | 'imposter' | null;
+  wasImposter: boolean | null;
+  voteCounts: Record<string, number>;
+  votersByTarget?: Record<string, string[]>;
+}
+
+export interface ImposterAward {
+  title: string;
+  playerId: string;
+  nickname: string;
+  description: string;
+}
+
+export interface ImposterState {
+  gameId: 'imposter';
+  mode: ImposterMode;
+  phase: ImposterPhase;
+  round: number;
+  totalClueRounds: number;
+  categoryLabel: string;
+  activePlayerIds: string[];
+  eliminatedPlayerIds: string[];
+  confirmedPlayerIds: string[];
+  turnOrder: string[];
+  currentTurnIndex: number;
+  currentTurnPlayerId: string | null;
+  clues: ImposterClueEntry[];
+  votedPlayerIds: string[];
+  tiedPlayerIds: string[];
+  lastElimination: ImposterEliminationInfo | null;
+  finalGuessPlayerId: string | null;
+  finalGuessAttempt: { guess: string; correct: boolean } | null;
+  winningTeam: 'innocents' | 'imposters' | null;
+  winReason: string | null;
+  /** Only populated in RESULTS_PHASE */
+  secretWord: string | null;
+  /** Only populated in RESULTS_PHASE */
+  revealedRoles: Record<string, 'innocent' | 'imposter'> | null;
+  /** Only populated in RESULTS_PHASE */
+  awards: ImposterAward[];
+  impostersRemaining: number;
+  startedAt: number;
+  endsAt: number | null;
+}
+
+export interface ImposterPrivateState {
+  role: 'innocent' | 'imposter';
+  secretWord: string | null;
+  confirmed: boolean;
+  hasVoted: boolean;
+  votedForId: string | null;
+  isEliminated: boolean;
+}
+
 export type ActiveGameState =
   | TruthDareState
   | KingsGameState
   | WhoSaidThatState
-  | PartyGameState;
+  | PartyGameState
+  | ImposterState;
 
 export interface GameResultSummary {
   gameId: GameId;

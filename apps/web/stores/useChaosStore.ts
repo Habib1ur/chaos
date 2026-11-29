@@ -5,6 +5,7 @@ import type {
   ActiveGameState,
   ChatMessage,
   GameResultSummary,
+  ImposterPrivateState,
   KingsPrivateState,
   ReactionPayload,
   RoomState,
@@ -29,6 +30,7 @@ interface ChaosStoreState {
   sessionToken: string | null;
   gameState: ActiveGameState | null;
   kingsPrivate: KingsPrivateState | null;
+  imposterPrivate: ImposterPrivateState | null;
   results: GameResultSummary | null;
   chatMessages: ChatMessage[];
   reactions: ReactionPayload[];
@@ -43,6 +45,7 @@ interface ChaosStoreState {
   setRoom: (room: RoomState | null) => void;
   setGameState: (state: ActiveGameState | null) => void;
   setKingsPrivate: (priv: KingsPrivateState | null) => void;
+  setImposterPrivate: (priv: ImposterPrivateState | null) => void;
   setResults: (results: GameResultSummary | null) => void;
   addChatMessage: (msg: ChatMessage) => void;
   addReaction: (rx: ReactionPayload) => void;
@@ -57,6 +60,7 @@ export const useChaosStore = create<ChaosStoreState>((set) => ({
   sessionToken: null,
   gameState: null,
   kingsPrivate: null,
+  imposterPrivate: null,
   results: null,
   chatMessages: [],
   reactions: [],
@@ -84,6 +88,8 @@ export const useChaosStore = create<ChaosStoreState>((set) => ({
   setGameState: (gameState) => set({ gameState }),
 
   setKingsPrivate: (kingsPrivate) => set({ kingsPrivate }),
+
+  setImposterPrivate: (imposterPrivate) => set({ imposterPrivate }),
 
   setResults: (results) => set({ results }),
 
@@ -116,6 +122,7 @@ export const useChaosStore = create<ChaosStoreState>((set) => ({
       sessionToken: null,
       gameState: null,
       kingsPrivate: null,
+      imposterPrivate: null,
       results: null,
       chatMessages: [],
       reactions: [],

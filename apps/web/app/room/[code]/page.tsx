@@ -45,6 +45,8 @@ import { TruthDareView } from '@/components/games/TruthDareView';
 import { KingsGameView } from '@/components/games/KingsGameView';
 import { WhoSaidThatView } from '@/components/games/WhoSaidThatView';
 import { PartyGameView } from '@/components/games/PartyGameView';
+import { ImposterView } from '@/components/games/imposter/ImposterView';
+import { ImposterLobbySettings } from '@/components/games/imposter/ImposterLobbySettings';
 import { VoiceProvider, useVoice } from '@/components/voice/VoiceProvider';
 import { VoiceFloatingBar } from '@/components/voice/VoiceFloatingBar';
 
@@ -103,12 +105,14 @@ export default function RoomPage() {
     playerId,
     gameState,
     kingsPrivate,
+    imposterPrivate,
     results,
     soundEnabled,
     setSession,
     setRoom,
     setGameState,
     setKingsPrivate,
+    setImposterPrivate,
     setResults,
     addChatMessage,
     addReaction,
@@ -212,6 +216,7 @@ export default function RoomPage() {
               });
               if (res.data.gameState) setGameState(res.data.gameState);
               if (res.data.kingsPrivate) setKingsPrivate(res.data.kingsPrivate);
+              if (res.data.imposterPrivate) setImposterPrivate(res.data.imposterPrivate);
             } else {
               sessionStorage.removeItem(`chaos_room_${code}`);
               clearRoom();
@@ -241,6 +246,9 @@ export default function RoomPage() {
     const onKingsPrivate = (priv: typeof kingsPrivate) => {
       setKingsPrivate(priv);
     };
+    const onImposterPrivate = (priv: typeof imposterPrivate) => {
+      setImposterPrivate(priv);
+    };
     const onGameResults = (summary: typeof results) => {
       setResults(summary);
     };
@@ -263,6 +271,7 @@ export default function RoomPage() {
     socket.on('game:started', onGameStarted);
     socket.on('game:updated', onGameUpdated);
     socket.on('game:kings:private', onKingsPrivate);
+    socket.on('game:imposter:private', onImposterPrivate);
     socket.on('game:results', onGameResults);
     socket.on('chat:message', onChatMessage);
     socket.on('reaction:received', onReaction);
@@ -280,6 +289,7 @@ export default function RoomPage() {
       socket.off('game:started', onGameStarted);
       socket.off('game:updated', onGameUpdated);
       socket.off('game:kings:private', onKingsPrivate);
+      socket.off('game:imposter:private', onImposterPrivate);
       socket.off('game:results', onGameResults);
       socket.off('chat:message', onChatMessage);
       socket.off('reaction:received', onReaction);
@@ -544,9 +554,18 @@ export default function RoomPage() {
                 {gameState.gameId === 'who-said-that' && (
                   <WhoSaidThatView room={room} state={gameState} playerId={playerId} />
                 )}
+                {gameState.gameId === 'imposter' && 'turnOrder' in gameState && (
+                  <ImposterView
+                    room={room}
+                    state={gameState}
+                    privateState={imposterPrivate}
+                    playerId={playerId}
+                  />
+                )}
                 {gameState.gameId !== 'truth-dare' &&
                   gameState.gameId !== 'kings-game' &&
-                  gameState.gameId !== 'who-said-that' && (
+                  gameState.gameId !== 'who-said-that' &&
+                  gameState.gameId !== 'imposter' && (
                     <PartyGameView room={room} state={gameState} playerId={playerId} />
                   )}
               </div>
@@ -671,11 +690,10 @@ export default function RoomPage() {
                               key={g.id}
                               type="button"
                               onClick={() => socket.emit('game:select', { gameId: g.id as GameId })}
-                              className={`aspect-square rounded-card border-2 text-left overflow-hidden transition-all relative flex flex-col justify-between ${
-                                active
-                                  ? 'border-arcade-orange bg-arcade-surface shadow-glow'
-                                  : 'border-arcade-border bg-arcade-surface hover:border-white/25'
-                              }`}
+                              className={`aspect-square rounded-card border-2 text-left overflow-hidden transition-all relative flex flex-col justify-between ${active
+                                ? 'border-arcade-orange bg-arcade-surface shadow-glow'
+                                : 'border-arcade-border bg-arcade-surface hover:border-white/25'
+                                }`}
                             >
                               <div className="relative w-full flex-1 min-h-0">
                                 <GameArtwork gameId={g.id} compact />
@@ -715,11 +733,10 @@ export default function RoomPage() {
                                   intensity: i as ContentIntensity,
                                 })
                               }
-                              className={`px-4 py-2 rounded-btn font-mono text-xs sm:text-sm font-bold uppercase border transition-colors ${
-                                room.settings.intensity === i
-                                  ? 'bg-arcade-purple text-arcade-bg border-arcade-purple'
-                                  : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary hover:text-arcade-text'
-                              }`}
+                              className={`px-4 py-2 rounded-btn font-mono text-xs sm:text-sm font-bold uppercase border transition-colors ${room.settings.intensity === i
+                                ? 'bg-arcade-purple text-arcade-bg border-arcade-purple'
+                                : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary hover:text-arcade-text'
+                                }`}
                             >
                               {i}
                             </button>
@@ -745,11 +762,10 @@ export default function RoomPage() {
                               onClick={() =>
                                 socket.emit('room:settings:update', { timerSeconds: t.v })
                               }
-                              className={`px-4 py-2 rounded-btn font-mono text-xs sm:text-sm font-bold border transition-colors ${
-                                room.settings.timerSeconds === t.v
-                                  ? 'bg-arcade-lime text-arcade-bg border-arcade-lime'
-                                  : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary hover:text-arcade-text'
-                              }`}
+                              className={`px-4 py-2 rounded-btn font-mono text-xs sm:text-sm font-bold border transition-colors ${room.settings.timerSeconds === t.v
+                                ? 'bg-arcade-lime text-arcade-bg border-arcade-lime'
+                                : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary hover:text-arcade-text'
+                                }`}
                             >
                               {t.l}
                             </button>
@@ -757,6 +773,13 @@ export default function RoomPage() {
                         </div>
                       </div>
                     </div>
+
+                    {room.selectedGame === 'imposter' && (
+                      <ImposterLobbySettings
+                        settings={room.settings.imposterSettings}
+                        playerCount={room.players.length}
+                      />
+                    )}
 
                     {room.selectedGame === 'who-said-that' && (
                       <div className="grid sm:grid-cols-2 gap-4 pt-2 border-t border-arcade-divider">
@@ -876,166 +899,163 @@ export default function RoomPage() {
 
           {/* Zone 3: Sticky Right Sidebar (Full-Height Chat with Players Tab) */}
           <div
-            className={`lg:col-span-4 min-w-0 flex-col gap-3 lg:sticky lg:top-4 lg:h-[calc(100vh-2.5rem)] ${
-              mobileTab === 'stage' ? 'hidden lg:flex' : 'flex'
-            }`}
+            className={`lg:col-span-4 min-w-0 flex-col gap-3 lg:sticky lg:top-4 lg:h-[calc(100vh-2.5rem)] ${mobileTab === 'stage' ? 'hidden lg:flex' : 'flex'
+              }`}
           >
-          {/* Desktop Sidebar Switcher (Chat gets full height by default) */}
-          <div className="hidden lg:grid grid-cols-2 gap-1.5 p-1.5 rounded-card bg-arcade-bg-secondary border border-arcade-border shrink-0">
-            <button
-              type="button"
-              onClick={() => setSidebarTab('chat')}
-              className={`min-h-[38px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${
-            sidebarTab === 'chat'
-              ? 'bg-arcade-orange text-arcade-bg shadow-sm'
-              : 'text-arcade-text-secondary hover:text-arcade-text'
-          }`}
+            {/* Desktop Sidebar Switcher (Chat gets full height by default) */}
+            <div className="hidden lg:grid grid-cols-2 gap-1.5 p-1.5 rounded-card bg-arcade-bg-secondary border border-arcade-border shrink-0">
+              <button
+                type="button"
+                onClick={() => setSidebarTab('chat')}
+                className={`min-h-[38px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${sidebarTab === 'chat'
+                  ? 'bg-arcade-orange text-arcade-bg shadow-sm'
+                  : 'text-arcade-text-secondary hover:text-arcade-text'
+                  }`}
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                <span>Room Chat</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSidebarTab('players')}
+                className={`min-h-[38px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${sidebarTab === 'players'
+                  ? 'bg-arcade-orange text-arcade-bg shadow-sm'
+                  : 'text-arcade-text-secondary hover:text-arcade-text'
+                  }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>Players ({room.players.length})</span>
+              </button>
+            </div>
+
+            <div
+              className={`arcade-card p-4 space-y-3 shrink-0 ${mobileTab === 'players'
+                ? 'block'
+                : sidebarTab === 'players'
+                  ? 'hidden lg:flex lg:flex-col lg:flex-1 lg:min-h-0'
+                  : 'hidden'
+                }`}
             >
-          <MessageSquare className="w-3.5 h-3.5" />
-          <span>Room Chat</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setSidebarTab('players')}
-          className={`min-h-[38px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${sidebarTab === 'players'
-            ? 'bg-arcade-orange text-arcade-bg shadow-sm'
-            : 'text-arcade-text-secondary hover:text-arcade-text'
-            }`}
-        >
-          <Users className="w-3.5 h-3.5" />
-          <span>Players ({room.players.length})</span>
-        </button>
-      </div>
+              <div className="flex items-center justify-between shrink-0">
+                <h3 className="font-display font-bold text-sm text-arcade-text flex items-center gap-2">
+                  <Users className="w-4 h-4 text-arcade-orange" />
+                  <span>Players ({room.players.length})</span>
+                </h3>
+              </div>
 
-      <div
-        className={`arcade-card p-4 space-y-3 shrink-0 ${
-          mobileTab === 'players'
-            ? 'block'
-            : sidebarTab === 'players'
-              ? 'hidden lg:flex lg:flex-col lg:flex-1 lg:min-h-0'
-              : 'hidden'
-        }`}
-      >
-        <div className="flex items-center justify-between shrink-0">
-          <h3 className="font-display font-bold text-sm text-arcade-text flex items-center gap-2">
-            <Users className="w-4 h-4 text-arcade-orange" />
-            <span>Players ({room.players.length})</span>
-          </h3>
-        </div>
-
-        <div className="space-y-2 max-h-72 lg:max-h-none lg:flex-1 lg:min-h-0 overflow-y-auto">
-            {room.players.map((p) => {
-              const vp = voiceParticipants.find((v) => v.playerId === p.id);
-              return (
-                <div
-                  key={p.id}
-                  className="flex items-center justify-between gap-2 p-2 rounded-btn bg-arcade-bg-secondary border border-arcade-divider"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <AvatarBadge
-                      avatarId={p.avatarId}
-                      size="sm"
-                      presence={p.presence}
-                      isSpeaking={Boolean(vp?.isSpeaking && !vp?.isMuted)}
-                      isVoiceMuted={Boolean(vp && vp.isMuted)}
-                    />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-arcade-text truncate flex items-center gap-1">
-                        {p.nickname}
-                        {p.id === playerId && (
-                          <span className="text-xs text-arcade-text-muted">(You)</span>
-                        )}
-                      </p>
-                      <div className="flex items-center gap-2 text-[11px] font-mono text-arcade-text-secondary">
-                        {p.isHost && (
-                          <span className="inline-flex items-center gap-0.5 text-arcade-orange font-bold">
-                            <Crown className="w-3 h-3" /> HOST
-                          </span>
-                        )}
-                        {room.settings.enableScoring && <span>{p.score} pts</span>}
+              <div className="space-y-2 max-h-72 lg:max-h-none lg:flex-1 lg:min-h-0 overflow-y-auto">
+                {room.players.map((p) => {
+                  const vp = voiceParticipants.find((v) => v.playerId === p.id);
+                  return (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between gap-2 p-2 rounded-btn bg-arcade-bg-secondary border border-arcade-divider"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <AvatarBadge
+                          avatarId={p.avatarId}
+                          size="sm"
+                          presence={p.presence}
+                          isSpeaking={Boolean(vp?.isSpeaking && !vp?.isMuted)}
+                          isVoiceMuted={Boolean(vp && vp.isMuted)}
+                        />
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-arcade-text truncate flex items-center gap-1">
+                            {p.nickname}
+                            {p.id === playerId && (
+                              <span className="text-xs text-arcade-text-muted">(You)</span>
+                            )}
+                          </p>
+                          <div className="flex items-center gap-2 text-[11px] font-mono text-arcade-text-secondary">
+                            {p.isHost && (
+                              <span className="inline-flex items-center gap-0.5 text-arcade-orange font-bold">
+                                <Crown className="w-3 h-3" /> HOST
+                              </span>
+                            )}
+                            {room.settings.enableScoring && <span>{p.score} pts</span>}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  </div>
 
-                  {isHost && p.id !== playerId && (
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        title="Make Host"
-                        aria-label={`Transfer host to ${p.nickname}`}
-                        onClick={() =>
-                          setConfirmAction({
-                            title: `Transfer Host to ${p.nickname}?`,
-                            description: 'They will take over game and room controls.',
-                            confirmLabel: 'Transfer Host',
-                            onConfirm: () => {
-                              socket.emit('room:host:transfer', { targetPlayerId: p.id });
-                              setConfirmAction(null);
-                            },
-                          })
-                        }
-                        className="p-1.5 rounded-lg hover:bg-arcade-surface-hover text-arcade-text-muted hover:text-arcade-purple"
-                      >
-                        <Shield className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        title="Kick Player"
-                        aria-label={`Remove ${p.nickname}`}
-                        onClick={() =>
-                          setConfirmAction({
-                            title: `Remove ${p.nickname}?`,
-                            description: 'They will be disconnected from this room.',
-                            confirmLabel: 'Remove Player',
-                            onConfirm: () => {
-                              socket.emit('room:kick', { targetPlayerId: p.id });
-                              setConfirmAction(null);
-                            },
-                          })
-                        }
-                        className="p-1.5 rounded-lg hover:bg-arcade-surface-hover text-arcade-text-muted hover:text-arcade-error"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {isHost && p.id !== playerId && (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            title="Make Host"
+                            aria-label={`Transfer host to ${p.nickname}`}
+                            onClick={() =>
+                              setConfirmAction({
+                                title: `Transfer Host to ${p.nickname}?`,
+                                description: 'They will take over game and room controls.',
+                                confirmLabel: 'Transfer Host',
+                                onConfirm: () => {
+                                  socket.emit('room:host:transfer', { targetPlayerId: p.id });
+                                  setConfirmAction(null);
+                                },
+                              })
+                            }
+                            className="p-1.5 rounded-lg hover:bg-arcade-surface-hover text-arcade-text-muted hover:text-arcade-purple"
+                          >
+                            <Shield className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Kick Player"
+                            aria-label={`Remove ${p.nickname}`}
+                            onClick={() =>
+                              setConfirmAction({
+                                title: `Remove ${p.nickname}?`,
+                                description: 'They will be disconnected from this room.',
+                                confirmLabel: 'Remove Player',
+                                onConfirm: () => {
+                                  socket.emit('room:kick', { targetPlayerId: p.id });
+                                  setConfirmAction(null);
+                                },
+                              })
+                            }
+                            className="p-1.5 rounded-lg hover:bg-arcade-surface-hover text-arcade-text-muted hover:text-arcade-error"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              );
-            })}
+                  );
+                })}
+              </div>
+            </div>
+
+            <div
+              className={
+                mobileTab === 'chat'
+                  ? 'flex flex-col flex-1 min-h-0'
+                  : sidebarTab === 'chat'
+                    ? 'hidden lg:flex lg:flex-col lg:flex-1 lg:min-h-0'
+                    : 'hidden'
+              }
+            >
+              <RoomChat enabled={room.settings.enableChat} />
+            </div>
           </div>
         </div>
 
-        <div
-          className={
-            mobileTab === 'chat'
-              ? 'flex flex-col flex-1 min-h-0'
-              : sidebarTab === 'chat'
-                ? 'hidden lg:flex lg:flex-col lg:flex-1 lg:min-h-0'
-                : 'hidden'
-          }
-        >
-          <RoomChat enabled={room.settings.enableChat} />
-        </div>
-      </div>
-    </div>
-
-      <FloatingReactions />
-      <LaunchCountdownOverlay
-        active={launchSplash}
-        gameName={selectedGameMeta?.name}
-        onDone={() => setLaunchSplash(false)}
-      />
-      <QrInviteModal code={room.code} open={qrOpen} onClose={() => setQrOpen(false)} />
-      <ConfirmationDialog
-        open={Boolean(confirmAction)}
-        title={confirmAction?.title ?? ''}
-        description={confirmAction?.description ?? ''}
-        confirmLabel={confirmAction?.confirmLabel ?? 'Confirm'}
-        onConfirm={() => confirmAction?.onConfirm()}
-        onCancel={() => setConfirmAction(null)}
-      />
+        <FloatingReactions />
+        <LaunchCountdownOverlay
+          active={launchSplash}
+          gameName={selectedGameMeta?.name}
+          onDone={() => setLaunchSplash(false)}
+        />
+        <QrInviteModal code={room.code} open={qrOpen} onClose={() => setQrOpen(false)} />
+        <ConfirmationDialog
+          open={Boolean(confirmAction)}
+          title={confirmAction?.title ?? ''}
+          description={confirmAction?.description ?? ''}
+          confirmLabel={confirmAction?.confirmLabel ?? 'Confirm'}
+          onConfirm={() => confirmAction?.onConfirm()}
+          onCancel={() => setConfirmAction(null)}
+        />
       </div >
-    <VoiceFloatingBar />
+      <VoiceFloatingBar />
     </VoiceProvider >
   );
 }

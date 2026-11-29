@@ -4,6 +4,13 @@ const ART_STYLES: Record<
   GameId,
   { bg: string; accent: string; secondary: string; emoji: string; tag: string }
 > = {
+  imposter: {
+    bg: '#1D1528',
+    accent: '#FF6548',
+    secondary: '#C5F36A',
+    emoji: '🕵️‍♂️',
+    tag: 'DEDUCTION',
+  },
   'kings-game': {
     bg: '#1E1730',
     accent: '#9B72FF',

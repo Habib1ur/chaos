@@ -5,6 +5,7 @@ import {
   GAME_IDS,
   REACTION_EMOJIS,
 } from '../constants/games';
+import { IMPOSTER_CATEGORIES } from '../constants/imposterWords';
 
 export const nicknameSchema = z
   .string()
@@ -37,6 +38,27 @@ export const joinRoomSchema = z.object({
   password: z.string().max(32).optional(),
 });
 
+const imposterCategoryValues = [
+  'all',
+  'custom',
+  ...IMPOSTER_CATEGORIES.map((c) => c.id),
+] as [string, ...string[]];
+
+export const imposterSettingsSchema = z.object({
+  mode: z.enum(['classic', 'undercover', 'spy']).default('classic'),
+  imposterCount: z.union([z.literal('auto'), z.literal(1), z.literal(2), z.literal(3)]).default('auto'),
+  clueRounds: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(2),
+  clueDurationSeconds: z.union([z.literal(20), z.literal(30), z.literal(45)]).default(30),
+  discussionDurationSeconds: z.union([z.literal(30), z.literal(60), z.literal(90)]).default(60),
+  votingDurationSeconds: z.union([z.literal(20), z.literal(30), z.literal(45)]).default(30),
+  category: z.enum(imposterCategoryValues).default('all'),
+  difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
+  anonymousVoting: z.boolean().default(true),
+  revealEliminatedRole: z.boolean().default(true),
+  finalImposterGuess: z.boolean().default(true),
+  customWords: z.array(z.string().trim().min(1).max(40)).max(100).default([]),
+});
+
 export const updateRoomSettingsSchema = z.object({
   visibility: z.enum(['public', 'private', 'invite-only']).optional(),
   maxPlayers: z.number().int().min(2).max(16).optional(),
@@ -56,6 +78,7 @@ export const updateRoomSettingsSchema = z.object({
   anonymousMode: z.enum(['classic', 'spotlight']).optional(),
   revealAuthorsInAnonymous: z.boolean().optional(),
   noConsecutiveKing: z.boolean().optional(),
+  imposterSettings: imposterSettingsSchema.partial().optional(),
 });
 
 export const truthDareSubmitSchema = z.object({

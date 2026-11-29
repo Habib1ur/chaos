@@ -1,4 +1,5 @@
 export const GAME_IDS = [
+  'imposter',
   'truth-dare',
   'kings-game',
   'who-said-that',
@@ -76,6 +77,19 @@ export interface GameCatalogItem {
 }
 
 export const GAME_CATALOG: GameCatalogItem[] = [
+  {
+    id: 'imposter',
+    name: 'Imposter',
+    tagline: 'Everyone knows something. Someone knows nothing.',
+    description:
+      'All innocents share a secret word while the Imposter bluffs their way through clue rounds, discussion, and secret voting.',
+    categories: ['featured', 'social', 'voting', 'party'],
+    minPlayers: 3,
+    maxPlayers: 12,
+    estimatedMinutes: '10–20 min',
+    featured: true,
+    badge: 'Social Deduction',
+  },
   {
     id: 'truth-dare',
     name: 'Classic Truth or Dare',

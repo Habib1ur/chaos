@@ -14,6 +14,7 @@ import { TruthDareEngine } from '../games/truth-dare/truthDareEngine';
 import { KingsGameEngine } from '../games/kings-game/kingsGameEngine';
 import { WhoSaidThatEngine } from '../games/who-said-that/whoSaidThatEngine';
 import { PartyGamesEngine } from '../games/party-games/partyGamesEngine';
+import { ImposterEngine } from '../games/imposter/imposterEngine';
 import { hashPassword, signToken, verifyPassword, verifyToken } from '../utils/crypto';
 import { SlidingWindowLimiter } from '../utils/moderation';
 import { prisma } from '../db/prisma';
@@ -24,6 +25,7 @@ export interface InternalRoom {
   engine: GameEngine | null;
   lastResults: GameResultSummary | null;
   chatHistory: ChatMessage[];
+  imposterUsedWords: string[];
   /** sessionToken -> playerId */
   sessionToPlayer: Map<string, string>;
   /** playerId -> socketId */
@@ -39,8 +41,10 @@ function generateRoomCode(): string {
   return code;
 }
 
-export function createEngineForGame(gameId: GameId): GameEngine {
+export function createEngineForGame(gameId: GameId, imposterUsedWords: string[] = []): GameEngine {
   switch (gameId) {
+    case 'imposter':
+      return new ImposterEngine(imposterUsedWords);
     case 'truth-dare':
       return new TruthDareEngine();
     case 'kings-game':
@@ -138,6 +142,7 @@ export class RoomManager {
       engine: null,
       lastResults: null,
       chatHistory: [],
+      imposterUsedWords: [],
       sessionToPlayer: new Map([[sessionId, playerId]]),
       playerSockets: new Map([[playerId, params.socketId]]),
     };
@@ -222,6 +227,7 @@ export class RoomManager {
         engine: null,
         lastResults: null,
         chatHistory: [],
+        imposterUsedWords: [],
         sessionToPlayer: new Map(),
         playerSockets: new Map(),
       };
