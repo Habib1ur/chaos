@@ -12,6 +12,7 @@ import {
   PhoneOff,
   Sliders,
   Volume2,
+  X,
 } from 'lucide-react';
 import { useChaosStore } from '@/stores/useChaosStore';
 import { useVoiceStore } from '@/stores/useVoiceStore';
@@ -32,6 +33,7 @@ export function VoiceFloatingBar() {
   } = useVoiceStore();
   const { joinVoice, leaveVoice, toggleMute, toggleDeafen, updatePeerVolume } = useVoice();
 
+  const [pillOpen, setPillOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -170,86 +172,121 @@ export function VoiceFloatingBar() {
           )}
         </AnimatePresence>
 
-        {/* Compact Floating Voice Pill */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="pointer-events-auto arcade-card max-w-full px-2.5 sm:px-3 py-2 bg-arcade-surface/95 backdrop-blur-md border-2 border-arcade-border flex items-center gap-1.5 sm:gap-3"
-        >
-          {/* Mic Mute / Unmute */}
-          <button
+        {/* Single Round Voice Orb (default) OR Expanded Horizontal Bar */}
+        {!pillOpen ? (
+          <motion.button
             type="button"
-            onClick={toggleMute}
-            disabled={status === 'connecting'}
-            aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
-            className={`min-h-[40px] px-2.5 sm:px-3 rounded-btn font-display font-bold text-xs inline-flex items-center gap-1.5 transition-colors shrink-0 ${
+            initial={{ scale: 0.8, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            onClick={() => setPillOpen(true)}
+            aria-label={`Open voice controls (${participants.length} in voice, ${isMuted ? 'muted' : 'mic on'})`}
+            title="Open voice controls"
+            className={`pointer-events-auto relative w-14 h-14 rounded-full border-2 flex items-center justify-center shadow-chaos backdrop-blur-md transition-transform active:scale-95 ${
               isMuted
-                ? 'bg-arcade-error/20 text-arcade-error border border-arcade-error/40 hover:bg-arcade-error/30'
-                : 'bg-arcade-lime text-arcade-bg hover:opacity-90'
+                ? 'bg-arcade-surface/95 border-arcade-error/70 text-arcade-error'
+                : 'bg-arcade-lime border-arcade-lime text-arcade-bg shadow-glow'
             }`}
           >
-            {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-            <span>{isMuted ? 'Muted' : 'Mic On'}</span>
-          </button>
-
-          {/* Local Deafen */}
-          <button
-            type="button"
-            onClick={toggleDeafen}
-            aria-label={isDeafened ? 'Undeafen audio' : 'Mute incoming audio'}
-            title={isDeafened ? 'Unmute room audio' : 'Mute room audio'}
-            className={`w-10 h-10 shrink-0 rounded-btn flex items-center justify-center border transition-colors ${
-              isDeafened
-                ? 'bg-arcade-warning/20 text-arcade-warning border-arcade-warning/40'
-                : 'bg-arcade-surface-secondary text-arcade-text-secondary border-arcade-border hover:text-arcade-text'
-            }`}
-          >
-            {isDeafened ? <HeadphoneOff className="w-4 h-4" /> : <Headphones className="w-4 h-4" />}
-          </button>
-
-          {/* Status & Count */}
-          <div className="px-1.5 sm:px-2 flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <span
-              className={`w-2 h-2 rounded-full ${
-                status === 'connected' ? 'bg-arcade-lime' : 'bg-arcade-warning animate-pulse'
-              }`}
-            />
-            <span className="font-mono text-xs font-bold text-arcade-text whitespace-nowrap">
-              {status === 'connecting' ? (
-                <>
-                  <span className="sm:hidden">...</span>
-                  <span className="hidden sm:inline">CONNECTING</span>
-                </>
-              ) : (
-                <>
-                  <span>{participants.length}</span>
-                  <span className="hidden sm:inline"> IN VOICE</span>
-                </>
-              )}
+            {isMuted ? <MicOff className="w-6 h-6" /> : <Mic className="w-6 h-6" />}
+            <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-arcade-bg border border-arcade-border font-mono text-[10px] font-extrabold text-arcade-text flex items-center justify-center">
+              {participants.length}
             </span>
-          </div>
-
-          {/* Expand / Collapse */}
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            aria-label={expanded ? 'Collapse voice panel' : 'Expand voice panel'}
-            className="w-10 h-10 rounded-btn bg-arcade-surface-secondary border border-arcade-border flex items-center justify-center text-arcade-text-secondary hover:text-arcade-text"
+          </motion.button>
+        ) : (
+          <motion.div
+            initial={{ opacity: 0, y: 12, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            className="pointer-events-auto arcade-card max-w-full px-2.5 sm:px-3 py-2 bg-arcade-surface/95 backdrop-blur-md border-2 border-arcade-border flex items-center gap-1.5 sm:gap-2.5"
           >
-            {expanded ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
-          </button>
+            {/* Mic Mute / Unmute */}
+            <button
+              type="button"
+              onClick={toggleMute}
+              disabled={status === 'connecting'}
+              aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
+              className={`min-h-[40px] px-2.5 sm:px-3 rounded-btn font-display font-bold text-xs inline-flex items-center gap-1.5 transition-colors shrink-0 ${
+                isMuted
+                  ? 'bg-arcade-error/20 text-arcade-error border border-arcade-error/40 hover:bg-arcade-error/30'
+                  : 'bg-arcade-lime text-arcade-bg hover:opacity-90'
+              }`}
+            >
+              {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              <span>{isMuted ? 'Muted' : 'Mic On'}</span>
+            </button>
 
-          {/* Leave Voice */}
-          <button
-            type="button"
-            onClick={leaveVoice}
-            aria-label="Leave voice chat"
-            title="Leave voice chat"
-            className="w-10 h-10 rounded-btn bg-arcade-error/15 border border-arcade-error/35 text-arcade-error flex items-center justify-center hover:bg-arcade-error/25"
-          >
-            <PhoneOff className="w-4 h-4" />
-          </button>
-        </motion.div>
+            {/* Local Deafen */}
+            <button
+              type="button"
+              onClick={toggleDeafen}
+              aria-label={isDeafened ? 'Undeafen audio' : 'Mute incoming audio'}
+              title={isDeafened ? 'Unmute room audio' : 'Mute room audio'}
+              className={`w-10 h-10 shrink-0 rounded-btn flex items-center justify-center border transition-colors ${
+                isDeafened
+                  ? 'bg-arcade-warning/20 text-arcade-warning border-arcade-warning/40'
+                  : 'bg-arcade-surface-secondary text-arcade-text-secondary border-arcade-border hover:text-arcade-text'
+              }`}
+            >
+              {isDeafened ? <HeadphoneOff className="w-4 h-4" /> : <Headphones className="w-4 h-4" />}
+            </button>
+
+            {/* Status & Count */}
+            <div className="px-1 sm:px-2 flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  status === 'connected' ? 'bg-arcade-lime' : 'bg-arcade-warning animate-pulse'
+                }`}
+              />
+              <span className="font-mono text-xs font-bold text-arcade-text whitespace-nowrap">
+                {status === 'connecting' ? (
+                  <>
+                    <span className="sm:hidden">...</span>
+                    <span className="hidden sm:inline">CONNECTING</span>
+                  </>
+                ) : (
+                  <>
+                    <span>{participants.length}</span>
+                    <span className="hidden sm:inline"> IN VOICE</span>
+                  </>
+                )}
+              </span>
+            </div>
+
+            {/* Expand / Collapse Participants */}
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              aria-label={expanded ? 'Collapse voice panel' : 'Expand voice panel'}
+              className="w-10 h-10 shrink-0 rounded-btn bg-arcade-surface-secondary border border-arcade-border flex items-center justify-center text-arcade-text-secondary hover:text-arcade-text"
+            >
+              {expanded ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+            </button>
+
+            {/* Leave Voice */}
+            <button
+              type="button"
+              onClick={leaveVoice}
+              aria-label="Leave voice chat"
+              title="Leave voice chat"
+              className="w-10 h-10 shrink-0 rounded-btn bg-arcade-error/15 border border-arcade-error/35 text-arcade-error flex items-center justify-center hover:bg-arcade-error/25"
+            >
+              <PhoneOff className="w-4 h-4" />
+            </button>
+
+            {/* Minimize back to single round orb */}
+            <button
+              type="button"
+              onClick={() => {
+                setExpanded(false);
+                setPillOpen(false);
+              }}
+              aria-label="Minimize voice bar"
+              title="Minimize voice bar"
+              className="w-9 h-10 shrink-0 rounded-btn bg-arcade-bg-secondary border border-arcade-border flex items-center justify-center text-arcade-text-muted hover:text-arcade-text"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </motion.div>
+        )}
       </div>
 
       <VoiceSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
