@@ -658,12 +658,12 @@ export default function RoomPage() {
                       </div>
                     </div>
 
-                    {/* 2-Row Arcade Cartridge Picker (no horizontal scrollbar) */}
+                    {/* 2-Row Visual Arcade Cartridge Picker (no horizontal scrollbar) */}
                     <div className="space-y-2">
                       <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
                         Pick a Game Cartridge
                       </span>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2.5">
                         {GAME_CATALOG.map((g) => {
                           const active = room.selectedGame === g.id;
                           return (
@@ -671,23 +671,28 @@ export default function RoomPage() {
                               key={g.id}
                               type="button"
                               onClick={() => socket.emit('game:select', { gameId: g.id as GameId })}
-                              className={`p-2.5 rounded-btn border-2 text-left transition-all relative flex flex-col justify-between gap-1 min-h-[64px] ${
+                              className={`rounded-card border-2 text-left overflow-hidden transition-all relative flex flex-col ${
                                 active
-                                  ? 'border-arcade-orange bg-arcade-orange/15 shadow-glow'
+                                  ? 'border-arcade-orange bg-arcade-surface shadow-glow'
                                   : 'border-arcade-border bg-arcade-surface hover:border-white/25'
                               }`}
                             >
-                              <div className="flex items-start justify-between gap-1">
-                                <span className="font-display font-bold text-xs text-arcade-text leading-tight line-clamp-2">
-                                  {g.name}
-                                </span>
+                              <div className="relative w-full">
+                                <GameArtwork gameId={g.id} compact />
                                 {active && (
-                                  <span className="w-2 h-2 rounded-full bg-arcade-orange shrink-0 mt-1" />
+                                  <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-arcade-orange text-arcade-bg font-mono text-[8px] font-extrabold uppercase">
+                                    LOCKED IN
+                                  </span>
                                 )}
                               </div>
-                              <span className="font-mono text-[10px] text-arcade-text-muted">
-                                {g.minPlayers}–{g.maxPlayers}p
-                              </span>
+                              <div className="p-2 space-y-0.5">
+                                <p className="font-display font-bold text-xs text-arcade-text leading-tight truncate">
+                                  {g.name}
+                                </p>
+                                <p className="font-mono text-[10px] text-arcade-text-muted">
+                                  {g.minPlayers}–{g.maxPlayers}p
+                                </p>
+                              </div>
                             </button>
                           );
                         })}

@@ -85,16 +85,20 @@ const ART_STYLES: Record<
 
 export function GameArtwork({
   gameId,
+  compact = false,
   className = '',
 }: {
   gameId: GameId;
+  compact?: boolean;
   className?: string;
 }) {
   const style = ART_STYLES[gameId] ?? ART_STYLES['truth-dare'];
 
   return (
     <div
-      className={`relative aspect-video w-full overflow-hidden rounded-t-[15px] border-b border-arcade-border ${className}`}
+      className={`relative w-full overflow-hidden border-b border-arcade-border ${
+        compact ? 'h-14 rounded-t-[10px]' : 'aspect-video rounded-t-[15px]'
+      } ${className}`}
       style={{ backgroundColor: style.bg }}
       aria-hidden="true"
     >
@@ -110,7 +114,12 @@ export function GameArtwork({
 
       {/* Custom SVG motif per game */}
       {gameId === 'random-wheel' ? (
-        <svg className="absolute right-4 top-1/2 -translate-y-1/2 w-24 h-24 opacity-85" viewBox="0 0 100 100">
+        <svg
+          className={`absolute top-1/2 -translate-y-1/2 opacity-85 ${
+            compact ? 'right-2.5 w-10 h-10' : 'right-4 w-24 h-24'
+          }`}
+          viewBox="0 0 100 100"
+        >
           <circle cx="50" cy="50" r="42" fill="#19191F" stroke={style.accent} strokeWidth="4" />
           <path d="M50 50 L50 8 A42 42 0 0 1 92 50 Z" fill="#FF6548" opacity="0.85" />
           <path d="M50 50 L92 50 A42 42 0 0 1 50 92 Z" fill="#9B72FF" opacity="0.85" />
@@ -120,22 +129,38 @@ export function GameArtwork({
         </svg>
       ) : gameId === 'would-you-rather' ? (
         <div className="absolute inset-0 grid grid-cols-2">
-          <div className="bg-arcade-orange/15 border-r border-white/10 flex items-center justify-center font-display font-bold text-arcade-orange text-lg">
+          <div
+            className={`bg-arcade-orange/15 border-r border-white/10 flex items-center justify-center font-display font-bold text-arcade-orange ${
+              compact ? 'text-sm' : 'text-lg'
+            }`}
+          >
             A
           </div>
-          <div className="bg-arcade-purple/15 flex items-center justify-center font-display font-bold text-arcade-purple text-lg">
+          <div
+            className={`bg-arcade-purple/15 flex items-center justify-center font-display font-bold text-arcade-purple ${
+              compact ? 'text-sm' : 'text-lg'
+            }`}
+          >
             B
           </div>
         </div>
       ) : (
-        <div className="absolute right-5 top-1/2 -translate-y-1/2 w-16 h-16 rounded-2xl bg-arcade-surface/80 border border-white/10 flex items-center justify-center text-3xl shadow-chaos">
+        <div
+          className={`absolute top-1/2 -translate-y-1/2 bg-arcade-surface/80 border border-white/10 flex items-center justify-center shadow-chaos ${
+            compact
+              ? 'right-2.5 w-9 h-9 rounded-xl text-lg'
+              : 'right-5 w-16 h-16 rounded-2xl text-3xl'
+          }`}
+        >
           {style.emoji}
         </div>
       )}
 
-      <div className="absolute left-4 bottom-3 flex items-center gap-2">
+      <div className={`absolute flex items-center gap-2 ${compact ? 'left-2 bottom-1.5' : 'left-4 bottom-3'}`}>
         <span
-          className="font-mono text-[10px] font-bold tracking-widest px-2.5 py-1 rounded bg-black/40 border border-white/10"
+          className={`font-mono font-bold tracking-widest rounded bg-black/45 border border-white/10 ${
+            compact ? 'text-[8px] px-1.5 py-0.5' : 'text-[10px] px-2.5 py-1'
+          }`}
           style={{ color: style.secondary }}
         >
           {style.tag}
