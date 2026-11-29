@@ -38,7 +38,7 @@ export function CommandSearch() {
       { id: 'create', title: 'Create a Room', subtitle: 'Start a new private or public lobby', href: '/room/create', badge: 'Action' },
       { id: 'join', title: 'Join with Code', subtitle: 'Enter a 6-character room code', href: '/room/join', badge: 'Action' },
       { id: 'decks', title: 'Custom Prompt Decks', subtitle: 'Build and save your own prompt packs', href: '/decks', badge: 'Page' },
-      { id: 'leaderboard', title: 'Live Public Rooms & Ranks', subtitle: 'Browse open rooms and achievements', href: '/leaderboard', badge: 'Page' },
+      { id: 'leaderboard', title: 'Public Rooms & Hall of Fame', subtitle: 'Browse open rooms and achievements', href: '/leaderboard', badge: 'Page' },
     ].filter((l) => !q || l.title.toLowerCase().includes(q));
 
     return [...quickLinks, ...games].slice(0, 8);
@@ -55,63 +55,70 @@ export function CommandSearch() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="hidden lg:inline-flex items-center gap-2 px-3 py-2 min-h-[40px] rounded-btn border border-chaos-border dark:border-chaos-dark-border bg-chaos-bg/60 dark:bg-chaos-dark-elevated text-xs text-chaos-text-secondary hover:border-chaos-blue transition-colors"
+        className="hidden lg:inline-flex items-center gap-2 px-3 py-2 min-h-[40px] rounded-btn border border-arcade-border bg-arcade-surface text-xs text-arcade-text-secondary hover:border-arcade-orange/50 hover:text-arcade-text transition-colors"
       >
         <Search className="w-3.5 h-3.5" />
-        <span>Quick search...</span>
-        <kbd className="px-1.5 py-0.5 rounded bg-chaos-surface dark:bg-chaos-dark-surface border border-chaos-border dark:border-chaos-dark-border text-[10px] font-mono">
+        <span>Search games...</span>
+        <kbd className="px-1.5 py-0.5 rounded bg-arcade-bg border border-arcade-border text-[10px] font-mono text-arcade-text-muted">
           ⌘K
         </kbd>
       </button>
 
       {open && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center pt-20 p-4"
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-start justify-center pt-20 p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Quick search"
         >
-          <div className="chaos-card max-w-lg w-full overflow-hidden">
-            <div className="flex items-center gap-2 px-4 py-3 border-b border-chaos-border dark:border-chaos-dark-border">
-              <Search className="w-4 h-4 text-chaos-text-muted shrink-0" />
+          <div className="arcade-card max-w-lg w-full overflow-hidden">
+            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-arcade-border">
+              <Search className="w-4 h-4 text-arcade-text-muted shrink-0" />
               <input
                 autoFocus
                 type="text"
+                aria-label="Search games, rooms, or pages"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search games, rooms, or pages..."
-                className="flex-1 bg-transparent focus:outline-none text-sm"
+                className="flex-1 bg-transparent text-arcade-text placeholder:text-arcade-text-muted focus:outline-none text-sm"
               />
               <button
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="Close search"
-                className="p-1.5 rounded-lg hover:bg-chaos-bg dark:hover:bg-chaos-dark-elevated"
+                className="p-1.5 rounded-lg hover:bg-arcade-surface-hover text-arcade-text-muted"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="max-h-80 overflow-y-auto p-2 space-y-1">
-              {results.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => go(item.href)}
-                  className="w-full p-3 rounded-btn hover:bg-chaos-blue-soft/60 dark:hover:bg-chaos-dark-elevated flex items-center justify-between gap-3 text-left transition-colors"
-                >
-                  <div className="min-w-0">
-                    <p className="font-semibold text-sm truncate">{item.title}</p>
-                    <p className="text-xs text-chaos-text-secondary truncate">{item.subtitle}</p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-chaos-bg dark:bg-chaos-dark-surface text-chaos-text-secondary">
-                      {item.badge}
-                    </span>
-                    <ArrowRight className="w-3.5 h-3.5 text-chaos-text-muted" />
-                  </div>
-                </button>
-              ))}
+              {results.length === 0 ? (
+                <p className="text-center text-sm text-arcade-text-muted py-6">
+                  Nothing chaotic found.
+                </p>
+              ) : (
+                results.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => go(item.href)}
+                    className="w-full p-3 rounded-btn hover:bg-arcade-surface-hover flex items-center justify-between gap-3 text-left transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm text-arcade-text truncate">{item.title}</p>
+                      <p className="text-xs text-arcade-text-secondary truncate">{item.subtitle}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-arcade-bg text-arcade-text-secondary border border-arcade-border">
+                        {item.badge}
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5 text-arcade-orange" />
+                    </div>
+                  </button>
+                ))
+              )}
             </div>
           </div>
         </div>

@@ -197,11 +197,17 @@ export function PartyGameView({
               <h2 className="text-2xl font-extrabold text-center">{state.promptText}</h2>
 
               <div className="grid sm:grid-cols-2 gap-3">
-                {state.options.map((opt) => {
+                {state.options.map((opt, idx) => {
                   const count = state.voteCounts[opt.id] ?? 0;
                   const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
                   const isWinner = state.phase === 'reveal' && state.winnerOptionId === opt.id;
                   const isCorrect = state.phase === 'reveal' && state.correctOptionId === opt.id;
+                  const wyrBorder =
+                    state.gameId === 'would-you-rather'
+                      ? idx === 0
+                        ? 'border-arcade-orange/40 bg-arcade-orange/10 hover:border-arcade-orange'
+                        : 'border-arcade-purple/40 bg-arcade-purple/10 hover:border-arcade-purple'
+                      : 'border-arcade-border bg-arcade-bg-secondary hover:border-arcade-orange/60';
 
                   return (
                     <button
@@ -211,8 +217,8 @@ export function PartyGameView({
                       onClick={() => socket.emit('game:vote', { optionId: opt.id })}
                       className={`p-4 rounded-btn border text-left transition-all space-y-2 ${
                         isCorrect || isWinner
-                          ? 'border-chaos-green bg-chaos-green-soft/60 dark:bg-chaos-dark-elevated'
-                          : 'border-chaos-border dark:border-chaos-dark-border hover:border-chaos-blue'
+                          ? 'border-arcade-lime bg-arcade-lime/10'
+                          : wyrBorder
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">

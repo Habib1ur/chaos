@@ -21,7 +21,7 @@ export function QrInviteModal({
     QRCode.toDataURL(url, {
       width: 240,
       margin: 2,
-      color: { dark: '#132B4F', light: '#FFFFFF' },
+      color: { dark: '#101014', light: '#F5F0E8' },
     })
       .then(setDataUrl)
       .catch(() => {});
@@ -31,25 +31,26 @@ export function QrInviteModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Room QR Code Invite"
     >
-      <div className="chaos-card p-6 max-w-xs w-full text-center space-y-4 relative">
+      <div className="arcade-card p-6 w-full sm:max-w-xs rounded-t-container sm:rounded-card text-center space-y-4 relative">
         <button
           type="button"
           onClick={onClose}
           aria-label="Close QR modal"
-          className="absolute top-3 right-3 p-2 rounded-btn hover:bg-chaos-bg dark:hover:bg-chaos-dark-elevated"
+          className="absolute top-3 right-3 p-2 rounded-btn hover:bg-arcade-surface-hover text-arcade-text-muted"
         >
           <X className="w-4 h-4" />
         </button>
 
         <div>
-          <h3 className="font-extrabold text-lg">Scan to Join Room</h3>
-          <p className="text-xs text-chaos-text-secondary mt-0.5">
-            Room Code: <span className="font-mono font-bold">{code}</span>
+          <h3 className="font-display font-bold text-lg text-arcade-text">Scan to Join Room</h3>
+          <p className="text-xs text-arcade-text-secondary mt-0.5">
+            Room Code:{' '}
+            <span className="font-mono font-bold text-arcade-orange tracking-wider">{code}</span>
           </p>
         </div>
 
@@ -57,11 +58,11 @@ export function QrInviteModal({
           <img
             src={dataUrl}
             alt={`QR code to join CHAOS room ${code}`}
-            className="mx-auto rounded-card border border-chaos-border p-2 bg-white"
+            className="mx-auto rounded-card border border-arcade-border p-2 bg-arcade-text"
           />
         )}
 
-        <p className="text-xs text-chaos-text-muted">
+        <p className="text-xs text-arcade-text-muted">
           Point your phone camera at this QR code to jump straight into the lobby.
         </p>
       </div>

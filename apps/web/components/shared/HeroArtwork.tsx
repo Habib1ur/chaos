@@ -1,0 +1,105 @@
+'use client';
+
+import { motion } from 'framer-motion';
+
+export function HeroArtwork() {
+  return (
+    <div className="relative w-full max-w-[480px] mx-auto aspect-[4/3] select-none" aria-hidden="true">
+      {/* Subtle dark stage backdrop */}
+      <div className="absolute inset-4 rounded-container bg-arcade-bg-secondary border border-arcade-border overflow-hidden">
+        <div
+          className="absolute -top-16 -right-12 w-56 h-56 rounded-full opacity-20 blur-3xl"
+          style={{ backgroundColor: '#9B72FF' }}
+        />
+        <div
+          className="absolute -bottom-16 -left-12 w-56 h-56 rounded-full opacity-20 blur-3xl"
+          style={{ backgroundColor: '#FF6548' }}
+        />
+
+        {/* Grid dots */}
+        <svg className="w-full h-full opacity-[0.07]" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <pattern id="arcadeGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+              <circle cx="2" cy="2" r="1.2" fill="#F5F0E8" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#arcadeGrid)" />
+        </svg>
+      </div>
+
+      {/* Center Playing Card: King's Truth or Dare */}
+      <motion.div
+        initial={{ y: 12, rotate: -5 }}
+        animate={{ y: [0, -6, 0], rotate: [-5, -3, -5] }}
+        transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute left-[14%] top-[16%] w-[46%] p-4 rounded-card bg-arcade-surface-secondary border border-white/15 shadow-chaos"
+      >
+        <div className="flex items-center justify-between mb-3">
+          <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-arcade-purple/20 text-arcade-purple">
+            Secret King
+          </span>
+          <span className="text-lg">👑</span>
+        </div>
+        <div className="h-2.5 w-3/4 rounded bg-arcade-text/20 mb-2" />
+        <div className="h-2.5 w-1/2 rounded bg-arcade-text/10 mb-4" />
+        <div className="flex items-center gap-1.5">
+          <span className="w-6 h-6 rounded-full bg-arcade-orange/25 flex items-center justify-center text-xs">
+            🦊
+          </span>
+          <span className="w-6 h-6 rounded-full bg-arcade-purple/25 flex items-center justify-center text-xs">
+            👻
+          </span>
+          <span className="w-6 h-6 rounded-full bg-arcade-lime/25 flex items-center justify-center text-xs">
+            😈
+          </span>
+        </div>
+      </motion.div>
+
+      {/* Right Card: Who Said That? */}
+      <motion.div
+        initial={{ y: 18, rotate: 6 }}
+        animate={{ y: [4, -4, 4], rotate: [6, 8, 6] }}
+        transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut', delay: 0.4 }}
+        className="absolute right-[10%] top-[28%] w-[48%] p-4 rounded-card bg-arcade-surface border border-arcade-purple/40 shadow-glow-purple"
+      >
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-arcade-lime">
+            Anonymous
+          </span>
+          <span className="text-lg">🎭</span>
+        </div>
+        <p className="font-display font-bold text-sm text-arcade-text leading-snug">
+          &ldquo;Someone here still texts their ex.&rdquo;
+        </p>
+        <div className="mt-3 flex items-center justify-between text-[11px] text-arcade-text-secondary">
+          <span>3 votes cast</span>
+          <span className="font-mono text-arcade-orange font-bold">00:18</span>
+        </div>
+      </motion.div>
+
+      {/* Floating Room Token Pill */}
+      <motion.div
+        animate={{ y: [0, -4, 0] }}
+        transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut', delay: 0.8 }}
+        className="absolute left-[18%] bottom-[12%] px-3.5 py-2 rounded-btn bg-arcade-surface border border-white/15 shadow-chaos flex items-center gap-2.5"
+      >
+        <span className="w-2.5 h-2.5 rounded-full bg-arcade-lime" />
+        <span className="font-mono text-xs font-bold tracking-widest text-arcade-text">
+          ROOM #X7K9
+        </span>
+        <span className="text-xs px-2 py-0.5 rounded bg-arcade-orange text-arcade-bg font-bold">
+          LIVE
+        </span>
+      </motion.div>
+
+      {/* Floating Dice Badge */}
+      <motion.div
+        animate={{ rotate: [0, 10, 0] }}
+        transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute right-[18%] top-[10%] w-11 h-11 rounded-btn bg-arcade-orange text-arcade-bg font-bold flex items-center justify-center text-xl shadow-glow"
+      >
+        🎲
+      </motion.div>
+    </div>
+  );
+}

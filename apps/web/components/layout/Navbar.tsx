@@ -1,44 +1,49 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Moon, Plus, Sun, Trophy, User } from 'lucide-react';
+import { Menu, Plus, User, X } from 'lucide-react';
 import { ChaosLogo } from '../shared/ChaosLogo';
 import { CommandSearch } from './CommandSearch';
-import { useTheme } from './Providers';
 import { useChaosStore } from '@/stores/useChaosStore';
 
 export function Navbar() {
   const pathname = usePathname();
-  const { theme, toggleTheme } = useTheme();
   const user = useChaosStore((s) => s.user);
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   const navLinks = [
-    { href: '/', label: 'Home' },
+    { href: '/', label: 'Discover' },
     { href: '/games', label: 'Games' },
-    { href: '/decks', label: 'Decks' },
-    { href: '/how-to-play', label: 'How to Play' },
+    { href: '/room/join', label: 'Rooms' },
     { href: '/leaderboard', label: 'Leaderboard' },
   ];
 
   return (
-    <header className="sticky top-0 z-40 border-b border-chaos-border dark:border-chaos-dark-border bg-chaos-surface/85 dark:bg-chaos-dark-surface/85 backdrop-blur-md">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-        <Link href="/" className="shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-chaos-blue rounded-lg">
+    <header className="sticky top-0 z-40 border-b border-arcade-border bg-arcade-bg/90 backdrop-blur-md">
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 h-[68px] flex items-center justify-between gap-4">
+        <Link
+          href="/"
+          className="shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-arcade-orange rounded-lg"
+        >
           <ChaosLogo />
         </Link>
 
         <nav className="hidden md:flex items-center gap-1" aria-label="Primary navigation">
           {navLinks.map((link) => {
-            const active = pathname === link.href;
+            const active =
+              link.href === '/'
+                ? pathname === '/'
+                : pathname.startsWith(link.href);
             return (
               <Link
                 key={link.href}
                 href={link.href}
-                className={`px-3.5 py-2 rounded-btn text-sm font-medium transition-colors ${
+                className={`px-3.5 py-2 rounded-btn text-sm font-semibold transition-colors ${
                   active
-                    ? 'bg-chaos-blue-soft text-chaos-blue dark:bg-chaos-dark-elevated dark:text-chaos-dark-blue'
-                    : 'text-chaos-text-secondary dark:text-chaos-dark-text-secondary hover:text-chaos-text dark:hover:text-chaos-dark-text'
+                    ? 'text-arcade-orange bg-arcade-surface'
+                    : 'text-arcade-text-secondary hover:text-arcade-text hover:bg-arcade-surface/60'
                 }`}
               >
                 {link.label}
@@ -47,35 +52,61 @@ export function Navbar() {
           })}
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <CommandSearch />
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label="Toggle dark mode"
-            className="w-11 h-11 rounded-btn border border-chaos-border dark:border-chaos-dark-border bg-chaos-surface dark:bg-chaos-dark-elevated flex items-center justify-center text-chaos-text-secondary dark:text-chaos-dark-text-secondary hover:border-chaos-blue transition-colors"
-          >
-            {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
-          </button>
 
           <Link
             href="/profile"
-            className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 min-h-[44px] rounded-btn border border-chaos-border dark:border-chaos-dark-border text-sm font-semibold hover:border-chaos-blue transition-colors"
+            className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 min-h-[44px] rounded-btn bg-arcade-surface-secondary border border-arcade-border text-sm font-semibold text-arcade-text hover:bg-arcade-surface-hover transition-colors"
           >
-            <User className="w-4 h-4" />
-            <span>{user?.displayName || user?.nickname || 'Sign In'}</span>
+            <User className="w-4 h-4 text-arcade-purple" />
+            <span>{user?.displayName || user?.nickname || 'Profile'}</span>
           </Link>
 
-          <Link
-            href="/room/create"
-            className="chaos-btn-primary text-sm px-4 py-2"
-          >
+          <Link href="/room/create" className="arcade-btn-primary text-sm px-4 py-2">
             <Plus className="w-4 h-4" />
             <span className="hidden sm:inline">Create Room</span>
             <span className="sm:hidden">Create</span>
           </Link>
+
+          <button
+            type="button"
+            onClick={() => setMobileOpen((v) => !v)}
+            aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+            className="md:hidden w-11 h-11 rounded-btn bg-arcade-surface-secondary border border-arcade-border flex items-center justify-center text-arcade-text"
+          >
+            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
         </div>
       </div>
+
+      {/* Mobile slide-down menu */}
+      {mobileOpen && (
+        <div className="md:hidden border-t border-arcade-border bg-arcade-bg-secondary px-4 py-3 space-y-1">
+          {[
+            ...navLinks,
+            { href: '/decks', label: 'Custom Decks' },
+            { href: '/how-to-play', label: 'How to Play' },
+            { href: '/profile', label: 'Profile' },
+          ].map((link) => {
+            const active = pathname === link.href;
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                onClick={() => setMobileOpen(false)}
+                className={`block px-3.5 py-2.5 rounded-btn text-sm font-semibold ${
+                  active
+                    ? 'bg-arcade-surface text-arcade-orange'
+                    : 'text-arcade-text-secondary hover:text-arcade-text'
+                }`}
+              >
+                {link.label}
+              </Link>
+            );
+          })}
+        </div>
+      )}
     </header>
   );
 }
@@ -83,7 +114,6 @@ export function Navbar() {
 export function MobileBottomNav() {
   const pathname = usePathname();
 
-  // Hide bottom nav inside active game rooms to maximize play space
   if (pathname.startsWith('/room/') && pathname !== '/room/create' && pathname !== '/room/join') {
     return null;
   }
@@ -99,7 +129,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-chaos-border dark:border-chaos-dark-border bg-chaos-surface/95 dark:bg-chaos-dark-surface/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-arcade-border bg-arcade-bg/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
     >
       <div className="grid grid-cols-5 h-16">
         {items.map((item) => {
@@ -108,10 +138,8 @@ export function MobileBottomNav() {
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center justify-center gap-0.5 text-xs font-medium min-h-[44px] ${
-                active
-                  ? 'text-chaos-blue dark:text-chaos-dark-blue font-semibold'
-                  : 'text-chaos-text-secondary dark:text-chaos-dark-text-secondary'
+              className={`flex flex-col items-center justify-center gap-0.5 text-xs font-semibold min-h-[44px] ${
+                active ? 'text-arcade-orange' : 'text-arcade-text-secondary'
               }`}
             >
               <span className="text-lg leading-none" aria-hidden="true">

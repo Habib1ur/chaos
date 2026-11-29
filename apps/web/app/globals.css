@@ -6,12 +6,18 @@
   html {
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
+    color-scheme: dark;
   }
 
   body {
-    @apply bg-chaos-bg text-chaos-text dark:bg-chaos-dark-bg dark:text-chaos-dark-text antialiased;
+    background-color: #101014;
+    color: #F5F0E8;
     overflow-x: hidden;
     padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-space-grotesk), 'Space Grotesk', system-ui, sans-serif;
   }
 
   input,
@@ -21,36 +27,141 @@
   }
 }
 
+.arcade-card {
+  background-color: #19191F;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.arcade-card-interactive:hover {
+  transform: translateY(-3px);
+  border-color: rgba(255, 255, 255, 0.16);
+  background-color: #1E1D25;
+}
+
+.arcade-btn-primary {
+  background-color: #FF6548;
+  color: #101014;
+  font-weight: 700;
+  border-radius: 11px;
+  padding: 0.7rem 1.3rem;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  box-shadow: 0 6px 20px rgba(255, 101, 72, 0.25);
+  transition: background-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.arcade-btn-primary:hover:not(:disabled) {
+  background-color: #FF795F;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(255, 101, 72, 0.35);
+}
+
+.arcade-btn-primary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.arcade-btn-primary:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.arcade-btn-secondary {
+  background-color: #22212A;
+  color: #F5F0E8;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-weight: 600;
+  border-radius: 11px;
+  padding: 0.7rem 1.25rem;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.arcade-btn-secondary:hover:not(:disabled) {
+  background-color: #292733;
+  border-color: rgba(255, 255, 255, 0.2);
+  transform: translateY(-1px);
+}
+
+.arcade-btn-secondary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.arcade-btn-secondary:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.arcade-input {
+  background-color: #15151B;
+  color: #F5F0E8;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 11px;
+  padding: 0.65rem 0.9rem;
+  min-height: 44px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.arcade-input::placeholder {
+  color: #77747E;
+}
+
+.arcade-input:focus {
+  outline: none;
+  border-color: #FF6548;
+  box-shadow: 0 0 0 3px rgba(255, 101, 72, 0.18);
+}
+
+/* Legacy utility mappings so existing components seamlessly inherit Midnight Arcade */
 .chaos-gradient {
-  background: linear-gradient(120deg, #3478F6 0%, #16A36A 100%);
+  background: linear-gradient(120deg, #FF6548 0%, #9B72FF 100%);
 }
 
 .chaos-gradient-text {
-  background: linear-gradient(120deg, #3478F6 0%, #16A36A 100%);
+  background: linear-gradient(120deg, #FF6548 0%, #F4BD68 55%, #C5F36A 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
 .chaos-card {
-  @apply bg-chaos-surface dark:bg-chaos-dark-surface border border-chaos-border dark:border-chaos-dark-border rounded-card shadow-chaos dark:shadow-chaos-dark transition-all duration-200;
+  @apply arcade-card;
 }
 
 .chaos-btn-primary {
-  @apply chaos-gradient text-white font-semibold rounded-btn px-5 py-3 min-h-[44px] inline-flex items-center justify-center gap-2 shadow-glow hover:opacity-95 active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none;
+  @apply arcade-btn-primary;
 }
 
 .chaos-btn-secondary {
-  @apply bg-chaos-surface dark:bg-chaos-dark-elevated text-chaos-text dark:text-chaos-dark-text border border-chaos-border dark:border-chaos-dark-border font-semibold rounded-btn px-5 py-3 min-h-[44px] inline-flex items-center justify-center gap-2 hover:border-chaos-blue dark:hover:border-chaos-dark-blue active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none;
+  @apply arcade-btn-secondary;
 }
 
 .hero-title {
-  font-size: clamp(2.125rem, 5vw, 4.125rem);
-  line-height: 1.08;
+  font-family: var(--font-space-grotesk), 'Space Grotesk', system-ui, sans-serif;
+  font-size: clamp(2.375rem, 5vw, 4rem);
+  line-height: 1.04;
   letter-spacing: -0.03em;
 }
 
 .page-title {
-  font-size: clamp(1.75rem, 3.2vw, 2.75rem);
-  line-height: 1.15;
+  font-family: var(--font-space-grotesk), 'Space Grotesk', system-ui, sans-serif;
+  font-size: clamp(1.875rem, 3.2vw, 2.5rem);
+  line-height: 1.12;
   letter-spacing: -0.025em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

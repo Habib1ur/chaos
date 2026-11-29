@@ -15,7 +15,7 @@ import { chaosSound } from '@/lib/sound';
 import { AvatarBadge } from '../shared/AvatarBadge';
 import { CountdownTimer } from '@/components/shared/CountdownTimer';
 
-const BALL_COLORS = ['#3478F6', '#16A36A', '#5BB7F5', '#10B981', '#F2A93B', '#16B8A6'];
+const BALL_COLORS = ['#FF6548', '#9B72FF', '#C5F36A', '#F4BD68', '#FF795F', '#A9E86B'];
 
 export function WhoSaidThatView({
   room,

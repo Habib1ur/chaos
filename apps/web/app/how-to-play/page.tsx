@@ -5,6 +5,7 @@ export default function HowToPlayPage() {
   const guides = [
     {
       icon: Flame,
+      accent: 'text-arcade-orange',
       title: 'Classic Truth or Dare',
       steps: [
         'The server randomly selects one player each round.',
@@ -15,22 +16,24 @@ export default function HowToPlayPage() {
     },
     {
       icon: Crown,
+      accent: 'text-arcade-purple',
       title: "King's Truth or Dare",
       steps: [
-        'Every player is assigned a secret shuffled number.',
-        'The server crowns one random player as the King.',
-        'The King privately writes a Truth or Dare for each numbered player.',
-        'Assignments are revealed one by one—no one sees them beforehand!',
+        'Every player seals a secret Coup Dare and receives a shuffled mystery number.',
+        'The server crowns one random King who writes decrees without knowing player names.',
+        'Tasks appear first before players and joint partners are unmasked with avatars.',
+        'At the end of the round, a Coup Dare strikes the King!',
       ],
     },
     {
       icon: EyeOff,
+      accent: 'text-arcade-lime',
       title: 'Who Said That? (Anonymous)',
       steps: [
-        'Everyone submits 1–2 anonymous confessions, opinions, or compliments.',
+        'Everyone (or everyone except the Spotlight player) submits anonymous statements.',
         'The server shuffles all submissions so order never leaks authorship.',
-        'The room votes on who wrote each statement.',
-        'Earn detective points for correct guesses, or bonus points if you fool everyone!',
+        'Everyone—including writers—votes with live voting balls and speed multipliers.',
+        'Earn detective points for fast correct guesses, or bonus points if you fool everyone!',
       ],
     },
   ];
@@ -38,20 +41,23 @@ export default function HowToPlayPage() {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
       <div>
-        <h1 className="page-title font-extrabold">How to Play CHAOS</h1>
-        <p className="text-chaos-text-secondary dark:text-chaos-dark-text-secondary mt-2">
+        <span className="font-mono text-xs font-bold uppercase tracking-wider text-arcade-orange">
+          Game Manual
+        </span>
+        <h1 className="page-title font-bold text-arcade-text mt-1">How to Play CHAOS</h1>
+        <p className="text-arcade-text-secondary mt-2">
           Every game runs on a shared real-time room. Switch games anytime from the lobby or results screen.
         </p>
       </div>
 
       <div className="space-y-4">
         {guides.map((g) => (
-          <div key={g.title} className="chaos-card p-6">
+          <div key={g.title} className="arcade-card p-6">
             <div className="flex items-center gap-3 mb-3">
-              <g.icon className="w-6 h-6 text-chaos-blue dark:text-chaos-dark-blue" />
-              <h2 className="text-xl font-bold">{g.title}</h2>
+              <g.icon className={`w-6 h-6 ${g.accent}`} />
+              <h2 className="font-display text-xl font-bold text-arcade-text">{g.title}</h2>
             </div>
-            <ul className="space-y-2 text-sm sm:text-base text-chaos-text-secondary dark:text-chaos-dark-text-secondary list-disc pl-5">
+            <ul className="space-y-2 text-sm sm:text-base text-arcade-text-secondary list-disc pl-5">
               {g.steps.map((s) => (
                 <li key={s}>{s}</li>
               ))}
@@ -60,22 +66,22 @@ export default function HowToPlayPage() {
         ))}
       </div>
 
-      <div className="chaos-card p-6 border-l-4 border-l-chaos-green flex items-start gap-4">
-        <Shield className="w-6 h-6 text-chaos-green dark:text-chaos-dark-green shrink-0 mt-0.5" />
+      <div className="arcade-card p-6 border-l-4 border-l-arcade-lime flex items-start gap-4">
+        <Shield className="w-6 h-6 text-arcade-lime shrink-0 mt-0.5" />
         <div>
-          <h2 className="font-bold text-lg">Safety &amp; Consent</h2>
-          <p className="text-sm text-chaos-text-secondary dark:text-chaos-dark-text-secondary mt-1">
+          <h2 className="font-display font-bold text-lg text-arcade-text">Safety &amp; Consent</h2>
+          <p className="text-sm text-arcade-text-secondary mt-1">
             You can always skip, pass, or report inappropriate submissions. Anonymous mode hides
-            authors from other players in the room, while keeping moderation safety checks active.
+            authors from other players in the room while keeping moderation safety checks active.
           </p>
         </div>
       </div>
 
       <div className="flex gap-3">
-        <Link href="/room/create" className="chaos-btn-primary">
+        <Link href="/room/create" className="arcade-btn-primary">
           Create a Room
         </Link>
-        <Link href="/games" className="chaos-btn-secondary">
+        <Link href="/games" className="arcade-btn-secondary">
           Browse All Games
         </Link>
       </div>

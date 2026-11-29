@@ -88,20 +88,20 @@ export function TruthDareView({
                 <button
                   type="button"
                   onClick={() => socket.emit('game:action', { action: 'choose-type', data: { choice: 'truth' } })}
-                  className="p-6 rounded-card border-2 border-chaos-blue bg-chaos-blue-soft/60 dark:bg-chaos-dark-elevated hover:scale-[1.02] transition-transform text-center space-y-1"
+                  className="p-6 rounded-card border-2 border-arcade-purple bg-arcade-purple/15 hover:bg-arcade-purple/25 hover:-translate-y-0.5 transition-all text-center space-y-1.5"
                 >
-                  <Sparkles className="w-7 h-7 text-chaos-blue mx-auto" />
-                  <span className="block font-extrabold text-xl">TRUTH</span>
-                  <span className="block text-xs text-chaos-text-secondary">+10 pts</span>
+                  <Sparkles className="w-7 h-7 text-arcade-purple mx-auto" />
+                  <span className="block font-display font-bold text-2xl text-arcade-text">TRUTH</span>
+                  <span className="block font-mono text-xs text-arcade-purple">+10 pts</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => socket.emit('game:action', { action: 'choose-type', data: { choice: 'dare' } })}
-                  className="p-6 rounded-card border-2 border-chaos-green bg-chaos-green-soft/60 dark:bg-chaos-dark-elevated hover:scale-[1.02] transition-transform text-center space-y-1"
+                  className="p-6 rounded-card border-2 border-arcade-orange bg-arcade-orange/15 hover:bg-arcade-orange/25 hover:-translate-y-0.5 transition-all text-center space-y-1.5"
                 >
-                  <Flame className="w-7 h-7 text-chaos-green mx-auto" />
-                  <span className="block font-extrabold text-xl">DARE</span>
-                  <span className="block text-xs text-chaos-text-secondary">+15 pts</span>
+                  <Flame className="w-7 h-7 text-arcade-orange mx-auto" />
+                  <span className="block font-display font-bold text-2xl text-arcade-text">DARE</span>
+                  <span className="block font-mono text-xs text-arcade-orange">+15 pts</span>
                 </button>
               </div>
             ) : (

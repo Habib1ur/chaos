@@ -1,7 +1,7 @@
 import React from 'react';
 
 export function ChaosLogo({
-  size = 34,
+  size = 36,
   showWordmark = true,
 }: {
   size?: number;
@@ -17,30 +17,28 @@ export function ChaosLogo({
         xmlns="http://www.w3.org/2000/svg"
         aria-hidden="true"
       >
-        <defs>
-          <linearGradient id="chaosLogoGrad" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#3478F6" />
-            <stop offset="100%" stopColor="#16A36A" />
-          </linearGradient>
-        </defs>
-        <rect width="40" height="40" rx="12" fill="url(#chaosLogoGrad)" />
+        <rect width="40" height="40" rx="11" fill="#19191F" stroke="rgba(255,255,255,0.12)" />
+        {/* Mischievous tilted arcade card */}
+        <rect
+          x="8"
+          y="9"
+          width="24"
+          height="22"
+          rx="6"
+          transform="rotate(-8 20 20)"
+          fill="#FF6548"
+        />
+        {/* Cutout C / chaos spark */}
         <path
-          d="M25.5 13.5C23.9 12.1 21.8 11.4 19.6 11.5C14.7 11.7 11 15.6 11 20.5C11 25.4 14.9 29 19.8 29C22.2 29 24.3 28.1 25.9 26.6"
-          stroke="white"
+          d="M25.2 15.2C23.7 13.9 21.8 13.3 19.8 13.5C15.9 13.8 13.2 17 13.5 20.9C13.8 24.8 17 27.3 20.9 27C22.9 26.8 24.6 25.8 25.8 24.3"
+          stroke="#101014"
           strokeWidth="3.2"
           strokeLinecap="round"
         />
-        <path
-          d="M27.5 17.5L30.5 20.5L27.5 23.5"
-          stroke="#DDF8EC"
-          strokeWidth="2.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx="20" cy="20" r="2.6" fill="#DDF8EC" />
+        <circle cx="26.5" cy="19.5" r="2.6" fill="#C5F36A" />
       </svg>
       {showWordmark && (
-        <span className="font-extrabold tracking-tight text-xl text-chaos-text dark:text-chaos-dark-text">
+        <span className="font-display font-bold tracking-tight text-xl text-arcade-text">
           CHAOS
         </span>
       )}

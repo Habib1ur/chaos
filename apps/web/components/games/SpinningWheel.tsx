@@ -5,18 +5,14 @@ import type { PartyOption } from '@chaos/shared';
 import { chaosSound } from '@/lib/sound';
 
 const SLICE_COLORS = [
-  '#3478F6',
-  '#16A36A',
-  '#2455C5',
-  '#10B981',
-  '#5BB7F5',
-  '#087F5B',
-  '#16B8A6',
-  '#37C6D0',
-  '#132B4F',
-  '#34D399',
-  '#60A5FA',
-  '#1E3046',
+  '#FF6548',
+  '#9B72FF',
+  '#292733',
+  '#F4BD68',
+  '#7C52E6',
+  '#E55237',
+  '#22212A',
+  '#A9E86B',
 ];
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
@@ -101,7 +97,7 @@ export function SpinningWheel({
           }}
         >
           {/* Outer Rim */}
-          <circle cx={cx} cy={cy} r={154} fill="#132B4F" stroke="#3478F6" strokeWidth="4" />
+          <circle cx={cx} cy={cy} r={154} fill="#101014" stroke="#FF6548" strokeWidth="4" />
 
           {/* Rim Lights */}
           {Array.from({ length: 16 }).map((_, i) => {
@@ -112,7 +108,7 @@ export function SpinningWheel({
                 cx={pos.x}
                 cy={pos.y}
                 r="2.8"
-                fill={i % 2 === 0 ? '#DDF8EC' : '#5BB7F5'}
+                fill={i % 2 === 0 ? '#C5F36A' : '#F4BD68'}
               />
             );
           })}
@@ -152,13 +148,13 @@ export function SpinningWheel({
           })}
 
           {/* Center Hub */}
-          <circle cx={cx} cy={cy} r="26" fill="#FFFFFF" stroke="#132B4F" strokeWidth="4" />
-          <circle cx={cx} cy={cy} r="14" fill="#16A36A" />
+          <circle cx={cx} cy={cy} r="26" fill="#F5F0E8" stroke="#101014" strokeWidth="4" />
+          <circle cx={cx} cy={cy} r="14" fill="#FF6548" />
         </svg>
       </div>
 
       {settled && winnerIndex != null && options[winnerIndex] && (
-        <div className="px-5 py-2.5 rounded-full chaos-gradient text-white font-extrabold text-lg shadow-glow animate-bounce">
+        <div className="px-5 py-2.5 rounded-btn bg-arcade-orange text-arcade-bg font-display font-bold text-lg shadow-glow">
           🎉 Winner: {options[winnerIndex].label}
         </div>
       )}

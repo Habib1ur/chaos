@@ -58,34 +58,45 @@ export default function ProfilePage() {
   if (user) {
     return (
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
-        <div className="chaos-card p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="arcade-card p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <AvatarBadge avatarId={user.avatarId} size="lg" presence="online" />
             <div>
-              <h1 className="text-2xl font-extrabold">{user.displayName || user.nickname}</h1>
-              <p className="text-sm text-chaos-text-secondary">
-                {user.isGuest ? 'Guest Session' : `@${user.username} • ${user.email}`}
+              <span className="font-mono text-[11px] font-bold uppercase text-arcade-lime">
+                Player Identity
+              </span>
+              <h1 className="font-display text-2xl font-bold text-arcade-text">
+                {user.displayName || user.nickname}
+              </h1>
+              <p className="text-sm text-arcade-text-secondary">
+                {user.isGuest ? 'Guest Session' : `@${user.username} · ${user.email}`}
               </p>
             </div>
           </div>
-          <button type="button" onClick={handleLogout} className="chaos-btn-secondary">
+          <button type="button" onClick={handleLogout} className="arcade-btn-secondary">
             <LogOut className="w-4 h-4" />
             <span>Sign Out</span>
           </button>
         </div>
 
         <div className="grid grid-cols-3 gap-4">
-          <div className="chaos-card p-4 text-center">
-            <p className="text-2xl font-extrabold text-chaos-blue">{user.gamesPlayed ?? 0}</p>
-            <p className="text-xs text-chaos-text-secondary mt-1">Games Played</p>
+          <div className="arcade-card p-5 text-center">
+            <p className="font-mono text-2xl font-extrabold text-arcade-orange">
+              {user.gamesPlayed ?? 0}
+            </p>
+            <p className="text-xs text-arcade-text-secondary mt-1">Games Played</p>
           </div>
-          <div className="chaos-card p-4 text-center">
-            <p className="text-2xl font-extrabold text-chaos-green">{user.gamesWon ?? 0}</p>
-            <p className="text-xs text-chaos-text-secondary mt-1">Games Won</p>
+          <div className="arcade-card p-5 text-center">
+            <p className="font-mono text-2xl font-extrabold text-arcade-lime">
+              {user.gamesWon ?? 0}
+            </p>
+            <p className="text-xs text-arcade-text-secondary mt-1">Games Won</p>
           </div>
-          <div className="chaos-card p-4 text-center">
-            <p className="text-2xl font-extrabold">{user.totalScore ?? 0}</p>
-            <p className="text-xs text-chaos-text-secondary mt-1">Total Score</p>
+          <div className="arcade-card p-5 text-center">
+            <p className="font-mono text-2xl font-extrabold text-arcade-purple">
+              {user.totalScore ?? 0}
+            </p>
+            <p className="text-xs text-arcade-text-secondary mt-1">Total Score</p>
           </div>
         </div>
       </div>
@@ -94,24 +105,27 @@ export default function ProfilePage() {
 
   return (
     <div className="max-w-md mx-auto px-4 sm:px-6 py-10">
-      <div className="chaos-card p-6 sm:p-8 space-y-5">
+      <div className="arcade-card p-6 sm:p-8 space-y-5">
         <div className="text-center space-y-1">
-          <h1 className="text-2xl font-extrabold">
+          <span className="font-mono text-xs font-bold uppercase tracking-wider text-arcade-purple">
+            Optional Account
+          </span>
+          <h1 className="font-display text-2xl font-bold text-arcade-text">
             {mode === 'login' ? 'Sign In to CHAOS' : 'Create CHAOS Account'}
           </h1>
-          <p className="text-sm text-chaos-text-secondary">
-            Optional! You can always play as a guest without an account.
+          <p className="text-sm text-arcade-text-secondary">
+            You can always play as a guest without registering.
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 p-1 rounded-btn bg-chaos-bg dark:bg-chaos-dark-bg">
+        <div className="grid grid-cols-2 gap-2 p-1 rounded-btn bg-arcade-bg-secondary border border-arcade-border">
           <button
             type="button"
             onClick={() => setMode('login')}
-            className={`py-2 rounded-lg text-sm font-semibold ${
+            className={`py-2 rounded-lg text-sm font-semibold transition-colors ${
               mode === 'login'
-                ? 'bg-chaos-surface dark:bg-chaos-dark-elevated shadow-sm'
-                : 'text-chaos-text-secondary'
+                ? 'bg-arcade-surface text-arcade-text shadow-sm'
+                : 'text-arcade-text-secondary'
             }`}
           >
             Sign In
@@ -119,10 +133,10 @@ export default function ProfilePage() {
           <button
             type="button"
             onClick={() => setMode('register')}
-            className={`py-2 rounded-lg text-sm font-semibold ${
+            className={`py-2 rounded-lg text-sm font-semibold transition-colors ${
               mode === 'register'
-                ? 'bg-chaos-surface dark:bg-chaos-dark-elevated shadow-sm'
-                : 'text-chaos-text-secondary'
+                ? 'bg-arcade-surface text-arcade-text shadow-sm'
+                : 'text-arcade-text-secondary'
             }`}
           >
             Register
@@ -131,13 +145,18 @@ export default function ProfilePage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-semibold mb-1">Email</label>
+            <label htmlFor="auth-email" className="block text-sm font-semibold mb-1.5">
+              Email
+            </label>
             <input
+              id="auth-email"
+              name="email"
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-btn border border-chaos-border dark:border-chaos-dark-border bg-transparent"
+              className="arcade-input w-full"
               placeholder="you@example.com"
             />
           </div>
@@ -145,24 +164,33 @@ export default function ProfilePage() {
           {mode === 'register' && (
             <>
               <div>
-                <label className="block text-sm font-semibold mb-1">Username</label>
+                <label htmlFor="auth-username" className="block text-sm font-semibold mb-1.5">
+                  Username
+                </label>
                 <input
+                  id="auth-username"
+                  name="username"
                   type="text"
                   required
+                  autoComplete="username"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-btn border border-chaos-border dark:border-chaos-dark-border bg-transparent"
+                  className="arcade-input w-full"
                   placeholder="chaos_legend"
                 />
               </div>
               <div>
-                <label className="block text-sm font-semibold mb-1">Display Name</label>
+                <label htmlFor="auth-display-name" className="block text-sm font-semibold mb-1.5">
+                  Display Name
+                </label>
                 <input
+                  id="auth-display-name"
+                  name="displayName"
                   type="text"
                   required
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-btn border border-chaos-border dark:border-chaos-dark-border bg-transparent"
+                  className="arcade-input w-full"
                   placeholder="Alex"
                 />
               </div>
@@ -170,33 +198,38 @@ export default function ProfilePage() {
           )}
 
           <div>
-            <label className="block text-sm font-semibold mb-1">Password</label>
+            <label htmlFor="auth-password" className="block text-sm font-semibold mb-1.5">
+              Password
+            </label>
             <input
+              id="auth-password"
+              name="password"
               type="password"
               required
               minLength={8}
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-btn border border-chaos-border dark:border-chaos-dark-border bg-transparent"
+              className="arcade-input w-full"
               placeholder="••••••••"
             />
           </div>
 
           {error && (
-            <p className="text-sm text-chaos-danger font-medium" role="alert">
+            <p className="text-sm text-arcade-error font-medium" role="alert">
               {error}
             </p>
           )}
 
-          <button type="submit" disabled={loading} className="chaos-btn-primary w-full">
+          <button type="submit" disabled={loading} className="arcade-btn-primary w-full">
             <UserPlus className="w-4 h-4" />
             <span>{loading ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Account'}</span>
           </button>
         </form>
 
-        <div className="pt-3 border-t border-chaos-border dark:border-chaos-dark-border flex items-center gap-2 text-xs text-chaos-text-muted">
-          <ShieldCheck className="w-4 h-4 text-chaos-green shrink-0" />
-          <span>Passwords are salted &amp; hashed with scrypt. {AVATAR_PRESETS.length} avatars included.</span>
+        <div className="pt-3 border-t border-arcade-divider flex items-center gap-2 text-xs text-arcade-text-muted">
+          <ShieldCheck className="w-4 h-4 text-arcade-lime shrink-0" />
+          <span>Salted scrypt password hashing · {AVATAR_PRESETS.length} avatars included.</span>
         </div>
       </div>
     </div>

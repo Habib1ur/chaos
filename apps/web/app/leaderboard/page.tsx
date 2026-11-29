@@ -34,55 +34,65 @@ export default function LeaderboardPage() {
   const publicRooms = data?.rooms ?? [];
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
+    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-12 space-y-10">
       <div>
-        <h1 className="page-title font-extrabold">Live Rooms &amp; Achievements</h1>
-        <p className="text-chaos-text-secondary dark:text-chaos-dark-text-secondary mt-1">
-          Join an open public room or unlock CHAOS badges with friends.
+        <span className="font-mono text-xs font-bold uppercase tracking-wider text-arcade-orange">
+          Live Lobbies &amp; Badges
+        </span>
+        <h1 className="page-title font-bold text-arcade-text mt-1">CHAOS HALL OF FAME.</h1>
+        <p className="text-sm sm:text-base text-arcade-text-secondary mt-1">
+          Join an open public room or unlock collectible CHAOS achievements with friends.
         </p>
       </div>
 
-      {/* Live Public Rooms */}
+      {/* Public Rooms */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-xl font-bold flex items-center gap-2">
-            <Radio className="w-5 h-5 text-chaos-green dark:text-chaos-dark-green" />
+          <h2 className="font-display text-xl font-bold text-arcade-text flex items-center gap-2">
+            <Radio className="w-5 h-5 text-arcade-lime" />
             <span>Open Public Rooms</span>
           </h2>
-          <Link href="/room/create" className="text-sm font-semibold text-chaos-blue hover:underline">
+          <Link href="/room/create" className="text-sm font-semibold text-arcade-orange hover:underline">
             + Host a Room
           </Link>
         </div>
 
         {isLoading ? (
-          <div className="chaos-card p-6 text-sm text-chaos-text-secondary">Loading live rooms...</div>
+          <div className="arcade-card p-6 text-sm text-arcade-text-secondary">
+            Scanning for open rooms...
+          </div>
         ) : publicRooms.length === 0 ? (
-          <div className="chaos-card p-6 text-center space-y-3">
-            <p className="text-chaos-text-secondary dark:text-chaos-dark-text-secondary">
+          <div className="arcade-card p-8 text-center space-y-3 bg-arcade-bg-secondary">
+            <p className="font-display font-bold text-lg text-arcade-text">
+              Looks like everyone&apos;s behaving.
+            </p>
+            <p className="text-sm text-arcade-text-secondary">
               No public rooms are open right now. Start one and invite the world!
             </p>
-            <Link href="/room/create" className="chaos-btn-primary text-sm">
+            <Link href="/room/create" className="arcade-btn-primary text-sm">
               Create Public Room
             </Link>
           </div>
         ) : (
-          <div className="grid sm:grid-cols-2 gap-4">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {publicRooms.map((r) => (
-              <div key={r.code} className="chaos-card p-5 flex items-center justify-between gap-4">
-                <div>
+              <div key={r.code} className="arcade-card arcade-card-interactive p-5 flex items-center justify-between gap-4">
+                <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <h3 className="font-bold text-lg">{r.name}</h3>
-                    {r.hasPassword && <Lock className="w-4 h-4 text-chaos-warning" />}
+                    <h3 className="font-display font-bold text-lg text-arcade-text truncate">
+                      {r.name}
+                    </h3>
+                    {r.hasPassword && <Lock className="w-4 h-4 text-arcade-warning shrink-0" />}
                   </div>
-                  <p className="text-xs text-chaos-text-secondary mt-1">
-                    Code: <span className="font-mono font-bold">{r.code}</span> • Game: {r.selectedGame}
+                  <p className="text-xs text-arcade-text-secondary mt-1">
+                    Code: <span className="font-mono font-bold text-arcade-orange">{r.code}</span> · {r.selectedGame}
                   </p>
-                  <p className="text-xs text-chaos-text-muted mt-0.5 inline-flex items-center gap-1">
-                    <Users className="w-3.5 h-3.5" />
+                  <p className="font-mono text-xs text-arcade-text-muted mt-1 inline-flex items-center gap-1">
+                    <Users className="w-3.5 h-3.5 text-arcade-lime" />
                     {r.playerCount} / {r.maxPlayers} players
                   </p>
                 </div>
-                <Link href={`/room/join?code=${r.code}`} className="chaos-btn-primary text-sm px-4 py-2">
+                <Link href={`/room/join?code=${r.code}`} className="arcade-btn-primary text-xs px-4 py-2 shrink-0">
                   Join
                 </Link>
               </div>
@@ -93,19 +103,19 @@ export default function LeaderboardPage() {
 
       {/* Achievements */}
       <section className="space-y-4">
-        <h2 className="text-xl font-bold flex items-center gap-2">
-          <Award className="w-5 h-5 text-chaos-blue dark:text-chaos-dark-blue" />
+        <h2 className="font-display text-xl font-bold text-arcade-text flex items-center gap-2">
+          <Award className="w-5 h-5 text-arcade-purple" />
           <span>CHAOS Achievements</span>
         </h2>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {ACHIEVEMENT_LIST.map((a) => (
-            <div key={a.name} className="chaos-card p-4 flex items-start gap-3">
-              <span className="text-2xl">{a.icon}</span>
+            <div key={a.name} className="arcade-card p-5 flex items-start gap-3.5">
+              <div className="w-11 h-11 rounded-btn bg-arcade-surface-secondary border border-arcade-border flex items-center justify-center text-2xl shrink-0">
+                {a.icon}
+              </div>
               <div>
-                <h3 className="font-bold text-sm">{a.name}</h3>
-                <p className="text-xs text-chaos-text-secondary dark:text-chaos-dark-text-secondary mt-0.5">
-                  {a.desc}
-                </p>
+                <h3 className="font-display font-bold text-base text-arcade-text">{a.name}</h3>
+                <p className="text-xs text-arcade-text-secondary mt-1">{a.desc}</p>
               </div>
             </div>
           ))}

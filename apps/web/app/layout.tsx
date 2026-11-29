@@ -1,20 +1,35 @@
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import { Inter, JetBrains_Mono, Space_Grotesk } from 'next/font/google';
 import './globals.css';
 import { Providers } from '@/components/layout/Providers';
 import { MobileBottomNav, Navbar } from '@/components/layout/Navbar';
+import { ToastContainer } from '@/components/shared/Toast';
+
+const spaceGrotesk = Space_Grotesk({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  variable: '--font-space-grotesk',
+  display: 'swap',
+});
 
 const inter = Inter({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
+  weight: ['400', '500', '600', '700'],
   variable: '--font-inter',
   display: 'swap',
 });
 
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  weight: ['500', '700', '800'],
+  variable: '--font-jetbrains-mono',
+  display: 'swap',
+});
+
 export const metadata: Metadata = {
-  title: 'CHAOS — Friends. Games. Secrets. Absolute Chaos.',
+  title: 'CHAOS — Friends. Secrets. Zero Chill.',
   description:
-    'All-in-one online multiplayer social party gaming platform. Create a room, invite friends, and play Truth or Dare, King’s Game, Who Said That, and more in real time.',
+    'Midnight Arcade multiplayer party gaming platform. Create a private room, invite friends, and play King’s Truth or Dare, Who Said That?, and 9 more party games.',
 };
 
 export default function RootLayout({
@@ -23,12 +38,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={inter.variable} suppressHydrationWarning>
-      <body className="min-h-screen flex flex-col font-sans pb-20 md:pb-0">
+    <html
+      lang="en"
+      className={`dark ${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+      suppressHydrationWarning
+    >
+      <body className="min-h-screen flex flex-col font-sans bg-arcade-bg text-arcade-text pb-20 md:pb-0">
         <Providers>
           <Navbar />
           <main className="flex-1">{children}</main>
           <MobileBottomNav />
+          <ToastContainer />
         </Providers>
       </body>
     </html>
