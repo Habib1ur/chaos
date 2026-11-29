@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, Crown, RotateCcw, Share2, Trophy } from 'lucide-react';
+import { Check, Crown, Receipt, RotateCcw, Share2, Trophy } from 'lucide-react';
 import type { GameResultSummary } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
 import { chaosSound } from '@/lib/sound';
 import { AvatarBadge } from '../shared/AvatarBadge';
 import { ConfettiBurst } from '../shared/ConfettiBurst';
+import { ChaosReceiptModal } from './ChaosReceiptModal';
 
 export function ResultsView({
   results,
@@ -17,6 +18,7 @@ export function ResultsView({
 }) {
   const socket = getChaosSocket();
   const [shared, setShared] = useState(false);
+  const [receiptOpen, setReceiptOpen] = useState(false);
 
   useEffect(() => {
     chaosSound.victory();
@@ -149,10 +151,19 @@ export function ResultsView({
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row gap-3 pt-2 border-t border-arcade-divider">
+      <div className="flex flex-col sm:flex-row flex-wrap gap-3 pt-2 border-t border-arcade-divider">
+        <button
+          type="button"
+          onClick={() => setReceiptOpen(true)}
+          className="arcade-btn-secondary border-arcade-purple/50 text-arcade-purple"
+        >
+          <Receipt className="w-4 h-4" />
+          <span>Chaos Receipt</span>
+        </button>
+
         <button type="button" onClick={shareSummary} className="arcade-btn-secondary">
           {shared ? <Check className="w-4 h-4 text-arcade-lime" /> : <Share2 className="w-4 h-4" />}
-          <span>{shared ? 'Copied Results!' : 'Share Results'}</span>
+          <span>{shared ? 'Copied!' : 'Copy Text'}</span>
         </button>
 
         {isHost ? (
@@ -179,6 +190,12 @@ export function ResultsView({
           </p>
         )}
       </div>
+
+      <ChaosReceiptModal
+        open={receiptOpen}
+        onClose={() => setReceiptOpen(false)}
+        results={results}
+      />
     </div>
   );
 }
