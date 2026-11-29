@@ -8,7 +8,9 @@ import {
   Check,
   Copy,
   Crown,
+  Headphones,
   LogOut,
+  Mic,
   Play,
   QrCode,
   Settings2,
@@ -21,6 +23,7 @@ import {
 import { CONTENT_INTENSITIES, GAME_CATALOG, type ContentIntensity, type GameId } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
 import { useChaosStore } from '@/stores/useChaosStore';
+import { useVoiceStore } from '@/stores/useVoiceStore';
 import { useToastStore } from '@/components/shared/Toast';
 import { ConfirmationDialog } from '@/components/shared/ConfirmationDialog';
 import { GameArtwork } from '@/components/shared/GameArtwork';
@@ -33,12 +36,50 @@ import { TruthDareView } from '@/components/games/TruthDareView';
 import { KingsGameView } from '@/components/games/KingsGameView';
 import { WhoSaidThatView } from '@/components/games/WhoSaidThatView';
 import { PartyGameView } from '@/components/games/PartyGameView';
+import { VoiceProvider, useVoice } from '@/components/voice/VoiceProvider';
+import { VoiceFloatingBar } from '@/components/voice/VoiceFloatingBar';
+
+function RoomVoiceButton() {
+  const { joinVoice, leaveVoice } = useVoice();
+  const status = useVoiceStore((s) => s.status);
+  const participants = useVoiceStore((s) => s.participants);
+  const isConnected = status === 'connected';
+  const isConnecting = status === 'connecting' || status === 'reconnecting';
+
+  return (
+    <button
+      type="button"
+      onClick={() => (isConnected ? leaveVoice() : void joinVoice())}
+      disabled={isConnecting}
+      title={isConnected ? 'Leave voice chat' : 'Join voice chat'}
+      className={`text-xs px-3 py-2 rounded-btn font-display font-bold border-2 inline-flex items-center gap-1.5 transition-all ${
+        isConnected
+          ? 'bg-arcade-lime/15 border-arcade-lime text-arcade-lime hover:bg-arcade-lime/25'
+          : 'arcade-btn-secondary'
+      }`}
+    >
+      {isConnected ? (
+        <>
+          <Headphones className="w-4 h-4" />
+          <span>In Voice ({participants.length})</span>
+        </>
+      ) : (
+        <>
+          <Mic className="w-4 h-4 text-arcade-lime" />
+          <span>{isConnecting ? 'Joining...' : 'Join Voice'}</span>
+        </>
+      )}
+    </button>
+  );
+}
 
 export default function RoomPage() {
   const params = useParams<{ code: string }>();
   const router = useRouter();
   const code = (params.code || '').toUpperCase();
   const toast = useToastStore((s) => s.push);
+  const voiceParticipants = useVoiceStore((s) => s.participants);
+  const voiceStatus = useVoiceStore((s) => s.status);
 
   const {
     room,
@@ -232,7 +273,12 @@ export default function RoomPage() {
   };
 
   return (
-    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6">
+    <VoiceProvider>
+      <div
+        className={`max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6 ${
+          voiceStatus !== 'disconnected' ? 'pb-28' : ''
+        }`}
+      >
       {/* Zone 1: Room Header */}
       <div className="arcade-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
@@ -283,6 +329,8 @@ export default function RoomPage() {
             <QrCode className="w-4 h-4" />
             <span className="hidden sm:inline">QR</span>
           </button>
+
+          <RoomVoiceButton />
 
           <button
             type="button"
@@ -401,7 +449,9 @@ export default function RoomPage() {
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                  {room.players.map((p) => (
+                  {room.players.map((p) => {
+                    const vp = voiceParticipants.find((v) => v.playerId === p.id);
+                    return (
                     <motion.div
                       key={p.id}
                       initial={{ scale: 0.85, opacity: 0 }}
@@ -415,7 +465,13 @@ export default function RoomPage() {
                             : 'border-arcade-border bg-arcade-bg-secondary'
                       }`}
                     >
-                      <AvatarBadge avatarId={p.avatarId} size="lg" presence={p.presence} />
+                      <AvatarBadge
+                        avatarId={p.avatarId}
+                        size="lg"
+                        presence={p.presence}
+                        isSpeaking={Boolean(vp?.isSpeaking && !vp?.isMuted)}
+                        isVoiceMuted={Boolean(vp && vp.isMuted)}
+                      />
                       <div className="min-w-0 w-full">
                         <p className="font-display font-bold text-sm text-arcade-text truncate">
                           {p.nickname}
@@ -433,7 +489,8 @@ export default function RoomPage() {
                         </span>
                       </div>
                     </motion.div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 
@@ -661,13 +718,21 @@ export default function RoomPage() {
             </div>
 
             <div className="space-y-2 max-h-48 overflow-y-auto">
-              {room.players.map((p) => (
+              {room.players.map((p) => {
+                const vp = voiceParticipants.find((v) => v.playerId === p.id);
+                return (
                 <div
                   key={p.id}
                   className="flex items-center justify-between gap-2 p-2 rounded-btn bg-arcade-bg-secondary border border-arcade-divider"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <AvatarBadge avatarId={p.avatarId} size="sm" presence={p.presence} />
+                    <AvatarBadge
+                      avatarId={p.avatarId}
+                      size="sm"
+                      presence={p.presence}
+                      isSpeaking={Boolean(vp?.isSpeaking && !vp?.isMuted)}
+                      isVoiceMuted={Boolean(vp && vp.isMuted)}
+                    />
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-arcade-text truncate flex items-center gap-1">
                         {p.nickname}
@@ -729,7 +794,8 @@ export default function RoomPage() {
                     </div>
                   )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -747,6 +813,8 @@ export default function RoomPage() {
         onConfirm={() => confirmAction?.onConfirm()}
         onCancel={() => setConfirmAction(null)}
       />
-    </div>
+      </div>
+      <VoiceFloatingBar />
+    </VoiceProvider>
   );
 }

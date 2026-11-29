@@ -17,11 +17,13 @@ import {
 import { createEngineForGame, type InternalRoom, type RoomManager } from '../rooms/roomManager';
 import { KingsGameEngine } from '../games/kings-game/kingsGameEngine';
 import { isContentSafe, sanitizeText } from '../utils/moderation';
+import { VoiceManager } from '../voice/voiceManager';
 
 type TypedIO = Server<ClientToServerEvents, ServerToClientEvents>;
 type TypedSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 
 export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
+  const voiceManager = new VoiceManager();
   const emitters = {
     sendPrivateToPlayer: (socketId: string, event: string, payload: unknown) => {
       io.to(socketId).emit(event as keyof ServerToClientEvents, payload as never);
@@ -89,6 +91,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         socket.to(result.room.code).emit('room:player:joined', joinedPlayer);
       }
       io.to(result.room.code).emit('room:updated', result.room);
+      socket.emit('voice:participants', voiceManager.getParticipants(result.room.code));
       const internal = roomManager.getByCode(result.room.code);
       if (internal && joinedPlayer) {
         emitSystemChat(internal, `${joinedPlayer.nickname} joined the room.`);
@@ -116,6 +119,18 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       }
       socket.join(res.room.state.code);
       io.to(res.room.state.code).emit('room:updated', res.room.state);
+
+      if (voiceManager.isParticipant(res.room.state.code, res.playerId)) {
+        const updatedVoice = voiceManager.setConnectionState(
+          res.room.state.code,
+          res.playerId,
+          'connected'
+        );
+        if (updatedVoice) {
+          io.to(res.room.state.code).emit('voice:participant:updated', updatedVoice);
+        }
+      }
+      socket.emit('voice:participants', voiceManager.getParticipants(res.room.state.code));
 
       let kingsPrivate = null;
       if (res.room.engine instanceof KingsGameEngine) {
@@ -222,6 +237,15 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       const targetSocketId = ctx.internal.playerSockets.get(payload.targetPlayerId);
       const targetPlayer = ctx.internal.state.players.find((p) => p.id === payload.targetPlayerId);
       const removed = roomManager.removePlayer(ctx.internal.state.code, payload.targetPlayerId);
+      if (voiceManager.leave(ctx.internal.state.code, payload.targetPlayerId)) {
+        io.to(ctx.internal.state.code).emit('voice:participant:left', {
+          playerId: payload.targetPlayerId,
+        });
+        io.to(ctx.internal.state.code).emit(
+          'voice:participants',
+          voiceManager.getParticipants(ctx.internal.state.code)
+        );
+      }
       if (targetSocketId) {
         io.to(targetSocketId).emit('room:kicked', { reason: 'Removed by the room host.' });
         io.sockets.sockets.get(targetSocketId)?.leave(ctx.internal.state.code);
@@ -244,6 +268,15 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       const leavingPlayer = ctx.internal.state.players.find((p) => p.id === ctx.playerId);
       socket.leave(ctx.internal.state.code);
       const removed = roomManager.removePlayer(ctx.internal.state.code, ctx.playerId);
+      if (voiceManager.leave(ctx.internal.state.code, ctx.playerId)) {
+        io.to(ctx.internal.state.code).emit('voice:participant:left', {
+          playerId: ctx.playerId,
+        });
+        io.to(ctx.internal.state.code).emit(
+          'voice:participants',
+          voiceManager.getParticipants(ctx.internal.state.code)
+        );
+      }
       if (removed && !removed.deletedRoom) {
         io.to(ctx.internal.state.code).emit('room:player:left', {
           playerId: ctx.playerId,
@@ -464,13 +497,153 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       cb?.({ ok: true });
     });
 
+    // =========================================================================
+    // Real-Time Voice Signaling & Participant Management
+    // =========================================================================
+
+    socket.on('voice:join', (cb) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx) {
+        cb({ ok: false, error: 'Not in a room.' });
+        return;
+      }
+      const player = ctx.internal.state.players.find((p) => p.id === ctx.playerId);
+      if (!player) {
+        cb({ ok: false, error: 'Player not found.' });
+        return;
+      }
+
+      const participant = voiceManager.join(ctx.internal.state.code, player);
+      const participants = voiceManager.getParticipants(ctx.internal.state.code);
+
+      socket.to(ctx.internal.state.code).emit('voice:participant:joined', participant);
+      io.to(ctx.internal.state.code).emit('voice:participants', participants);
+
+      cb({
+        ok: true,
+        data: {
+          participants,
+          iceServers: voiceManager.getIceServers(),
+        },
+      });
+    });
+
+    socket.on('voice:leave', (cb) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx) {
+        cb?.({ ok: true });
+        return;
+      }
+      if (voiceManager.leave(ctx.internal.state.code, ctx.playerId)) {
+        io.to(ctx.internal.state.code).emit('voice:participant:left', {
+          playerId: ctx.playerId,
+        });
+        io.to(ctx.internal.state.code).emit(
+          'voice:participants',
+          voiceManager.getParticipants(ctx.internal.state.code)
+        );
+      }
+      cb?.({ ok: true });
+    });
+
+    socket.on('voice:mute', (payload, cb) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx) {
+        cb?.({ ok: false, error: 'Not in a room.' });
+        return;
+      }
+      const updated = voiceManager.setMuted(
+        ctx.internal.state.code,
+        ctx.playerId,
+        Boolean(payload?.isMuted)
+      );
+      if (!updated) {
+        cb?.({ ok: false, error: 'Not in voice chat.' });
+        return;
+      }
+      io.to(ctx.internal.state.code).emit('voice:participant:updated', updated);
+      cb?.({ ok: true });
+    });
+
+    socket.on('voice:speaking', (payload) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx) return;
+      const updated = voiceManager.setSpeaking(
+        ctx.internal.state.code,
+        ctx.playerId,
+        Boolean(payload?.isSpeaking)
+      );
+      if (updated) {
+        socket.to(ctx.internal.state.code).emit('voice:participant:updated', updated);
+      }
+    });
+
+    socket.on('voice:offer', (payload) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx || !payload?.targetPlayerId || !payload?.sdp) return;
+      const code = ctx.internal.state.code;
+      if (
+        !voiceManager.isParticipant(code, ctx.playerId) ||
+        !voiceManager.isParticipant(code, payload.targetPlayerId)
+      ) {
+        return;
+      }
+      const targetSocketId = ctx.internal.playerSockets.get(payload.targetPlayerId);
+      if (targetSocketId) {
+        io.to(targetSocketId).emit('voice:offer', {
+          fromPlayerId: ctx.playerId,
+          sdp: payload.sdp,
+        });
+      }
+    });
+
+    socket.on('voice:answer', (payload) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx || !payload?.targetPlayerId || !payload?.sdp) return;
+      const code = ctx.internal.state.code;
+      if (
+        !voiceManager.isParticipant(code, ctx.playerId) ||
+        !voiceManager.isParticipant(code, payload.targetPlayerId)
+      ) {
+        return;
+      }
+      const targetSocketId = ctx.internal.playerSockets.get(payload.targetPlayerId);
+      if (targetSocketId) {
+        io.to(targetSocketId).emit('voice:answer', {
+          fromPlayerId: ctx.playerId,
+          sdp: payload.sdp,
+        });
+      }
+    });
+
+    socket.on('voice:ice-candidate', (payload) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx || !payload?.targetPlayerId || !payload?.candidate) return;
+      const code = ctx.internal.state.code;
+      if (
+        !voiceManager.isParticipant(code, ctx.playerId) ||
+        !voiceManager.isParticipant(code, payload.targetPlayerId)
+      ) {
+        return;
+      }
+      const targetSocketId = ctx.internal.playerSockets.get(payload.targetPlayerId);
+      if (targetSocketId) {
+        io.to(targetSocketId).emit('voice:ice-candidate', {
+          fromPlayerId: ctx.playerId,
+          candidate: payload.candidate,
+        });
+      }
+    });
+
     socket.on('disconnect', () => {
       const disconnected = roomManager.markDisconnected(socket.id);
       if (disconnected) {
-        io.to(disconnected.internal.state.code).emit(
-          'room:updated',
-          disconnected.internal.state
-        );
+        const code = disconnected.internal.state.code;
+        if (voiceManager.leave(code, disconnected.playerId)) {
+          io.to(code).emit('voice:participant:left', { playerId: disconnected.playerId });
+          io.to(code).emit('voice:participants', voiceManager.getParticipants(code));
+        }
+        io.to(code).emit('room:updated', disconnected.internal.state);
       }
     });
   });

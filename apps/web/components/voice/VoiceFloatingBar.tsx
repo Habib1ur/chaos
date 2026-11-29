@@ -1,0 +1,250 @@
+'use client';
+
+import { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  ChevronDown,
+  ChevronUp,
+  HeadphoneOff,
+  Headphones,
+  Mic,
+  MicOff,
+  PhoneOff,
+  Sliders,
+  Volume2,
+} from 'lucide-react';
+import { useChaosStore } from '@/stores/useChaosStore';
+import { useVoiceStore } from '@/stores/useVoiceStore';
+import { useVoice } from './VoiceProvider';
+import { AvatarBadge } from '../shared/AvatarBadge';
+import { VoiceSettingsModal } from './VoiceSettingsModal';
+
+export function VoiceFloatingBar() {
+  const playerId = useChaosStore((s) => s.playerId);
+  const {
+    status,
+    error,
+    participants,
+    isMuted,
+    isDeafened,
+    peerVolumes,
+    setStatus,
+  } = useVoiceStore();
+  const { joinVoice, leaveVoice, toggleMute, toggleDeafen, updatePeerVolume } = useVoice();
+
+  const [expanded, setExpanded] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Show error toast/pill if permission denied or mic unavailable
+  if (
+    status === 'permission-denied' ||
+    status === 'mic-unavailable' ||
+    status === 'connection-lost'
+  ) {
+    return (
+      <div className="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40 max-w-md w-full pb-[env(safe-area-inset-bottom)]">
+        <div className="arcade-card p-3.5 border-arcade-error/50 bg-arcade-surface flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-display font-bold text-xs text-arcade-error uppercase">
+              {status === 'permission-denied'
+                ? 'Microphone Blocked'
+                : status === 'mic-unavailable'
+                  ? 'Microphone Unavailable'
+                  : 'Voice Connection Lost'}
+            </p>
+            <p className="text-xs text-arcade-text-secondary truncate">{error}</p>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={joinVoice}
+              className="arcade-btn-primary text-xs px-3 py-1.5 min-h-[36px]"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatus('disconnected', null)}
+              className="arcade-btn-secondary text-xs px-2.5 py-1.5 min-h-[36px]"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === 'disconnected') return null;
+
+  return (
+    <>
+      <div className="fixed bottom-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40 flex flex-col items-center gap-2 pb-[env(safe-area-inset-bottom)] pointer-events-none">
+        {/* Expanded Participant Panel */}
+        <AnimatePresence>
+          {expanded && (
+            <motion.div
+              initial={{ opacity: 0, y: 12, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 10, scale: 0.96 }}
+              transition={{ duration: 0.18 }}
+              className="pointer-events-auto arcade-card w-full sm:w-[360px] p-4 space-y-3 bg-arcade-surface/95 backdrop-blur-md"
+            >
+              <div className="flex items-center justify-between border-b border-arcade-divider pb-2.5">
+                <div>
+                  <h4 className="font-display font-bold text-sm text-arcade-text">
+                    Voice Channel ({participants.length})
+                  </h4>
+                  <p className="font-mono text-[10px] uppercase text-arcade-lime">
+                    {status === 'connecting' ? 'Connecting...' : 'Encrypted P2P Audio'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  aria-label="Audio device settings"
+                  className="p-2 rounded-btn bg-arcade-surface-secondary hover:bg-arcade-surface-hover text-arcade-text-secondary hover:text-arcade-text"
+                >
+                  <Sliders className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="max-h-56 overflow-y-auto space-y-2.5 pr-1">
+                {participants.map((p) => {
+                  const isMe = p.playerId === playerId;
+                  const vol = peerVolumes[p.playerId] ?? 100;
+                  return (
+                    <div
+                      key={p.playerId}
+                      className="p-2.5 rounded-btn bg-arcade-bg-secondary border border-arcade-divider space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <AvatarBadge
+                            avatarId={p.avatarId}
+                            size="sm"
+                            isSpeaking={p.isSpeaking}
+                            isVoiceMuted={p.isMuted}
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-arcade-text truncate">
+                              {p.nickname} {isMe ? '(You)' : ''}
+                            </p>
+                            <p className="font-mono text-[10px] text-arcade-text-muted">
+                              {p.isMuted
+                                ? 'Muted'
+                                : p.isSpeaking
+                                  ? 'Speaking...'
+                                  : 'Connected'}
+                            </p>
+                          </div>
+                        </div>
+                        {!isMe && (
+                          <span className="font-mono text-[10px] text-arcade-text-secondary">
+                            {vol}%
+                          </span>
+                        )}
+                      </div>
+
+                      {!isMe && (
+                        <div className="flex items-center gap-2">
+                          <Volume2 className="w-3.5 h-3.5 text-arcade-text-muted shrink-0" />
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            value={vol}
+                            aria-label={`Volume for ${p.nickname}`}
+                            onChange={(e) =>
+                              updatePeerVolume(p.playerId, Number(e.target.value))
+                            }
+                            className="w-full accent-arcade-orange h-1.5"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Compact Floating Voice Pill */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="pointer-events-auto arcade-card px-3 py-2 bg-arcade-surface/95 backdrop-blur-md border-2 border-arcade-border flex items-center gap-2 sm:gap-3"
+        >
+          {/* Mic Mute / Unmute */}
+          <button
+            type="button"
+            onClick={toggleMute}
+            disabled={status === 'connecting'}
+            aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
+            className={`min-h-[40px] px-3 rounded-btn font-display font-bold text-xs inline-flex items-center gap-1.5 transition-colors ${
+              isMuted
+                ? 'bg-arcade-error/20 text-arcade-error border border-arcade-error/40 hover:bg-arcade-error/30'
+                : 'bg-arcade-lime text-arcade-bg hover:opacity-90'
+            }`}
+          >
+            {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            <span>{isMuted ? 'Muted' : 'Mic On'}</span>
+          </button>
+
+          {/* Local Deafen */}
+          <button
+            type="button"
+            onClick={toggleDeafen}
+            aria-label={isDeafened ? 'Undeafen audio' : 'Mute incoming audio'}
+            title={isDeafened ? 'Unmute room audio' : 'Mute room audio'}
+            className={`w-10 h-10 rounded-btn flex items-center justify-center border transition-colors ${
+              isDeafened
+                ? 'bg-arcade-warning/20 text-arcade-warning border-arcade-warning/40'
+                : 'bg-arcade-surface-secondary text-arcade-text-secondary border-arcade-border hover:text-arcade-text'
+            }`}
+          >
+            {isDeafened ? <HeadphoneOff className="w-4 h-4" /> : <Headphones className="w-4 h-4" />}
+          </button>
+
+          {/* Status & Count */}
+          <div className="px-2 flex items-center gap-2">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                status === 'connected' ? 'bg-arcade-lime' : 'bg-arcade-warning animate-pulse'
+              }`}
+            />
+            <span className="font-mono text-xs font-bold text-arcade-text whitespace-nowrap">
+              {status === 'connecting'
+                ? 'CONNECTING'
+                : `${participants.length} IN VOICE`}
+            </span>
+          </div>
+
+          {/* Expand / Collapse */}
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            aria-label={expanded ? 'Collapse voice panel' : 'Expand voice panel'}
+            className="w-10 h-10 rounded-btn bg-arcade-surface-secondary border border-arcade-border flex items-center justify-center text-arcade-text-secondary hover:text-arcade-text"
+          >
+            {expanded ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+          </button>
+
+          {/* Leave Voice */}
+          <button
+            type="button"
+            onClick={leaveVoice}
+            aria-label="Leave voice chat"
+            title="Leave voice chat"
+            className="w-10 h-10 rounded-btn bg-arcade-error/15 border border-arcade-error/35 text-arcade-error flex items-center justify-center hover:bg-arcade-error/25"
+          >
+            <PhoneOff className="w-4 h-4" />
+          </button>
+        </motion.div>
+      </div>
+
+      <VoiceSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+    </>
+  );
+}

@@ -12,6 +12,7 @@ import {
 } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
 import { chaosSound } from '@/lib/sound';
+import { useVoiceStore } from '@/stores/useVoiceStore';
 import { AvatarBadge } from '../shared/AvatarBadge';
 import { CountdownTimer } from '@/components/shared/CountdownTimer';
 
@@ -28,6 +29,7 @@ export function WhoSaidThatView({
 }) {
   const socket = getChaosSocket();
   const isHost = room.hostId === playerId;
+  const voiceParticipants = useVoiceStore((s) => s.participants);
   const maxMsgs = state.messagesPerPlayer ?? 2;
   const isSpotlightPlayer =
     state.mode === 'spotlight' && state.spotlightPlayerId === playerId;
@@ -349,6 +351,7 @@ export function WhoSaidThatView({
                 const isAuthor =
                   state.phase === 'reveal' && state.currentStatement?.authorId === p.id;
                 const award = state.phase === 'reveal' ? state.roundPoints?.[p.id] : undefined;
+                const vp = voiceParticipants.find((v) => v.playerId === p.id);
 
                 return (
                   <button
@@ -364,7 +367,12 @@ export function WhoSaidThatView({
                   >
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <AvatarBadge avatarId={p.avatarId} size="sm" />
+                        <AvatarBadge
+                          avatarId={p.avatarId}
+                          size="sm"
+                          isSpeaking={Boolean(vp?.isSpeaking && !vp?.isMuted)}
+                          isVoiceMuted={Boolean(vp && vp.isMuted)}
+                        />
                         <span className="font-bold text-sm truncate">
                           {p.nickname}
                           {isAuthor && (

@@ -14,6 +14,9 @@ const envSchema = z.object({
     .min(16)
     .default('chaos-dev-session-secret-change-in-production-32'),
   REDIS_URL: z.string().optional(),
+  TURN_URL: z.string().optional(),
+  TURN_USERNAME: z.string().optional(),
+  TURN_CREDENTIAL: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

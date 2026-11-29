@@ -1,15 +1,20 @@
 'use client';
 
+import { MicOff } from 'lucide-react';
 import { AVATAR_PRESETS, type PlayerPresence } from '@chaos/shared';
 
 export function AvatarBadge({
   avatarId,
   size = 'md',
   presence,
+  isSpeaking = false,
+  isVoiceMuted = false,
 }: {
   avatarId: string;
   size?: 'sm' | 'md' | 'lg';
   presence?: PlayerPresence;
+  isSpeaking?: boolean;
+  isVoiceMuted?: boolean;
 }) {
   const preset = AVATAR_PRESETS.find((a) => a.id === avatarId) ?? AVATAR_PRESETS[0];
   const dims =
@@ -21,23 +26,43 @@ export function AvatarBadge({
 
   const dotColor =
     presence === 'online' || presence === 'playing'
-      ? 'bg-chaos-green dark:bg-chaos-dark-green'
+      ? 'bg-arcade-lime'
       : presence === 'reconnecting'
-        ? 'bg-chaos-warning'
-        : 'bg-chaos-text-muted';
+        ? 'bg-arcade-warning'
+        : 'bg-arcade-text-muted';
 
   return (
     <div className="relative inline-flex shrink-0">
+      {isSpeaking && (
+        <span
+          aria-hidden="true"
+          className="absolute -inset-1 rounded-full border-2 border-arcade-lime animate-ping opacity-55 pointer-events-none"
+        />
+      )}
       <div
-        className={`${dims} rounded-full flex items-center justify-center shadow-sm border-2 border-white dark:border-chaos-dark-elevated`}
+        className={`${dims} rounded-full flex items-center justify-center shadow-sm border-2 transition-all duration-150 ${
+          isSpeaking
+            ? 'border-arcade-lime ring-2 ring-arcade-lime/50 shadow-[0_0_16px_rgba(197,243,106,0.55)] scale-105'
+            : 'border-white/20'
+        }`}
         style={{ backgroundColor: preset.bg }}
         aria-label={preset.label}
       >
         <span>{preset.emoji}</span>
       </div>
+
+      {isVoiceMuted && (
+        <span
+          title="Microphone muted"
+          className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-arcade-surface border border-arcade-border flex items-center justify-center text-arcade-error"
+        >
+          <MicOff className="w-2.5 h-2.5" />
+        </span>
+      )}
+
       {presence && (
         <span
-          className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-chaos-dark-surface ${dotColor}`}
+          className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-arcade-surface ${dotColor}`}
           title={presence}
         />
       )}

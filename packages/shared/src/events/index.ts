@@ -3,11 +3,13 @@ import type {
   ActiveGameState,
   ChatMessage,
   GameResultSummary,
+  IceServerConfig,
   KingsPrivateState,
   PlayerInfo,
   ReactionPayload,
   RoomSettings,
   RoomState,
+  VoiceParticipant,
 } from '../types';
 
 export interface AckResponse<T = unknown> {
@@ -55,6 +57,16 @@ export interface ClientToServerEvents {
   'chat:send': (payload: { content: string }, cb?: (res: AckResponse) => void) => void;
   'reaction:send': (payload: { emoji: ReactionEmoji }, cb?: (res: AckResponse) => void) => void;
   'submission:report': (payload: unknown, cb?: (res: AckResponse) => void) => void;
+  // Voice Chat Signaling
+  'voice:join': (
+    cb: (res: AckResponse<{ participants: VoiceParticipant[]; iceServers: IceServerConfig[] }>) => void
+  ) => void;
+  'voice:leave': (cb?: (res: AckResponse) => void) => void;
+  'voice:mute': (payload: { isMuted: boolean }, cb?: (res: AckResponse) => void) => void;
+  'voice:speaking': (payload: { isSpeaking: boolean }) => void;
+  'voice:offer': (payload: { targetPlayerId: string; sdp: unknown }) => void;
+  'voice:answer': (payload: { targetPlayerId: string; sdp: unknown }) => void;
+  'voice:ice-candidate': (payload: { targetPlayerId: string; candidate: unknown }) => void;
 }
 
 export interface ServerToClientEvents {
@@ -69,4 +81,12 @@ export interface ServerToClientEvents {
   'game:results': (summary: GameResultSummary) => void;
   'chat:message': (message: ChatMessage) => void;
   'reaction:received': (reaction: ReactionPayload) => void;
+  // Voice Chat Events
+  'voice:participants': (participants: VoiceParticipant[]) => void;
+  'voice:participant:joined': (participant: VoiceParticipant) => void;
+  'voice:participant:left': (payload: { playerId: string }) => void;
+  'voice:participant:updated': (participant: VoiceParticipant) => void;
+  'voice:offer': (payload: { fromPlayerId: string; sdp: unknown }) => void;
+  'voice:answer': (payload: { fromPlayerId: string; sdp: unknown }) => void;
+  'voice:ice-candidate': (payload: { fromPlayerId: string; candidate: unknown }) => void;
 }

@@ -287,3 +287,31 @@ export interface GameResultSummary {
   }>;
   endedAt: number;
 }
+
+// ============================================================================
+// Real-Time Voice Chat Types
+// ============================================================================
+
+export type VoiceConnectionStatus =
+  | 'disconnected'
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting'
+  | 'connection-lost'
+  | 'permission-denied'
+  | 'mic-unavailable';
+
+export interface VoiceParticipant {
+  playerId: string;
+  nickname: string;
+  avatarId: string;
+  isMuted: boolean;
+  isSpeaking: boolean;
+  connectionState: 'connected' | 'reconnecting' | 'disconnected';
+}
+
+export interface IceServerConfig {
+  urls: string | string[];
+  username?: string;
+  credential?: string;
+}
