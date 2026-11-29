@@ -13,6 +13,11 @@ export function Navbar() {
   const user = useChaosStore((s) => s.user);
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  // Focus-first in-game mode: hide marketing navbar inside active game rooms
+  if (pathname.startsWith('/room/') && pathname !== '/room/create' && pathname !== '/room/join') {
+    return null;
+  }
+
   const navLinks = [
     { href: '/', label: 'Discover' },
     { href: '/games', label: 'Games' },

@@ -409,7 +409,12 @@ export function KingsGameView({
             <Crown className="w-4 h-4" /> All Hail the Secret King!
           </div>
 
-          <div className="max-w-sm mx-auto p-6 rounded-card chaos-gradient text-white shadow-glow space-y-3">
+          <motion.div
+            initial={{ opacity: 0, rotateY: -25, scale: 0.9 }}
+            animate={{ opacity: 1, rotateY: 0, scale: 1 }}
+            transition={{ type: 'spring', stiffness: 240, damping: 18 }}
+            className="max-w-sm mx-auto p-6 rounded-card chaos-gradient text-white shadow-glow space-y-3"
+          >
             <div className="flex justify-center">
               <AvatarBadge avatarId={kingPlayer.avatarId} size="lg" />
             </div>
@@ -420,7 +425,7 @@ export function KingsGameView({
               {state.totalAssignmentsNeeded} subjects have secret numbers. Not even the King knows
               who holds which number!
             </p>
-          </div>
+          </motion.div>
 
           {isKing || isHost ? (
             <button

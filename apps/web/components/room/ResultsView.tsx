@@ -6,6 +6,7 @@ import type { GameResultSummary } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
 import { chaosSound } from '@/lib/sound';
 import { AvatarBadge } from '../shared/AvatarBadge';
+import { ConfettiBurst } from '../shared/ConfettiBurst';
 
 export function ResultsView({
   results,
@@ -43,7 +44,8 @@ export function ResultsView({
     results.rankings.length > 3 ? results.rankings.slice(3) : [];
 
   return (
-    <div className="arcade-card p-5 sm:p-8 space-y-6">
+    <div className="arcade-card p-5 sm:p-8 space-y-6 relative overflow-hidden">
+      <ConfettiBurst trigger={true} />
       <div className="text-center space-y-2">
         <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-arcade-orange to-arcade-purple text-arcade-bg mx-auto flex items-center justify-center shadow-glow">
           <Trophy className="w-7 h-7" />

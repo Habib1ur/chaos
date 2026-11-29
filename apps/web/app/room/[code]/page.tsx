@@ -38,6 +38,7 @@ import { GameArtwork } from '@/components/shared/GameArtwork';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
 import { RoomChat } from '@/components/room/RoomChat';
 import { FloatingReactions } from '@/components/room/FloatingReactions';
+import { LaunchCountdownOverlay } from '@/components/room/LaunchCountdownOverlay';
 import { QrInviteModal } from '@/components/room/QrInviteModal';
 import { ResultsView } from '@/components/room/ResultsView';
 import { TruthDareView } from '@/components/games/TruthDareView';
@@ -123,8 +124,13 @@ export default function RoomPage() {
   const [socketConnected, setSocketConnected] = useState(true);
   const [mobileTab, setMobileTab] = useState<'stage' | 'chat' | 'players'>('stage');
   const [unreadChat, setUnreadChat] = useState(0);
-  const chatCount = useChaosStore((s) => s.chatMessages.length);
+  const [launchSplash, setLaunchSplash] = useState(false);
+  const [avatarBubbles, setAvatarBubbles] = useState<Record<string, { id: string; text: string }>>({});
+  const chatMessages = useChaosStore((s) => s.chatMessages);
+  const reactions = useChaosStore((s) => s.reactions);
+  const chatCount = chatMessages.length;
   const prevChatCountRef = useRef(chatCount);
+  const prevReactionCountRef = useRef(reactions.length);
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
     description: string;
@@ -138,8 +144,48 @@ export default function RoomPage() {
     } else if (chatCount > prevChatCountRef.current) {
       setUnreadChat((c) => c + (chatCount - prevChatCountRef.current));
     }
+    if (chatCount > prevChatCountRef.current) {
+      const latest = chatMessages[chatCount - 1];
+      if (latest?.type === 'user' && latest.senderId) {
+        const sid = latest.senderId;
+        setAvatarBubbles((prev) => ({
+          ...prev,
+          [sid]: { id: latest.id, text: latest.content },
+        }));
+        setTimeout(() => {
+          setAvatarBubbles((prev) => {
+            if (prev[sid]?.id !== latest.id) return prev;
+            const copy = { ...prev };
+            delete copy[sid];
+            return copy;
+          });
+        }, 4200);
+      }
+    }
     prevChatCountRef.current = chatCount;
-  }, [chatCount, mobileTab]);
+  }, [chatCount, chatMessages, mobileTab]);
+
+  useEffect(() => {
+    if (reactions.length > prevReactionCountRef.current) {
+      const latest = reactions[reactions.length - 1];
+      if (latest?.playerId) {
+        const pid = latest.playerId;
+        setAvatarBubbles((prev) => ({
+          ...prev,
+          [pid]: { id: latest.id, text: latest.emoji },
+        }));
+        setTimeout(() => {
+          setAvatarBubbles((prev) => {
+            if (prev[pid]?.id !== latest.id) return prev;
+            const copy = { ...prev };
+            delete copy[pid];
+            return copy;
+          });
+        }, 3200);
+      }
+    }
+    prevReactionCountRef.current = reactions.length;
+  }, [reactions]);
 
   useEffect(() => {
     const socket = getChaosSocket();
@@ -187,6 +233,7 @@ export default function RoomPage() {
     const onGameStarted = (state: typeof gameState) => {
       setResults(null);
       setGameState(state);
+      setLaunchSplash(true);
     };
     const onGameUpdated = (state: typeof gameState) => {
       setGameState(state);
@@ -489,7 +536,7 @@ export default function RoomPage() {
           {room.status === 'results' && results ? (
             <ResultsView results={results} isHost={isHost} />
           ) : room.status === 'playing' && gameState ? (
-            <>
+            <div className="relative rounded-container arcade-scanlines">
               {gameState.gameId === 'truth-dare' && (
                 <TruthDareView room={room} state={gameState} playerId={playerId} />
               )}
@@ -509,7 +556,7 @@ export default function RoomPage() {
                 gameState.gameId !== 'who-said-that' && (
                   <PartyGameView room={room} state={gameState} playerId={playerId} />
                 )}
-            </>
+            </div>
           ) : (
             /* Lobby Waiting Room */
             <div className="space-y-6">
@@ -532,9 +579,13 @@ export default function RoomPage() {
                     <button
                       type="button"
                       onClick={() => socket.emit('room:ready', { isReady: !me?.isReady })}
-                      className={me?.isReady ? 'arcade-btn-secondary shrink-0' : 'arcade-btn-primary shrink-0'}
+                      className={
+                        me?.isReady
+                          ? 'arcade-btn-secondary border-arcade-lime/60 text-arcade-lime shrink-0'
+                          : 'arcade-btn-primary shrink-0 animate-pulse'
+                      }
                     >
-                      {me?.isReady ? 'READY ✓' : 'READY UP!'}
+                      {me?.isReady ? 'READY ✓' : 'SLAP TO READY!'}
                     </button>
                   )}
                 </div>
@@ -552,9 +603,10 @@ export default function RoomPage() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 pt-2">
                   {room.players.map((p) => {
                     const vp = voiceParticipants.find((v) => v.playerId === p.id);
+                    const bubble = avatarBubbles[p.id];
                     return (
                     <motion.div
                       key={p.id}
@@ -569,6 +621,16 @@ export default function RoomPage() {
                             : 'border-arcade-border bg-arcade-bg-secondary'
                       }`}
                     >
+                      {bubble && (
+                        <motion.div
+                          key={bubble.id}
+                          initial={{ opacity: 0, y: 6, scale: 0.85 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          className="absolute -top-3 left-1/2 -translate-x-1/2 z-10 max-w-[92%] px-2.5 py-1 rounded-btn bg-arcade-surface border border-arcade-purple/60 shadow-glow-purple text-[11px] font-semibold text-arcade-text truncate pointer-events-none"
+                        >
+                          {bubble.text}
+                        </motion.div>
+                      )}
                       <AvatarBadge
                         avatarId={p.avatarId}
                         size="lg"
@@ -608,12 +670,12 @@ export default function RoomPage() {
                     </div>
                   </div>
 
-                  {/* Clickable Game Cartridges */}
+                  {/* Visual Arcade Cartridge Picker */}
                   <div className="space-y-2">
                     <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
                       Pick a Game Cartridge
                     </span>
-                    <div className="flex items-center gap-2 overflow-x-auto pb-2">
+                    <div className="flex items-stretch gap-2.5 overflow-x-auto pb-2">
                       {GAME_CATALOG.map((g) => {
                         const active = room.selectedGame === g.id;
                         return (
@@ -621,13 +683,28 @@ export default function RoomPage() {
                             key={g.id}
                             type="button"
                             onClick={() => socket.emit('game:select', { gameId: g.id as GameId })}
-                            className={`px-3.5 py-2.5 rounded-btn font-display font-bold text-xs whitespace-nowrap border-2 transition-all shrink-0 ${
+                            className={`w-[156px] sm:w-[172px] shrink-0 rounded-card border-2 text-left overflow-hidden transition-all relative ${
                               active
-                                ? 'bg-arcade-orange text-arcade-bg border-arcade-orange shadow-glow'
-                                : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary hover:text-arcade-text hover:border-white/25'
+                                ? 'border-arcade-orange bg-arcade-surface shadow-glow'
+                                : 'border-arcade-border bg-arcade-surface hover:border-white/25'
                             }`}
                           >
-                            {g.name}
+                            <div className="h-16 overflow-hidden relative">
+                              <GameArtwork gameId={g.id} />
+                              {active && (
+                                <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-arcade-orange text-arcade-bg font-mono text-[9px] font-extrabold uppercase">
+                                  LOCKED IN
+                                </span>
+                              )}
+                            </div>
+                            <div className="p-2.5 space-y-0.5">
+                              <p className="font-display font-bold text-xs text-arcade-text truncate">
+                                {g.name}
+                              </p>
+                              <p className="font-mono text-[10px] text-arcade-text-muted">
+                                {g.minPlayers}–{g.maxPlayers} players
+                              </p>
+                            </div>
                           </button>
                         );
                       })}
@@ -924,6 +1001,11 @@ export default function RoomPage() {
       </div>
 
       <FloatingReactions />
+      <LaunchCountdownOverlay
+        active={launchSplash}
+        gameName={selectedGameMeta?.name}
+        onDone={() => setLaunchSplash(false)}
+      />
       <QrInviteModal code={room.code} open={qrOpen} onClose={() => setQrOpen(false)} />
       <ConfirmationDialog
         open={Boolean(confirmAction)}

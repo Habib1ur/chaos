@@ -130,11 +130,17 @@ export function TruthDareView({
               {activePlayer?.nickname} chose {state.choice}
             </div>
 
-            <div className="p-6 rounded-card bg-arcade-bg-secondary  border border-arcade-border ">
+            <motion.div
+              key={state.currentPrompt.id}
+              initial={{ opacity: 0, rotateX: -20, scale: 0.92 }}
+              animate={{ opacity: 1, rotateX: 0, scale: 1 }}
+              transition={{ type: 'spring', stiffness: 260, damping: 20 }}
+              className="p-6 rounded-card bg-arcade-bg-secondary border-2 border-arcade-orange/40 shadow-glow"
+            >
               <p className="text-xl sm:text-2xl font-bold leading-snug">
                 {state.currentPrompt.text}
               </p>
-            </div>
+            </motion.div>
 
             {(isActivePlayer || isHost) && (
               <div className="flex flex-wrap items-center justify-center gap-3">

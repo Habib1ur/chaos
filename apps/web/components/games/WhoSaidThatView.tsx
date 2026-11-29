@@ -285,7 +285,13 @@ export function WhoSaidThatView({
             />
           )}
 
-          <div className="p-6 rounded-card bg-arcade-bg-secondary  border border-arcade-border  text-center space-y-2 relative">
+          <motion.div
+            key={state.currentStatement.id}
+            initial={{ opacity: 0, rotateX: -18, scale: 0.94 }}
+            animate={{ opacity: 1, rotateX: 0, scale: 1 }}
+            transition={{ type: 'spring', stiffness: 260, damping: 20 }}
+            className="p-6 rounded-card bg-arcade-bg-secondary border-2 border-arcade-purple/40 text-center space-y-2 relative shadow-glow-purple"
+          >
             <span className="text-xs uppercase font-bold tracking-wider text-arcade-text-muted">
               {state.currentStatement.category}
             </span>
@@ -299,13 +305,14 @@ export function WhoSaidThatView({
               <Flag className="w-3.5 h-3.5" />
               <span>{reported ? 'Reported' : 'Report'}</span>
             </button>
-          </div>
+          </motion.div>
 
           {state.phase === 'reveal' && (
             <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              className="p-4 rounded-btn bg-arcade-lime/15  text-center space-y-2"
+              initial={{ rotateX: -24, scale: 0.9, opacity: 0 }}
+              animate={{ rotateX: 0, scale: 1, opacity: 1 }}
+              transition={{ type: 'spring', stiffness: 280, damping: 18 }}
+              className="p-4 rounded-btn bg-arcade-lime/15 border border-arcade-lime/40 text-center space-y-2"
             >
               {state.currentStatement.authorName ? (
                 <>

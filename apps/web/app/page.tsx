@@ -4,7 +4,6 @@ import { GAME_CATALOG } from '@chaos/shared';
 import { HeroArtwork } from '@/components/shared/HeroArtwork';
 import { QuickRoomAccess } from '@/components/shared/QuickRoomAccess';
 import { GameArtwork } from '@/components/shared/GameArtwork';
-import { FaqAccordion } from '@/components/shared/FaqAccordion';
 
 export default function HomePage() {
   const featured = GAME_CATALOG.filter((g) => g.featured);
@@ -153,42 +152,63 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Compact 3-Step Arcade Strip */}
-      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6">
-        <div className="grid md:grid-cols-3 gap-4">
-          {[
-            { num: '01', emoji: '🎟️', title: 'OPEN A ROOM', desc: 'Get a 6-letter code & QR pass in 2 seconds.' },
-            { num: '02', emoji: '📱', title: 'DROP THE LINK', desc: 'Friends join from any phone—zero sign-up.' },
-            { num: '03', emoji: '💥', title: 'LET CHAOS WIN', desc: 'Crown Kings, expose secrets, switch games anytime.' },
-          ].map((step) => (
-            <div key={step.num} className="arcade-card p-5 flex items-start gap-3.5">
-              <span className="text-2xl shrink-0">{step.emoji}</span>
+      {/* All Playable Arcade Cartridges */}
+      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-5">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-display font-bold text-xl sm:text-2xl text-arcade-text">
+            Arcade Cabinets ({GAME_CATALOG.length})
+          </h2>
+          <Link
+            href="/decks"
+            className="text-xs sm:text-sm font-bold text-arcade-purple hover:underline shrink-0"
+          >
+            Custom Decks →
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {GAME_CATALOG.slice(0, 8).map((game) => (
+            <Link
+              key={game.id}
+              href={`/room/create?game=${game.id}`}
+              className="arcade-card arcade-card-interactive overflow-hidden flex flex-col justify-between group"
+            >
               <div>
-                <span className="font-mono text-[11px] font-bold text-arcade-orange">
-                  STEP {step.num}
-                </span>
-                <h3 className="font-display font-bold text-base text-arcade-text">
-                  {step.title}
-                </h3>
-                <p className="text-xs text-arcade-text-secondary mt-1">{step.desc}</p>
+                <div className="h-24 overflow-hidden">
+                  <GameArtwork gameId={game.id} />
+                </div>
+                <div className="p-4 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-arcade-lime">
+                      {game.badge ?? 'Party'}
+                    </span>
+                    <span className="font-mono text-[11px] text-arcade-text-muted">
+                      {game.minPlayers}–{game.maxPlayers}p
+                    </span>
+                  </div>
+                  <h3 className="font-display font-bold text-base text-arcade-text group-hover:text-arcade-orange transition-colors truncate">
+                    {game.name}
+                  </h3>
+                  <p className="text-xs text-arcade-text-secondary line-clamp-2">{game.tagline}</p>
+                </div>
               </div>
-            </div>
+            </Link>
           ))}
         </div>
       </section>
 
-      {/* FAQ */}
-      <section className="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-5">
-        <h2 className="font-display font-bold text-2xl text-center text-arcade-text">
-          House Rules &amp; FAQ
-        </h2>
-        <FaqAccordion />
-      </section>
-
-      <footer className="mt-8 border-t border-arcade-border py-8 px-4 sm:px-6 text-center text-sm text-arcade-text-secondary">
-        <p className="font-display font-bold text-arcade-text">
-          CHAOS — Friends. Secrets. Zero Chill.
-        </p>
+      <footer className="mt-6 border-t border-arcade-border py-6 px-4 sm:px-6 text-center text-xs sm:text-sm text-arcade-text-secondary">
+        <div className="flex flex-wrap items-center justify-center gap-4">
+          <span className="font-display font-bold text-arcade-text">
+            CHAOS — Friends. Secrets. Zero Chill.
+          </span>
+          <Link href="/how-to-play" className="hover:text-arcade-orange transition-colors">
+            How to Play &amp; FAQ
+          </Link>
+          <Link href="/leaderboard" className="hover:text-arcade-orange transition-colors">
+            Public Rooms
+          </Link>
+        </div>
       </footer>
     </div>
   );
