@@ -12,11 +12,11 @@ export default function HomePage() {
   const otherFeatured = featured.filter((g) => g.id !== heroFeatured?.id).slice(0, 3);
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen overflow-x-hidden">
       {/* Hero Game Stage */}
       <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 pt-8 pb-8 sm:pt-12 sm:pb-12">
         <div className="grid lg:grid-cols-12 gap-8 items-center">
-          <div className="lg:col-span-6 space-y-5 text-center lg:text-left">
+          <div className="lg:col-span-6 min-w-0 space-y-5 text-center lg:text-left">
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-btn bg-arcade-purple/15 border border-arcade-purple/40 text-xs font-mono font-bold uppercase tracking-wider text-arcade-purple">
               <Sparkles className="w-3.5 h-3.5" />
               <span>The Internet&apos;s Messiest Game Night</span>
@@ -44,7 +44,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="lg:col-span-6">
+          <div className="lg:col-span-6 min-w-0">
             <HeroArtwork />
           </div>
         </div>

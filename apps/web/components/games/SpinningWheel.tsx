@@ -67,8 +67,8 @@ export function SpinningWheel({
   const r = 142;
 
   return (
-    <div className="flex flex-col items-center gap-4 py-2">
-      <div className="relative w-[300px] h-[300px] sm:w-[340px] sm:h-[340px] flex items-center justify-center">
+    <div className="flex flex-col items-center gap-4 py-2 w-full">
+      <div className="relative w-full max-w-[300px] sm:max-w-[340px] aspect-square flex items-center justify-center">
         {/* Top Pointer */}
         <div
           aria-hidden="true"

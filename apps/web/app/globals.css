@@ -7,6 +7,7 @@
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
     color-scheme: dark;
+    overflow-x: hidden;
   }
 
   body {
@@ -161,8 +162,8 @@
 
 .hero-title {
   font-family: var(--font-space-grotesk), 'Space Grotesk', system-ui, sans-serif;
-  font-size: clamp(2.5rem, 5.4vw, 4.25rem);
-  line-height: 1.02;
+  font-size: clamp(2rem, 5.4vw, 4.25rem);
+  line-height: 1.04;
   letter-spacing: -0.03em;
 }
 

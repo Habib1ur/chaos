@@ -46,7 +46,7 @@ export default function RootLayout({
       <body className="min-h-screen flex flex-col font-sans bg-arcade-bg text-arcade-text pb-20 md:pb-0">
         <Providers>
           <Navbar />
-          <main className="flex-1">{children}</main>
+          <main className="flex-1 min-w-0 w-full">{children}</main>
           <MobileBottomNav />
           <ToastContainer />
         </Providers>

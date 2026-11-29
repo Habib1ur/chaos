@@ -381,7 +381,7 @@ export default function RoomPage() {
       {/* Main Layout */}
       <div className="grid lg:grid-cols-12 gap-6 items-start">
         {/* Zone 2: Main Stage / Lobby Arena */}
-        <div className="lg:col-span-8 flex flex-col gap-6">
+        <div className="lg:col-span-8 min-w-0 flex flex-col gap-6">
           {room.status === 'results' && results ? (
             <ResultsView results={results} isHost={isHost} />
           ) : room.status === 'playing' && gameState ? (
@@ -708,7 +708,7 @@ export default function RoomPage() {
         </div>
 
         {/* Zone 3: Sticky Right Sidebar (Players & Fixed-Height Chat) */}
-        <div className="lg:col-span-4 flex flex-col gap-4 lg:sticky lg:top-20 lg:h-[calc(100vh-6.5rem)]">
+        <div className="lg:col-span-4 min-w-0 flex flex-col gap-4 lg:sticky lg:top-20 lg:h-[calc(100vh-6.5rem)]">
           <div className="arcade-card p-4 space-y-3 shrink-0">
             <div className="flex items-center justify-between">
               <h3 className="font-display font-bold text-sm text-arcade-text flex items-center gap-2">

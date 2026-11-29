@@ -42,7 +42,7 @@ export function VoiceFloatingBar() {
     status === 'connection-lost'
   ) {
     return (
-      <div className="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40 max-w-md w-full pb-[env(safe-area-inset-bottom)]">
+      <div className="fixed bottom-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40 sm:w-full sm:max-w-md pb-[env(safe-area-inset-bottom)]">
         <div className="arcade-card p-3.5 border-arcade-error/50 bg-arcade-surface flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="font-display font-bold text-xs text-arcade-error uppercase">
@@ -174,7 +174,7 @@ export function VoiceFloatingBar() {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="pointer-events-auto arcade-card px-3 py-2 bg-arcade-surface/95 backdrop-blur-md border-2 border-arcade-border flex items-center gap-2 sm:gap-3"
+          className="pointer-events-auto arcade-card max-w-full px-2.5 sm:px-3 py-2 bg-arcade-surface/95 backdrop-blur-md border-2 border-arcade-border flex items-center gap-1.5 sm:gap-3"
         >
           {/* Mic Mute / Unmute */}
           <button
@@ -182,7 +182,7 @@ export function VoiceFloatingBar() {
             onClick={toggleMute}
             disabled={status === 'connecting'}
             aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
-            className={`min-h-[40px] px-3 rounded-btn font-display font-bold text-xs inline-flex items-center gap-1.5 transition-colors ${
+            className={`min-h-[40px] px-2.5 sm:px-3 rounded-btn font-display font-bold text-xs inline-flex items-center gap-1.5 transition-colors shrink-0 ${
               isMuted
                 ? 'bg-arcade-error/20 text-arcade-error border border-arcade-error/40 hover:bg-arcade-error/30'
                 : 'bg-arcade-lime text-arcade-bg hover:opacity-90'
@@ -198,7 +198,7 @@ export function VoiceFloatingBar() {
             onClick={toggleDeafen}
             aria-label={isDeafened ? 'Undeafen audio' : 'Mute incoming audio'}
             title={isDeafened ? 'Unmute room audio' : 'Mute room audio'}
-            className={`w-10 h-10 rounded-btn flex items-center justify-center border transition-colors ${
+            className={`w-10 h-10 shrink-0 rounded-btn flex items-center justify-center border transition-colors ${
               isDeafened
                 ? 'bg-arcade-warning/20 text-arcade-warning border-arcade-warning/40'
                 : 'bg-arcade-surface-secondary text-arcade-text-secondary border-arcade-border hover:text-arcade-text'
@@ -208,16 +208,24 @@ export function VoiceFloatingBar() {
           </button>
 
           {/* Status & Count */}
-          <div className="px-2 flex items-center gap-2">
+          <div className="px-1.5 sm:px-2 flex items-center gap-1.5 sm:gap-2 shrink-0">
             <span
               className={`w-2 h-2 rounded-full ${
                 status === 'connected' ? 'bg-arcade-lime' : 'bg-arcade-warning animate-pulse'
               }`}
             />
             <span className="font-mono text-xs font-bold text-arcade-text whitespace-nowrap">
-              {status === 'connecting'
-                ? 'CONNECTING'
-                : `${participants.length} IN VOICE`}
+              {status === 'connecting' ? (
+                <>
+                  <span className="sm:hidden">...</span>
+                  <span className="hidden sm:inline">CONNECTING</span>
+                </>
+              ) : (
+                <>
+                  <span>{participants.length}</span>
+                  <span className="hidden sm:inline"> IN VOICE</span>
+                </>
+              )}
             </span>
           </div>
 

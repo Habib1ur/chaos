@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 
 export function HeroArtwork() {
   return (
-    <div className="relative w-full max-w-[480px] mx-auto aspect-[4/3] select-none" aria-hidden="true">
+    <div className="relative w-full max-w-[480px] mx-auto aspect-[4/3] select-none overflow-hidden" aria-hidden="true">
       {/* Subtle dark stage backdrop */}
       <div className="absolute inset-4 rounded-container bg-arcade-bg-secondary border border-arcade-border overflow-hidden">
         <div
@@ -32,7 +32,7 @@ export function HeroArtwork() {
         initial={{ y: 12, rotate: -5 }}
         animate={{ y: [0, -6, 0], rotate: [-5, -3, -5] }}
         transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
-        className="absolute left-[14%] top-[16%] w-[46%] p-4 rounded-card bg-arcade-surface-secondary border border-white/15 shadow-chaos"
+        className="absolute left-[10%] sm:left-[14%] top-[16%] w-[48%] sm:w-[46%] p-2.5 sm:p-4 rounded-card bg-arcade-surface-secondary border border-white/15 shadow-chaos"
       >
         <div className="flex items-center justify-between mb-3">
           <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-arcade-purple/20 text-arcade-purple">
@@ -60,15 +60,15 @@ export function HeroArtwork() {
         initial={{ y: 18, rotate: 6 }}
         animate={{ y: [4, -4, 4], rotate: [6, 8, 6] }}
         transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut', delay: 0.4 }}
-        className="absolute right-[10%] top-[28%] w-[48%] p-4 rounded-card bg-arcade-surface border border-arcade-purple/40 shadow-glow-purple"
+        className="absolute right-[8%] sm:right-[10%] top-[28%] w-[50%] sm:w-[48%] p-2.5 sm:p-4 rounded-card bg-arcade-surface border border-arcade-purple/40 shadow-glow-purple"
       >
         <div className="flex items-center justify-between mb-2">
           <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-arcade-lime">
             Anonymous
           </span>
-          <span className="text-lg">🎭</span>
+          <span className="text-base sm:text-lg">🎭</span>
         </div>
-        <p className="font-display font-bold text-sm text-arcade-text leading-snug">
+        <p className="font-display font-bold text-xs sm:text-sm text-arcade-text leading-snug">
           &ldquo;Someone here still texts their ex.&rdquo;
         </p>
         <div className="mt-3 flex items-center justify-between text-[11px] text-arcade-text-secondary">
