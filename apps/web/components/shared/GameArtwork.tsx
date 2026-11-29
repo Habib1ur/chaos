@@ -97,7 +97,7 @@ export function GameArtwork({
   return (
     <div
       className={`relative w-full overflow-hidden border-b border-arcade-border ${
-        compact ? 'h-14 rounded-t-[10px]' : 'aspect-video rounded-t-[15px]'
+        compact ? 'h-full min-h-[72px] rounded-t-[10px]' : 'aspect-video rounded-t-[15px]'
       } ${className}`}
       style={{ backgroundColor: style.bg }}
       aria-hidden="true"
@@ -116,7 +116,7 @@ export function GameArtwork({
       {gameId === 'random-wheel' ? (
         <svg
           className={`absolute top-1/2 -translate-y-1/2 opacity-85 ${
-            compact ? 'right-2.5 w-10 h-10' : 'right-4 w-24 h-24'
+            compact ? 'right-3 w-12 h-12 sm:w-14 sm:h-14' : 'right-4 w-24 h-24'
           }`}
           viewBox="0 0 100 100"
         >
@@ -148,7 +148,7 @@ export function GameArtwork({
         <div
           className={`absolute top-1/2 -translate-y-1/2 bg-arcade-surface/80 border border-white/10 flex items-center justify-center shadow-chaos ${
             compact
-              ? 'right-2.5 w-9 h-9 rounded-xl text-lg'
+              ? 'right-3 w-11 h-11 sm:w-12 sm:h-12 rounded-xl text-2xl'
               : 'right-5 w-16 h-16 rounded-2xl text-3xl'
           }`}
         >
@@ -156,10 +156,10 @@ export function GameArtwork({
         </div>
       )}
 
-      <div className={`absolute flex items-center gap-2 ${compact ? 'left-2 bottom-1.5' : 'left-4 bottom-3'}`}>
+      <div className={`absolute flex items-center gap-2 ${compact ? 'left-2.5 bottom-2' : 'left-4 bottom-3'}`}>
         <span
           className={`font-mono font-bold tracking-widest rounded bg-black/45 border border-white/10 ${
-            compact ? 'text-[8px] px-1.5 py-0.5' : 'text-[10px] px-2.5 py-1'
+            compact ? 'text-[9px] px-2 py-0.5' : 'text-[10px] px-2.5 py-1'
           }`}
           style={{ color: style.secondary }}
         >

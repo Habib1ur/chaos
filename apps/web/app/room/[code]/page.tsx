@@ -650,20 +650,20 @@ export default function RoomPage() {
 
                 {/* Arcade Host Controls */}
                 {isHost && (
-                  <div className="arcade-card p-5 sm:p-6 space-y-5 bg-arcade-bg-secondary">
+                  <div className="arcade-card p-5 sm:p-7 space-y-6 bg-arcade-bg-secondary">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-base font-display font-bold text-arcade-text">
-                        <Settings2 className="w-5 h-5 text-arcade-orange" />
+                      <div className="flex items-center gap-2.5 text-lg sm:text-xl font-display font-bold text-arcade-text">
+                        <Settings2 className="w-5 h-5 sm:w-6 sm:h-6 text-arcade-orange" />
                         <span>Switch Game &amp; House Rules</span>
                       </div>
                     </div>
 
-                    {/* 2-Row Visual Arcade Cartridge Picker (no horizontal scrollbar) */}
-                    <div className="space-y-2">
-                      <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
+                    {/* Square Visual Arcade Cartridge Picker */}
+                    <div className="space-y-3">
+                      <span className="block font-mono text-xs font-bold uppercase tracking-wider text-arcade-text-secondary">
                         Pick a Game Cartridge
                       </span>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2.5">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                         {GAME_CATALOG.map((g) => {
                           const active = room.selectedGame === g.id;
                           return (
@@ -671,26 +671,26 @@ export default function RoomPage() {
                               key={g.id}
                               type="button"
                               onClick={() => socket.emit('game:select', { gameId: g.id as GameId })}
-                              className={`rounded-card border-2 text-left overflow-hidden transition-all relative flex flex-col ${
+                              className={`aspect-square rounded-card border-2 text-left overflow-hidden transition-all relative flex flex-col justify-between ${
                                 active
                                   ? 'border-arcade-orange bg-arcade-surface shadow-glow'
                                   : 'border-arcade-border bg-arcade-surface hover:border-white/25'
                               }`}
                             >
-                              <div className="relative w-full">
+                              <div className="relative w-full flex-1 min-h-0">
                                 <GameArtwork gameId={g.id} compact />
                                 {active && (
-                                  <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-arcade-orange text-arcade-bg font-mono text-[8px] font-extrabold uppercase">
+                                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-arcade-orange text-arcade-bg font-mono text-[9px] font-extrabold uppercase shadow-sm">
                                     LOCKED IN
                                   </span>
                                 )}
                               </div>
-                              <div className="p-2 space-y-0.5">
-                                <p className="font-display font-bold text-xs text-arcade-text leading-tight truncate">
+                              <div className="p-2.5 sm:p-3 space-y-0.5 shrink-0">
+                                <p className="font-display font-bold text-xs sm:text-sm text-arcade-text leading-snug line-clamp-2">
                                   {g.name}
                                 </p>
-                                <p className="font-mono text-[10px] text-arcade-text-muted">
-                                  {g.minPlayers}–{g.maxPlayers}p
+                                <p className="font-mono text-[11px] text-arcade-text-muted">
+                                  {g.minPlayers}–{g.maxPlayers} players
                                 </p>
                               </div>
                             </button>
@@ -700,12 +700,12 @@ export default function RoomPage() {
                     </div>
 
                     {/* Tactile Rule Pills */}
-                    <div className="grid sm:grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
+                    <div className="grid sm:grid-cols-2 gap-5">
+                      <div className="space-y-2.5">
+                        <span className="block font-mono text-xs font-bold uppercase tracking-wider text-arcade-text-secondary">
                           Intensity
                         </span>
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className="flex flex-wrap gap-2">
                           {CONTENT_INTENSITIES.map((i) => (
                             <button
                               key={i}
@@ -715,10 +715,11 @@ export default function RoomPage() {
                                   intensity: i as ContentIntensity,
                                 })
                               }
-                              className={`px-3 py-1.5 rounded-btn font-mono text-xs font-bold uppercase border transition-colors ${room.settings.intensity === i
-                                ? 'bg-arcade-purple text-arcade-bg border-arcade-purple'
-                                : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary hover:text-arcade-text'
-                                }`}
+                              className={`px-4 py-2 rounded-btn font-mono text-xs sm:text-sm font-bold uppercase border transition-colors ${
+                                room.settings.intensity === i
+                                  ? 'bg-arcade-purple text-arcade-bg border-arcade-purple'
+                                  : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary hover:text-arcade-text'
+                              }`}
                             >
                               {i}
                             </button>
@@ -726,11 +727,11 @@ export default function RoomPage() {
                         </div>
                       </div>
 
-                      <div className="space-y-2">
-                        <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
+                      <div className="space-y-2.5">
+                        <span className="block font-mono text-xs font-bold uppercase tracking-wider text-arcade-text-secondary">
                           Round Timer
                         </span>
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className="flex flex-wrap gap-2">
                           {[
                             { v: 0, l: 'Untimed' },
                             { v: 15, l: '15s' },
@@ -744,10 +745,11 @@ export default function RoomPage() {
                               onClick={() =>
                                 socket.emit('room:settings:update', { timerSeconds: t.v })
                               }
-                              className={`px-3 py-1.5 rounded-btn font-mono text-xs font-bold border transition-colors ${room.settings.timerSeconds === t.v
-                                ? 'bg-arcade-lime text-arcade-bg border-arcade-lime'
-                                : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary hover:text-arcade-text'
-                                }`}
+                              className={`px-4 py-2 rounded-btn font-mono text-xs sm:text-sm font-bold border transition-colors ${
+                                room.settings.timerSeconds === t.v
+                                  ? 'bg-arcade-lime text-arcade-bg border-arcade-lime'
+                                  : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary hover:text-arcade-text'
+                              }`}
                             >
                               {t.l}
                             </button>
