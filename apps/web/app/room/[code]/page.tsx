@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { motion } from 'framer-motion';
 import {
   Check,
   Copy,
@@ -359,14 +360,14 @@ export default function RoomPage() {
             </>
           ) : (
             /* Lobby Waiting Room */
-            <div className="arcade-card overflow-hidden">
-              {selectedGameMeta && <GameArtwork gameId={selectedGameMeta.id} />}
-
-              <div className="p-6 sm:p-8 space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-6">
+              {/* Selected Game Cartridge Banner */}
+              <div className="arcade-card overflow-hidden">
+                {selectedGameMeta && <GameArtwork gameId={selectedGameMeta.id} />}
+                <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
                     <span className="font-mono text-xs font-bold uppercase tracking-wider text-arcade-lime">
-                      Selected Game · Lobby
+                      Now Selected · {selectedGameMeta?.minPlayers}–{selectedGameMeta?.maxPlayers} Players
                     </span>
                     <h2 className="font-display text-2xl font-bold text-arcade-text mt-0.5">
                       {selectedGameMeta?.name}
@@ -379,195 +380,272 @@ export default function RoomPage() {
                     <button
                       type="button"
                       onClick={() => socket.emit('room:ready', { isReady: !me?.isReady })}
-                      className={me?.isReady ? 'arcade-btn-secondary' : 'arcade-btn-primary'}
+                      className={me?.isReady ? 'arcade-btn-secondary shrink-0' : 'arcade-btn-primary shrink-0'}
                     >
-                      {me?.isReady ? 'Ready ✓' : 'Mark Ready'}
+                      {me?.isReady ? 'READY ✓' : 'READY UP!'}
                     </button>
                   )}
                 </div>
+              </div>
 
-                {/* Host Controls */}
-                {isHost && (
-                  <div className="p-5 rounded-card bg-arcade-bg-secondary border border-arcade-border space-y-4">
-                    <div className="flex items-center gap-2 text-sm font-display font-bold text-arcade-text">
-                      <Settings2 className="w-4 h-4 text-arcade-orange" />
-                      <span>Host Game &amp; Room Controls</span>
+              {/* Player Arena Grid */}
+              <div className="arcade-card p-5 sm:p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-display font-bold text-lg text-arcade-text flex items-center gap-2">
+                    <Users className="w-5 h-5 text-arcade-orange" />
+                    <span>Player Arena ({room.players.length}/{room.settings.maxPlayers})</span>
+                  </h3>
+                  <span className="font-mono text-xs text-arcade-text-muted">
+                    Waiting for squad...
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                  {room.players.map((p) => (
+                    <motion.div
+                      key={p.id}
+                      initial={{ scale: 0.85, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={{ type: 'spring', stiffness: 260, damping: 18 }}
+                      className={`p-3.5 rounded-card border-2 flex flex-col items-center text-center gap-2 relative ${
+                        p.isHost
+                          ? 'border-arcade-orange bg-arcade-orange/10'
+                          : p.isReady
+                            ? 'border-arcade-lime/70 bg-arcade-lime/10'
+                            : 'border-arcade-border bg-arcade-bg-secondary'
+                      }`}
+                    >
+                      <AvatarBadge avatarId={p.avatarId} size="lg" presence={p.presence} />
+                      <div className="min-w-0 w-full">
+                        <p className="font-display font-bold text-sm text-arcade-text truncate">
+                          {p.nickname}
+                        </p>
+                        <span
+                          className={`inline-block font-mono text-[10px] font-bold uppercase tracking-wider mt-0.5 ${
+                            p.isHost
+                              ? 'text-arcade-orange'
+                              : p.isReady
+                                ? 'text-arcade-lime'
+                                : 'text-arcade-text-muted'
+                          }`}
+                        >
+                          {p.isHost ? '👑 HOST' : p.isReady ? '✓ READY' : 'WAITING'}
+                        </span>
+                      </div>
+                    </motion.div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Arcade Host Controls */}
+              {isHost && (
+                <div className="arcade-card p-5 sm:p-6 space-y-5 bg-arcade-bg-secondary">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-base font-display font-bold text-arcade-text">
+                      <Settings2 className="w-5 h-5 text-arcade-orange" />
+                      <span>Switch Game &amp; House Rules</span>
                     </div>
+                  </div>
 
-                    <div className="grid sm:grid-cols-2 gap-3">
-                      <div>
-                        <label htmlFor="lobby-game" className="block text-xs font-semibold mb-1">
-                          Selected Game
-                        </label>
-                        <select
-                          id="lobby-game"
-                          name="selectedGame"
-                          value={room.selectedGame}
-                          onChange={(e) =>
-                            socket.emit('game:select', { gameId: e.target.value as GameId })
-                          }
-                          className="arcade-input w-full text-sm"
-                        >
-                          {GAME_CATALOG.map((g) => (
-                            <option key={g.id} value={g.id}>
-                              {g.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label htmlFor="lobby-intensity" className="block text-xs font-semibold mb-1">
-                          Intensity
-                        </label>
-                        <select
-                          id="lobby-intensity"
-                          name="intensity"
-                          value={room.settings.intensity}
-                          onChange={(e) =>
-                            socket.emit('room:settings:update', {
-                              intensity: e.target.value as ContentIntensity,
-                            })
-                          }
-                          className="arcade-input w-full text-sm capitalize"
-                        >
-                          {CONTENT_INTENSITIES.map((i) => (
-                            <option key={i} value={i}>
-                              {i}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label htmlFor="lobby-timer" className="block text-xs font-semibold mb-1">
-                          Round Timer
-                        </label>
-                        <select
-                          id="lobby-timer"
-                          name="timerSeconds"
-                          value={room.settings.timerSeconds}
-                          onChange={(e) =>
-                            socket.emit('room:settings:update', {
-                              timerSeconds: Number(e.target.value),
-                            })
-                          }
-                          className="arcade-input w-full text-sm"
-                        >
-                          <option value={0}>No Timer (Untimed)</option>
-                          <option value={15}>15 seconds</option>
-                          <option value={30}>30 seconds</option>
-                          <option value={45}>45 seconds</option>
-                          <option value={60}>60 seconds</option>
-                          <option value={90}>90 seconds</option>
-                        </select>
-                      </div>
-
-                      {room.selectedGame === 'who-said-that' && (
-                        <>
-                          <div>
-                            <label htmlFor="lobby-anon-mode" className="block text-xs font-semibold mb-1">
-                              Who Said That? Mode
-                            </label>
-                            <select
-                              id="lobby-anon-mode"
-                              name="anonymousMode"
-                              value={room.settings.anonymousMode ?? 'classic'}
-                              onChange={(e) =>
-                                socket.emit('room:settings:update', {
-                                  anonymousMode: e.target.value as 'classic' | 'spotlight',
-                                })
-                              }
-                              className="arcade-input w-full text-sm"
-                            >
-                              <option value="classic">Everyone Submits (Classic)</option>
-                              <option value="spotlight">Spotlight (1 Stays, Others Msg)</option>
-                            </select>
-                          </div>
-
-                          <div>
-                            <label htmlFor="lobby-anon-msgs" className="block text-xs font-semibold mb-1">
-                              Anonymous Msgs / Player
-                            </label>
-                            <select
-                              id="lobby-anon-msgs"
-                              name="anonymousMessagesPerPlayer"
-                              value={room.settings.anonymousMessagesPerPlayer ?? 2}
-                              onChange={(e) =>
-                                socket.emit('room:settings:update', {
-                                  anonymousMessagesPerPlayer: Number(e.target.value),
-                                })
-                              }
-                              className="arcade-input w-full text-sm"
-                            >
-                              <option value={1}>1 message</option>
-                              <option value={2}>2 messages</option>
-                              <option value={3}>3 messages</option>
-                              <option value={5}>5 messages</option>
-                            </select>
-                          </div>
-                        </>
-                      )}
+                  {/* Clickable Game Cartridges */}
+                  <div className="space-y-2">
+                    <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
+                      Pick a Game Cartridge
+                    </span>
+                    <div className="flex items-center gap-2 overflow-x-auto pb-2">
+                      {GAME_CATALOG.map((g) => {
+                        const active = room.selectedGame === g.id;
+                        return (
+                          <button
+                            key={g.id}
+                            type="button"
+                            onClick={() => socket.emit('game:select', { gameId: g.id as GameId })}
+                            className={`px-3.5 py-2.5 rounded-btn font-display font-bold text-xs whitespace-nowrap border-2 transition-all shrink-0 ${
+                              active
+                                ? 'bg-arcade-orange text-arcade-bg border-arcade-orange shadow-glow'
+                                : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary hover:text-arcade-text hover:border-white/25'
+                            }`}
+                          >
+                            {g.name}
+                          </button>
+                        );
+                      })}
                     </div>
+                  </div>
 
-                    <div className="flex flex-wrap gap-4 text-xs font-medium text-arcade-text-secondary">
-                      <label className="inline-flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={room.settings.allowPlayerSubmissions}
-                          onChange={(e) =>
-                            socket.emit('room:settings:update', {
-                              allowPlayerSubmissions: e.target.checked,
-                            })
-                          }
-                          className="accent-arcade-orange"
-                        />
-                        Allow player submissions
-                      </label>
-                      {room.selectedGame === 'who-said-that' && (
-                        <label className="inline-flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={room.settings.revealAuthorsInAnonymous}
-                            onChange={(e) =>
+                  {/* Tactile Rule Pills */}
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
+                        Intensity
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {CONTENT_INTENSITIES.map((i) => (
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={() =>
                               socket.emit('room:settings:update', {
-                                revealAuthorsInAnonymous: e.target.checked,
+                                intensity: i as ContentIntensity,
                               })
                             }
-                            className="accent-arcade-orange"
-                          />
-                          Reveal authors in Who Said That?
-                        </label>
-                      )}
+                            className={`px-3 py-1.5 rounded-btn font-mono text-xs font-bold uppercase border transition-colors ${
+                              room.settings.intensity === i
+                                ? 'bg-arcade-purple text-arcade-bg border-arcade-purple'
+                                : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary hover:text-arcade-text'
+                            }`}
+                          >
+                            {i}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
+                        Round Timer
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          { v: 0, l: 'Untimed' },
+                          { v: 15, l: '15s' },
+                          { v: 30, l: '30s' },
+                          { v: 45, l: '45s' },
+                          { v: 60, l: '60s' },
+                        ].map((t) => (
+                          <button
+                            key={t.v}
+                            type="button"
+                            onClick={() =>
+                              socket.emit('room:settings:update', { timerSeconds: t.v })
+                            }
+                            className={`px-3 py-1.5 rounded-btn font-mono text-xs font-bold border transition-colors ${
+                              room.settings.timerSeconds === t.v
+                                ? 'bg-arcade-lime text-arcade-bg border-arcade-lime'
+                                : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary hover:text-arcade-text'
+                            }`}
+                          >
+                            {t.l}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {room.selectedGame === 'who-said-that' && (
+                    <div className="grid sm:grid-cols-2 gap-4 pt-2 border-t border-arcade-divider">
+                      <div className="space-y-2">
+                        <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
+                          Who Said That? Mode
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {[
+                            { v: 'classic' as const, l: 'Classic (All)' },
+                            { v: 'spotlight' as const, l: 'Spotlight (1 Stays)' },
+                          ].map((m) => (
+                            <button
+                              key={m.v}
+                              type="button"
+                              onClick={() =>
+                                socket.emit('room:settings:update', { anonymousMode: m.v })
+                              }
+                              className={`px-3 py-1.5 rounded-btn font-mono text-xs font-bold border transition-colors ${
+                                (room.settings.anonymousMode ?? 'classic') === m.v
+                                  ? 'bg-arcade-purple text-arcade-bg border-arcade-purple'
+                                  : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary'
+                              }`}
+                            >
+                              {m.l}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
+                          Msgs / Player
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {[1, 2, 3, 5].map((n) => (
+                            <button
+                              key={n}
+                              type="button"
+                              onClick={() =>
+                                socket.emit('room:settings:update', {
+                                  anonymousMessagesPerPlayer: n,
+                                })
+                              }
+                              className={`px-3 py-1.5 rounded-btn font-mono text-xs font-bold border transition-colors ${
+                                (room.settings.anonymousMessagesPerPlayer ?? 2) === n
+                                  ? 'bg-arcade-orange text-arcade-bg border-arcade-orange'
+                                  : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary'
+                              }`}
+                            >
+                              {n}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-4 text-xs font-medium text-arcade-text-secondary">
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={room.settings.allowPlayerSubmissions}
+                        onChange={(e) =>
+                          socket.emit('room:settings:update', {
+                            allowPlayerSubmissions: e.target.checked,
+                          })
+                        }
+                        className="accent-arcade-orange"
+                      />
+                      Allow player submissions
+                    </label>
+                    {room.selectedGame === 'who-said-that' && (
                       <label className="inline-flex items-center gap-2 cursor-pointer">
                         <input
                           type="checkbox"
-                          checked={room.settings.isLocked}
+                          checked={room.settings.revealAuthorsInAnonymous}
                           onChange={(e) =>
-                            socket.emit('room:settings:update', { isLocked: e.target.checked })
+                            socket.emit('room:settings:update', {
+                              revealAuthorsInAnonymous: e.target.checked,
+                            })
                           }
                           className="accent-arcade-orange"
                         />
-                        Lock room
+                        Reveal authors
                       </label>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={startGame}
-                      disabled={!socketConnected}
-                      className="arcade-btn-primary w-full py-3.5"
-                    >
-                      <Play className="w-5 h-5" />
-                      <span>
-                        {room.players.length < (selectedGameMeta?.minPlayers ?? 2)
-                          ? `Need at least ${selectedGameMeta?.minPlayers ?? 2} players to start`
-                          : `Start ${selectedGameMeta?.name}`}
-                      </span>
-                    </button>
+                    )}
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={room.settings.isLocked}
+                        onChange={(e) =>
+                          socket.emit('room:settings:update', { isLocked: e.target.checked })
+                        }
+                        className="accent-arcade-orange"
+                      />
+                      Lock room
+                    </label>
                   </div>
-                )}
-              </div>
+
+                  <button
+                    type="button"
+                    onClick={startGame}
+                    disabled={!socketConnected}
+                    className="arcade-btn-primary w-full py-4 text-base"
+                  >
+                    <Play className="w-5 h-5" />
+                    <span>
+                      {room.players.length < (selectedGameMeta?.minPlayers ?? 2)
+                        ? `NEED ${selectedGameMeta?.minPlayers ?? 2}+ PLAYERS TO START`
+                        : `START ${selectedGameMeta?.name.toUpperCase()}`}
+                    </span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

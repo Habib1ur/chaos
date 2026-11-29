@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, DoorOpen, PlusCircle } from 'lucide-react';
+import { ArrowRight, Gamepad2, Ticket } from 'lucide-react';
 
 export function QuickRoomAccess() {
   const router = useRouter();
@@ -24,84 +24,56 @@ export function QuickRoomAccess() {
   };
 
   return (
-    <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6">
-      <div className="grid md:grid-cols-2 gap-4">
-        {/* Start a new room */}
-        <div className="arcade-card p-6 flex flex-col justify-between gap-5">
-          <div className="flex items-start gap-4">
-            <div className="w-11 h-11 rounded-btn bg-arcade-orange/15 text-arcade-orange flex items-center justify-center shrink-0">
-              <PlusCircle className="w-6 h-6" />
-            </div>
-            <div>
-              <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-orange">
-                Host Game Night
-              </span>
-              <h2 className="font-display font-bold text-xl text-arcade-text mt-0.5">
-                Start a New Room
-              </h2>
-              <p className="text-sm text-arcade-text-secondary mt-1">
-                Pick a game, set your intensity, and share a code or QR link with your crew.
-              </p>
-            </div>
+    <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-4">
+      <div className="arcade-card p-4 sm:p-5 bg-arcade-bg-secondary border-2 border-arcade-purple/30 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-12 h-12 rounded-btn bg-arcade-orange text-arcade-bg flex items-center justify-center shrink-0 -rotate-3 shadow-glow">
+            <Ticket className="w-6 h-6" />
           </div>
           <div>
-            <Link href="/room/create" className="arcade-btn-primary w-full sm:w-auto">
-              <span>Create a Room</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
+            <p className="font-mono text-[11px] font-bold uppercase tracking-widest text-arcade-lime">
+              Arcade Ticket Booth
+            </p>
+            <h2 className="font-display font-bold text-lg sm:text-xl text-arcade-text">
+              Got a Room Code? Jump Straight In.
+            </h2>
           </div>
         </div>
 
-        {/* Join an existing room */}
-        <div className="arcade-card p-6 flex flex-col justify-between gap-5">
-          <div className="flex items-start gap-4">
-            <div className="w-11 h-11 rounded-btn bg-arcade-purple/15 text-arcade-purple flex items-center justify-center shrink-0">
-              <DoorOpen className="w-6 h-6" />
-            </div>
-            <div>
-              <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-purple">
-                Got an Invite?
-              </span>
-              <h2 className="font-display font-bold text-xl text-arcade-text mt-0.5">
-                Join an Existing Room
-              </h2>
-              <p className="text-sm text-arcade-text-secondary mt-1">
-                Paste or type the 6-character code from your friend to jump straight in.
-              </p>
-            </div>
+        <form onSubmit={handleJoin} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 lg:max-w-xl justify-end">
+          <div className="flex-1 sm:max-w-[220px]">
+            <label htmlFor="quick-room-code" className="sr-only">
+              Room Code
+            </label>
+            <input
+              id="quick-room-code"
+              name="roomCode"
+              type="text"
+              maxLength={10}
+              value={code}
+              onChange={(e) => {
+                setError(null);
+                setCode(e.target.value.toUpperCase());
+              }}
+              placeholder="CODE: X7K9P2"
+              className="arcade-input w-full text-center font-mono font-extrabold tracking-[0.2em] uppercase"
+            />
           </div>
-
-          <form onSubmit={handleJoin} className="space-y-2">
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <label htmlFor="quick-room-code" className="sr-only">
-                Room Code
-              </label>
-              <input
-                id="quick-room-code"
-                name="roomCode"
-                type="text"
-                maxLength={10}
-                value={code}
-                onChange={(e) => {
-                  setError(null);
-                  setCode(e.target.value.toUpperCase());
-                }}
-                placeholder="E.G. X7K9P2"
-                className="arcade-input flex-1 font-mono font-bold tracking-[0.2em] uppercase"
-              />
-              <button type="submit" disabled={loading} className="arcade-btn-secondary shrink-0">
-                <span>{loading ? 'Opening...' : 'Join Room'}</span>
-                <ArrowRight className="w-4 h-4 text-arcade-lime" />
-              </button>
-            </div>
-            {error && (
-              <p className="text-xs font-medium text-arcade-error" role="alert">
-                {error}
-              </p>
-            )}
-          </form>
-        </div>
+          <button type="submit" disabled={loading} className="arcade-btn-secondary shrink-0">
+            <span>{loading ? 'Entering...' : 'Join Game'}</span>
+            <ArrowRight className="w-4 h-4 text-arcade-lime" />
+          </button>
+          <Link href="/room/create" className="arcade-btn-primary shrink-0">
+            <Gamepad2 className="w-4 h-4" />
+            <span>Host New</span>
+          </Link>
+        </form>
       </div>
+      {error && (
+        <p className="text-xs font-semibold text-arcade-error mt-2 text-right" role="alert">
+          {error}
+        </p>
+      )}
     </section>
   );
 }

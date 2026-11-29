@@ -98,7 +98,7 @@ export function TruthDareView({
                 <button
                   type="button"
                   onClick={() => socket.emit('game:action', { action: 'choose-type', data: { choice: 'truth' } })}
-                  className="p-6 rounded-card border-2 border-arcade-purple bg-arcade-purple/15 hover:bg-arcade-purple/25 hover:-translate-y-0.5 transition-all text-center space-y-1.5"
+                  className="p-6 rounded-card border-2 border-b-[6px] border-arcade-purple bg-arcade-purple/15 hover:bg-arcade-purple/25 hover:-translate-y-0.5 active:translate-y-[3px] active:border-b-2 transition-all text-center space-y-1.5"
                 >
                   <Sparkles className="w-7 h-7 text-arcade-purple mx-auto" />
                   <span className="block font-display font-bold text-2xl text-arcade-text">TRUTH</span>
@@ -107,7 +107,7 @@ export function TruthDareView({
                 <button
                   type="button"
                   onClick={() => socket.emit('game:action', { action: 'choose-type', data: { choice: 'dare' } })}
-                  className="p-6 rounded-card border-2 border-arcade-orange bg-arcade-orange/15 hover:bg-arcade-orange/25 hover:-translate-y-0.5 transition-all text-center space-y-1.5"
+                  className="p-6 rounded-card border-2 border-b-[6px] border-arcade-orange bg-arcade-orange/15 hover:bg-arcade-orange/25 hover:-translate-y-0.5 active:translate-y-[3px] active:border-b-2 transition-all text-center space-y-1.5"
                 >
                   <Flame className="w-7 h-7 text-arcade-orange mx-auto" />
                   <span className="block font-display font-bold text-2xl text-arcade-text">DARE</span>

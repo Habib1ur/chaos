@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, Users, Zap } from 'lucide-react';
+import { ArrowRight, Flame, Sparkles, Users } from 'lucide-react';
 import { GAME_CATALOG } from '@chaos/shared';
 import { HeroArtwork } from '@/components/shared/HeroArtwork';
 import { QuickRoomAccess } from '@/components/shared/QuickRoomAccess';
@@ -8,43 +8,40 @@ import { FaqAccordion } from '@/components/shared/FaqAccordion';
 
 export default function HomePage() {
   const featured = GAME_CATALOG.filter((g) => g.featured);
-  const heroFeatured = featured[0]; // King's Truth or Dare / Classic Truth or Dare
-  const secondaryFeatured = featured.slice(1, 4);
+  const heroFeatured = featured[1] ?? featured[0]; // King's Truth or Dare spotlight
+  const otherFeatured = featured.filter((g) => g.id !== heroFeatured?.id).slice(0, 3);
 
   return (
     <div className="min-h-screen">
-      {/* 5.1 Hero Section */}
-      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 pt-8 pb-10 sm:pt-14 sm:pb-14">
-        <div className="grid lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-6 space-y-6 text-center lg:text-left">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-btn bg-arcade-surface border border-arcade-border text-xs font-mono font-bold uppercase tracking-wider text-arcade-orange">
-              <Zap className="w-3.5 h-3.5" />
+      {/* Hero Game Stage */}
+      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 pt-8 pb-8 sm:pt-12 sm:pb-12">
+        <div className="grid lg:grid-cols-12 gap-8 items-center">
+          <div className="lg:col-span-6 space-y-5 text-center lg:text-left">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-btn bg-arcade-purple/15 border border-arcade-purple/40 text-xs font-mono font-bold uppercase tracking-wider text-arcade-purple">
+              <Sparkles className="w-3.5 h-3.5" />
               <span>The Internet&apos;s Messiest Game Night</span>
             </div>
 
             <h1 className="hero-title font-bold text-arcade-text">
               FRIENDS. SECRETS.{' '}
-              <span className="text-arcade-orange block sm:inline">ZERO CHILL.</span>
+              <span className="text-arcade-orange block sm:inline -rotate-1">ZERO CHILL.</span>
             </h1>
 
-            <p className="text-base sm:text-lg text-arcade-text-secondary max-w-xl mx-auto lg:mx-0 leading-relaxed">
-              Create a room, invite your friends, and discover what happens when everyone starts
-              playing.
+            <p className="text-base sm:text-lg text-arcade-text-secondary max-w-xl mx-auto lg:mx-0">
+              Create a private room, drop the invite code in group chat, and play 11 real-time
+              party games—no downloads, no sign-ups, pure chaos.
             </p>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3 pt-1">
-              <Link href="/room/create" className="arcade-btn-primary text-base px-6 py-3.5">
-                <span>CREATE A ROOM</span>
+              <Link href="/room/create" className="arcade-btn-primary text-base px-7 py-3.5">
+                <Flame className="w-5 h-5" />
+                <span>START PARTY ROOM</span>
+              </Link>
+              <Link href="/games" className="arcade-btn-secondary text-base px-6 py-3.5">
+                <span>BROWSE 11 GAMES</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
-              <Link href="/room/join" className="arcade-btn-secondary text-base px-6 py-3.5">
-                <span>JOIN WITH CODE</span>
-              </Link>
             </div>
-
-            <p className="font-mono text-[11px] sm:text-xs tracking-wider uppercase text-arcade-text-muted pt-1">
-              No download · No account required · Multiplayer fun
-            </p>
           </div>
 
           <div className="lg:col-span-6">
@@ -53,40 +50,39 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 5.2 Quick Room Access */}
+      {/* Arcade Ticket Booth */}
       <QuickRoomAccess />
 
-      {/* 5.3 Featured Games: PICK YOUR POISON */}
-      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-12 space-y-6">
+      {/* Featured Arcade Cartridges */}
+      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-10 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <h2 className="page-title font-bold text-arcade-text">PICK YOUR POISON.</h2>
-            <p className="text-sm sm:text-base text-arcade-text-secondary mt-1">
-              Different games. Different victims. Endless chaos.
-            </p>
+            <span className="font-mono text-xs font-bold uppercase tracking-widest text-arcade-orange">
+              Featured Lineup
+            </span>
+            <h2 className="page-title font-bold text-arcade-text mt-1">PICK YOUR POISON.</h2>
           </div>
           <Link
             href="/games"
-            className="text-sm font-semibold text-arcade-orange hover:text-arcade-orange-hover inline-flex items-center gap-1.5 shrink-0"
+            className="text-sm font-bold text-arcade-lime hover:underline inline-flex items-center gap-1.5 shrink-0"
           >
-            <span>Explore all {GAME_CATALOG.length} games</span>
+            <span>All {GAME_CATALOG.length} Arcade Modes</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
 
         <div className="grid lg:grid-cols-12 gap-5">
-          {/* Larger Featured Spotlight Card */}
           {heroFeatured && (
             <Link
               href={`/room/create?game=${heroFeatured.id}`}
-              className="lg:col-span-6 arcade-card arcade-card-interactive flex flex-col justify-between overflow-hidden group"
+              className="lg:col-span-6 arcade-card arcade-card-interactive flex flex-col justify-between overflow-hidden group border-arcade-purple/40"
             >
               <div>
                 <GameArtwork gameId={heroFeatured.id} />
                 <div className="p-6 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded bg-arcade-orange/15 text-arcade-orange">
-                      {heroFeatured.badge ?? 'Featured'}
+                    <span className="font-mono text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded bg-arcade-purple/20 text-arcade-purple">
+                      👑 Signature Mode
                     </span>
                     <span className="font-mono text-xs text-arcade-text-muted inline-flex items-center gap-1.5">
                       <Users className="w-3.5 h-3.5" />
@@ -105,34 +101,48 @@ export default function HomePage() {
                 <span className="font-mono text-xs text-arcade-text-muted">
                   {heroFeatured.estimatedMinutes}
                 </span>
-                <span className="text-sm font-bold text-arcade-lime inline-flex items-center gap-1">
-                  Play Now <ArrowRight className="w-4 h-4" />
+                <span className="arcade-btn-primary text-xs px-4 py-2 min-h-[36px]">
+                  Play Now →
                 </span>
               </div>
             </Link>
           )}
 
-          {/* Secondary Featured Grid */}
           <div className="lg:col-span-6 grid sm:grid-cols-2 lg:grid-cols-1 gap-4">
-            {secondaryFeatured.map((game) => (
+            {otherFeatured.map((game, idx) => (
               <Link
                 key={game.id}
                 href={`/room/create?game=${game.id}`}
                 className="arcade-card arcade-card-interactive p-5 flex items-center justify-between gap-4 group"
               >
-                <div className="space-y-1.5 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-arcade-purple/15 text-arcade-purple">
-                      {game.badge ?? 'Party'}
-                    </span>
-                    <span className="font-mono text-xs text-arcade-text-muted">
-                      {game.minPlayers}–{game.maxPlayers}p · {game.estimatedMinutes}
-                    </span>
+                <div className="flex items-center gap-4 min-w-0">
+                  <div
+                    className={`w-14 h-14 rounded-btn flex items-center justify-center text-2xl shrink-0 border border-white/10 ${
+                      idx === 0
+                        ? 'bg-arcade-orange/15'
+                        : idx === 1
+                          ? 'bg-arcade-purple/15'
+                          : 'bg-arcade-lime/15'
+                    }`}
+                  >
+                    {game.id === 'truth-dare' ? '🔥' : game.id === 'who-said-that' ? '🎭' : '🫵'}
                   </div>
-                  <h3 className="font-display font-bold text-lg text-arcade-text group-hover:text-arcade-orange transition-colors">
-                    {game.name}
-                  </h3>
-                  <p className="text-sm text-arcade-text-secondary line-clamp-2">{game.tagline}</p>
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-arcade-lime">
+                        {game.badge ?? 'Party'}
+                      </span>
+                      <span className="font-mono text-xs text-arcade-text-muted">
+                        · {game.minPlayers}–{game.maxPlayers}p
+                      </span>
+                    </div>
+                    <h3 className="font-display font-bold text-lg text-arcade-text group-hover:text-arcade-orange transition-colors truncate">
+                      {game.name}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-arcade-text-secondary line-clamp-1">
+                      {game.tagline}
+                    </p>
+                  </div>
                 </div>
                 <span className="arcade-btn-secondary px-3.5 py-2 text-xs shrink-0">
                   Play
@@ -143,55 +153,41 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 5.4 How It Works */}
-      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-10">
-        <div className="arcade-card p-6 sm:p-10 bg-arcade-bg-secondary">
-          <div className="grid md:grid-cols-3 gap-6">
-            <div className="space-y-2">
-              <span className="font-mono text-xs font-bold text-arcade-orange">01</span>
-              <h3 className="font-display font-bold text-lg text-arcade-text">CREATE A ROOM.</h3>
-              <p className="text-sm text-arcade-text-secondary">
-                Pick a nickname and avatar. Set visibility, timer, and game intensity in seconds.
-              </p>
+      {/* Compact 3-Step Arcade Strip */}
+      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6">
+        <div className="grid md:grid-cols-3 gap-4">
+          {[
+            { num: '01', emoji: '🎟️', title: 'OPEN A ROOM', desc: 'Get a 6-letter code & QR pass in 2 seconds.' },
+            { num: '02', emoji: '📱', title: 'DROP THE LINK', desc: 'Friends join from any phone—zero sign-up.' },
+            { num: '03', emoji: '💥', title: 'LET CHAOS WIN', desc: 'Crown Kings, expose secrets, switch games anytime.' },
+          ].map((step) => (
+            <div key={step.num} className="arcade-card p-5 flex items-start gap-3.5">
+              <span className="text-2xl shrink-0">{step.emoji}</span>
+              <div>
+                <span className="font-mono text-[11px] font-bold text-arcade-orange">
+                  STEP {step.num}
+                </span>
+                <h3 className="font-display font-bold text-base text-arcade-text">
+                  {step.title}
+                </h3>
+                <p className="text-xs text-arcade-text-secondary mt-1">{step.desc}</p>
+              </div>
             </div>
-            <div className="space-y-2">
-              <span className="font-mono text-xs font-bold text-arcade-purple">02</span>
-              <h3 className="font-display font-bold text-lg text-arcade-text">
-                INVITE YOUR FRIENDS.
-              </h3>
-              <p className="text-sm text-arcade-text-secondary">
-                Share your 6-character code, invite link, or scannable QR code. Zero sign-up required.
-              </p>
-            </div>
-            <div className="space-y-2">
-              <span className="font-mono text-xs font-bold text-arcade-lime">03</span>
-              <h3 className="font-display font-bold text-lg text-arcade-text">
-                LET THE CHAOS BEGIN.
-              </h3>
-              <p className="text-sm text-arcade-text-secondary">
-                Crown a Secret King, vote on anonymous confessions, and switch games anytime.
-              </p>
-            </div>
-          </div>
+          ))}
         </div>
       </section>
 
       {/* FAQ */}
-      <section className="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-6">
-        <div className="text-center">
-          <h2 className="font-display font-bold text-2xl sm:text-3xl text-arcade-text">
-            Quick Answers
-          </h2>
-        </div>
+      <section className="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-5">
+        <h2 className="font-display font-bold text-2xl text-center text-arcade-text">
+          House Rules &amp; FAQ
+        </h2>
         <FaqAccordion />
       </section>
 
-      <footer className="mt-10 border-t border-arcade-border py-8 px-4 sm:px-6 text-center text-sm text-arcade-text-secondary">
+      <footer className="mt-8 border-t border-arcade-border py-8 px-4 sm:px-6 text-center text-sm text-arcade-text-secondary">
         <p className="font-display font-bold text-arcade-text">
           CHAOS — Friends. Secrets. Zero Chill.
-        </p>
-        <p className="mt-1 text-xs text-arcade-text-muted">
-          Built for real-time multiplayer party nights.
         </p>
       </footer>
     </div>

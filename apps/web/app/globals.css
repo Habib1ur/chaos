@@ -11,6 +11,11 @@
 
   body {
     background-color: #101014;
+    background-image:
+      radial-gradient(circle at 18% 12%, rgba(255, 101, 72, 0.08) 0%, transparent 38%),
+      radial-gradient(circle at 84% 18%, rgba(155, 114, 255, 0.09) 0%, transparent 40%),
+      radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 26px 26px;
     color: #F5F0E8;
     overflow-x: hidden;
     padding-bottom: env(safe-area-inset-bottom);
@@ -27,43 +32,49 @@
   }
 }
 
+/* Tactile Arcade Card (chunky bottom lip instead of flat SaaS border) */
 .arcade-card {
   background-color: #19191F;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
-  transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-radius: 18px;
+  box-shadow: 0 6px 0 #09090C, 0 16px 32px rgba(0, 0, 0, 0.45);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .arcade-card-interactive:hover {
   transform: translateY(-3px);
-  border-color: rgba(255, 255, 255, 0.16);
-  background-color: #1E1D25;
+  border-color: rgba(255, 101, 72, 0.55);
+  box-shadow: 0 9px 0 #09090C, 0 20px 38px rgba(0, 0, 0, 0.55);
 }
 
+/* Tactile 3D Arcade Push-Button */
 .arcade-btn-primary {
   background-color: #FF6548;
   color: #101014;
-  font-weight: 700;
-  border-radius: 11px;
-  padding: 0.7rem 1.3rem;
-  min-height: 44px;
+  font-family: var(--font-space-grotesk), 'Space Grotesk', system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  border: 2px solid #FF8A73;
+  border-bottom-width: 5px;
+  border-bottom-color: #B8351E;
+  border-radius: 13px;
+  padding: 0.65rem 1.35rem;
+  min-height: 46px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  box-shadow: 0 6px 20px rgba(255, 101, 72, 0.25);
-  transition: background-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+  transition: transform 0.1s ease, background-color 0.15s ease, border-bottom-width 0.1s ease;
 }
 
 .arcade-btn-primary:hover:not(:disabled) {
   background-color: #FF795F;
   transform: translateY(-1px);
-  box-shadow: 0 8px 24px rgba(255, 101, 72, 0.35);
 }
 
 .arcade-btn-primary:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: translateY(3px);
+  border-bottom-width: 2px;
 }
 
 .arcade-btn-primary:disabled {
@@ -74,26 +85,30 @@
 .arcade-btn-secondary {
   background-color: #22212A;
   color: #F5F0E8;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  font-weight: 600;
-  border-radius: 11px;
-  padding: 0.7rem 1.25rem;
-  min-height: 44px;
+  font-family: var(--font-space-grotesk), 'Space Grotesk', system-ui, sans-serif;
+  font-weight: 700;
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  border-bottom-width: 4px;
+  border-bottom-color: #0B0B0F;
+  border-radius: 13px;
+  padding: 0.65rem 1.25rem;
+  min-height: 46px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+  transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .arcade-btn-secondary:hover:not(:disabled) {
-  background-color: #292733;
-  border-color: rgba(255, 255, 255, 0.2);
+  background-color: #2B2936;
+  border-color: rgba(255, 255, 255, 0.24);
   transform: translateY(-1px);
 }
 
 .arcade-btn-secondary:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: translateY(2px);
+  border-bottom-width: 2px;
 }
 
 .arcade-btn-secondary:disabled {
@@ -102,12 +117,12 @@
 }
 
 .arcade-input {
-  background-color: #15151B;
+  background-color: #131318;
   color: #F5F0E8;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 11px;
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
   padding: 0.65rem 0.9rem;
-  min-height: 44px;
+  min-height: 46px;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -118,10 +133,10 @@
 .arcade-input:focus {
   outline: none;
   border-color: #FF6548;
-  box-shadow: 0 0 0 3px rgba(255, 101, 72, 0.18);
+  box-shadow: 0 0 0 3px rgba(255, 101, 72, 0.2);
 }
 
-/* Legacy utility mappings so existing components seamlessly inherit Midnight Arcade */
+/* Legacy aliases */
 .chaos-gradient {
   background: linear-gradient(120deg, #FF6548 0%, #9B72FF 100%);
 }
@@ -146,15 +161,15 @@
 
 .hero-title {
   font-family: var(--font-space-grotesk), 'Space Grotesk', system-ui, sans-serif;
-  font-size: clamp(2.375rem, 5vw, 4rem);
-  line-height: 1.04;
+  font-size: clamp(2.5rem, 5.4vw, 4.25rem);
+  line-height: 1.02;
   letter-spacing: -0.03em;
 }
 
 .page-title {
   font-family: var(--font-space-grotesk), 'Space Grotesk', system-ui, sans-serif;
   font-size: clamp(1.875rem, 3.2vw, 2.5rem);
-  line-height: 1.12;
+  line-height: 1.1;
   letter-spacing: -0.025em;
 }
 

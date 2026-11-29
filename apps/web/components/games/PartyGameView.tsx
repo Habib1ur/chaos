@@ -215,7 +215,7 @@ export function PartyGameView({
                       type="button"
                       disabled={state.phase !== 'voting' || hasVoted}
                       onClick={() => socket.emit('game:vote', { optionId: opt.id })}
-                      className={`p-4 rounded-btn border text-left transition-all space-y-2 ${
+                      className={`p-4 rounded-btn border-2 border-b-4 text-left transition-all active:translate-y-[2px] active:border-b-2 space-y-2 ${
                         isCorrect || isWinner
                           ? 'border-arcade-lime bg-arcade-lime/10'
                           : wyrBorder
