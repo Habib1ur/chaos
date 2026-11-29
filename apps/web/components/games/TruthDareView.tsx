@@ -66,17 +66,17 @@ export function TruthDareView({
       <motion.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        className="chaos-card p-6 sm:p-8 space-y-6"
+        className="arcade-card p-6 sm:p-8 space-y-6"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-chaos-blue-soft dark:bg-chaos-dark-elevated text-chaos-blue dark:text-chaos-dark-blue">
+          <span className="text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-arcade-purple/15  text-arcade-purple ">
             Round {state.round} of {state.totalRounds}
           </span>
           {room.settings.allowPlayerSubmissions && (
             <button
               type="button"
               onClick={() => setShowSubmit(!showSubmit)}
-              className="text-xs font-semibold inline-flex items-center gap-1.5 text-chaos-green dark:text-chaos-dark-green hover:underline min-h-[36px]"
+              className="text-xs font-semibold inline-flex items-center gap-1.5 text-arcade-lime  hover:underline min-h-[36px]"
             >
               <MessageSquarePlus className="w-4 h-4" />
               <span>Submit Prompt</span>
@@ -88,7 +88,7 @@ export function TruthDareView({
         {state.phase === 'choosing-type' && (
           <div className="text-center space-y-5 py-4">
             <CountdownTimer endsAt={state.endsAt} totalSeconds={room.settings.timerSeconds} />
-            <p className="text-sm text-chaos-text-secondary">It&apos;s turn for:</p>
+            <p className="text-sm text-arcade-text-secondary">It&apos;s turn for:</p>
             <h2 className="text-3xl font-extrabold chaos-gradient-text">
               {activePlayer?.nickname ?? 'Player'}
             </h2>
@@ -115,7 +115,7 @@ export function TruthDareView({
                 </button>
               </div>
             ) : (
-              <p className="text-sm text-chaos-text-secondary">
+              <p className="text-sm text-arcade-text-secondary">
                 Waiting for {activePlayer?.nickname} to pick Truth or Dare...
               </p>
             )}
@@ -126,11 +126,11 @@ export function TruthDareView({
         {state.phase === 'performing' && state.currentPrompt && (
           <div className="space-y-6 text-center py-2">
             <CountdownTimer endsAt={state.endsAt} totalSeconds={room.settings.timerSeconds} />
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-chaos-green-soft dark:bg-chaos-dark-elevated text-chaos-green dark:text-chaos-dark-green">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-arcade-lime/15  text-arcade-lime ">
               {activePlayer?.nickname} chose {state.choice}
             </div>
 
-            <div className="p-6 rounded-card bg-chaos-bg dark:bg-chaos-dark-elevated border border-chaos-border dark:border-chaos-dark-border">
+            <div className="p-6 rounded-card bg-arcade-bg-secondary  border border-arcade-border ">
               <p className="text-xl sm:text-2xl font-bold leading-snug">
                 {state.currentPrompt.text}
               </p>
@@ -144,7 +144,7 @@ export function TruthDareView({
                     chaosSound.chime();
                     socket.emit('game:action', { action: 'complete' });
                   }}
-                  className="chaos-btn-primary"
+                  className="arcade-btn-primary"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Completed!</span>
@@ -153,7 +153,7 @@ export function TruthDareView({
                   <button
                     type="button"
                     onClick={() => emitAction('skip')}
-                    className="chaos-btn-secondary"
+                    className="arcade-btn-secondary"
                   >
                     <SkipForward className="w-4 h-4" />
                     <span>Skip</span>
@@ -162,7 +162,7 @@ export function TruthDareView({
                 <button
                   type="button"
                   onClick={() => emitAction('pass')}
-                  className="chaos-btn-secondary"
+                  className="arcade-btn-secondary"
                 >
                   Pass
                 </button>
@@ -188,7 +188,7 @@ export function TruthDareView({
                   : 'passed.'}
             </h3>
             {state.lastOutcome.pointsAwarded > 0 && (
-              <p className="text-chaos-green dark:text-chaos-dark-green font-bold">
+              <p className="text-arcade-lime  font-bold">
                 +{state.lastOutcome.pointsAwarded} points awarded!
               </p>
             )}
@@ -196,7 +196,7 @@ export function TruthDareView({
               <button
                 type="button"
                 onClick={() => socket.emit('game:action', { action: 'next-round' })}
-                className="chaos-btn-primary"
+                className="arcade-btn-primary"
               >
                 {state.round >= state.totalRounds ? 'View Final Results' : 'Next Player →'}
               </button>
@@ -207,7 +207,7 @@ export function TruthDareView({
 
       {/* Player Custom Prompt Submission Drawer */}
       {showSubmit && (
-        <form onSubmit={submitCustomPrompt} className="chaos-card p-5 space-y-3">
+        <form onSubmit={submitCustomPrompt} className="arcade-card p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-sm">Submit a Private Truth or Dare</h3>
             <div className="flex gap-2">
@@ -216,8 +216,8 @@ export function TruthDareView({
                 onClick={() => setSubType('truth')}
                 className={`px-3 py-1 rounded-full text-xs font-bold ${
                   subType === 'truth'
-                    ? 'bg-chaos-blue text-white'
-                    : 'border border-chaos-border dark:border-chaos-dark-border'
+                    ? 'bg-arcade-purple text-arcade-bg'
+                    : 'border border-arcade-border '
                 }`}
               >
                 Truth
@@ -227,8 +227,8 @@ export function TruthDareView({
                 onClick={() => setSubType('dare')}
                 className={`px-3 py-1 rounded-full text-xs font-bold ${
                   subType === 'dare'
-                    ? 'bg-chaos-green text-white'
-                    : 'border border-chaos-border dark:border-chaos-dark-border'
+                    ? 'bg-arcade-lime text-arcade-bg'
+                    : 'border border-arcade-border '
                 }`}
               >
                 Dare
@@ -243,10 +243,10 @@ export function TruthDareView({
             value={subText}
             onChange={(e) => setSubText(e.target.value)}
             placeholder={`Write a ${subType} for the room...`}
-            className="w-full px-3.5 py-2.5 rounded-btn border border-chaos-border dark:border-chaos-dark-border bg-transparent"
+            className="w-full px-3.5 py-2.5 rounded-btn border border-arcade-border  bg-transparent"
           />
-          {subFeedback && <p className="text-xs font-semibold text-chaos-green">{subFeedback}</p>}
-          <button type="submit" className="chaos-btn-primary text-sm">
+          {subFeedback && <p className="text-xs font-semibold text-arcade-lime">{subFeedback}</p>}
+          <button type="submit" className="arcade-btn-primary text-sm">
             Add to Pool
           </button>
         </form>

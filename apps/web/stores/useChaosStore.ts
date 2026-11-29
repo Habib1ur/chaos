@@ -60,7 +60,7 @@ export const useChaosStore = create<ChaosStoreState>((set) => ({
   results: null,
   chatMessages: [],
   reactions: [],
-  soundEnabled: false,
+  soundEnabled: true,
   user: null,
 
   setSession: ({ room, playerId, sessionToken }) => {

@@ -113,21 +113,21 @@ export function WhoSaidThatView({
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="chaos-card p-6 sm:p-8 space-y-6"
+      className="arcade-card p-6 sm:p-8 space-y-6"
     >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-chaos-blue-soft dark:bg-chaos-dark-elevated text-chaos-blue dark:text-chaos-dark-blue">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-arcade-purple/15  text-arcade-purple ">
             <EyeOff className="w-3.5 h-3.5" /> Who Said That?
           </span>
           {state.mode === 'spotlight' && (
-            <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-chaos-green-soft dark:bg-chaos-dark-elevated text-chaos-green dark:text-chaos-dark-green">
+            <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-arcade-lime/15  text-arcade-lime ">
               <Sparkles className="w-3 h-3" /> Spotlight
             </span>
           )}
         </div>
-        <span className="text-xs font-semibold text-chaos-text-secondary">
+        <span className="text-xs font-semibold text-arcade-text-secondary">
           {state.phase === 'selecting-spotlight'
             ? 'Picking Spotlight...'
             : state.phase === 'submitting'
@@ -139,7 +139,7 @@ export function WhoSaidThatView({
       {/* PHASE 0: Spotlight Random Assignment Animation */}
       {state.phase === 'selecting-spotlight' && (
         <div className="text-center py-8 space-y-6">
-          <p className="text-xs font-extrabold uppercase tracking-widest text-chaos-green animate-pulse">
+          <p className="text-xs font-extrabold uppercase tracking-widest text-arcade-lime animate-pulse">
             Randomly Selecting the Spotlight Player...
           </p>
 
@@ -163,7 +163,7 @@ export function WhoSaidThatView({
             <button
               type="button"
               onClick={() => socket.emit('game:action', { action: 'skip-spotlight-anim' })}
-              className="chaos-btn-secondary text-xs"
+              className="arcade-btn-secondary text-xs"
             >
               Skip Animation
             </button>
@@ -198,8 +198,8 @@ export function WhoSaidThatView({
         <div className="space-y-5">
           <CountdownTimer endsAt={state.endsAt} totalSeconds={room.settings.timerSeconds || 45} />
 
-          <div className="p-3.5 rounded-btn bg-chaos-green-soft/70 dark:bg-chaos-dark-elevated text-xs text-chaos-text-secondary flex items-start gap-2.5">
-            <ShieldAlert className="w-4 h-4 text-chaos-green shrink-0 mt-0.5" />
+          <div className="p-3.5 rounded-btn bg-arcade-lime/15  text-xs text-arcade-text-secondary flex items-start gap-2.5">
+            <ShieldAlert className="w-4 h-4 text-arcade-lime shrink-0 mt-0.5" />
             <span>
               Your identity is hidden from other players in this room. Submissions are shuffled
               before voting so order never reveals who wrote what.
@@ -207,10 +207,10 @@ export function WhoSaidThatView({
           </div>
 
           {isSpotlightPlayer ? (
-            <div className="text-center py-8 space-y-2 bg-chaos-bg dark:bg-chaos-dark-elevated rounded-card p-6">
-              <Sparkles className="w-8 h-8 text-chaos-green mx-auto animate-pulse" />
+            <div className="text-center py-8 space-y-2 bg-arcade-bg-secondary  rounded-card p-6">
+              <Sparkles className="w-8 h-8 text-arcade-lime mx-auto animate-pulse" />
               <h3 className="text-lg font-bold">You are in the Spotlight!</h3>
-              <p className="text-sm text-chaos-text-secondary max-w-md mx-auto">
+              <p className="text-sm text-arcade-text-secondary max-w-md mx-auto">
                 Other players are writing anonymous messages for you. Once they finish, you&apos;ll
                 read them and vote on who wrote each one!
               </p>
@@ -229,13 +229,13 @@ export function WhoSaidThatView({
                     ? `Write an anonymous message for ${spotlightPlayer.nickname}...`
                     : 'Write an anonymous confession, funny opinion, or compliment...'
                 }
-                className="w-full p-3.5 rounded-btn border border-chaos-border dark:border-chaos-dark-border bg-transparent focus:outline-none focus:ring-2 focus:ring-chaos-blue"
+                className="w-full p-3.5 rounded-btn border border-arcade-border  bg-transparent focus:outline-none focus:ring-2 focus:ring-arcade-orange"
               />
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value as ContentCategory)}
-                  className="px-3 py-2 min-h-[44px] rounded-btn border border-chaos-border dark:border-chaos-dark-border bg-chaos-surface dark:bg-chaos-dark-elevated text-sm capitalize"
+                  className="px-3 py-2 min-h-[44px] rounded-btn border border-arcade-border  bg-arcade-surface  text-sm capitalize"
                 >
                   {CONTENT_CATEGORIES.slice(0, 7).map((c) => (
                     <option key={c} value={c}>
@@ -243,7 +243,7 @@ export function WhoSaidThatView({
                     </option>
                   ))}
                 </select>
-                <button type="submit" className="chaos-btn-primary">
+                <button type="submit" className="arcade-btn-primary">
                   <Send className="w-4 h-4" />
                   <span>
                     Submit Anonymously ({myCount}/{maxMsgs})
@@ -252,21 +252,21 @@ export function WhoSaidThatView({
               </div>
             </form>
           ) : (
-            <p className="text-center font-semibold text-chaos-green py-4">
+            <p className="text-center font-semibold text-arcade-lime py-4">
               You&apos;ve submitted your {maxMsgs} anonymous statement{maxMsgs > 1 ? 's' : ''}!
               Waiting for the host to start guessing.
             </p>
           )}
 
-          {error && <p className="text-sm text-chaos-danger">{error}</p>}
+          {error && <p className="text-sm text-arcade-error">{error}</p>}
 
           {isHost && (
-            <div className="pt-3 border-t border-chaos-border dark:border-chaos-dark-border flex justify-end">
+            <div className="pt-3 border-t border-arcade-border  flex justify-end">
               <button
                 type="button"
                 disabled={state.submissionsReceivedCount === 0}
                 onClick={() => socket.emit('game:action', { action: 'start-guessing' })}
-                className="chaos-btn-primary"
+                className="arcade-btn-primary"
               >
                 Shuffle &amp; Start Guessing ({state.submissionsReceivedCount})
               </button>
@@ -285,8 +285,8 @@ export function WhoSaidThatView({
             />
           )}
 
-          <div className="p-6 rounded-card bg-chaos-bg dark:bg-chaos-dark-elevated border border-chaos-border dark:border-chaos-dark-border text-center space-y-2 relative">
-            <span className="text-xs uppercase font-bold tracking-wider text-chaos-text-muted">
+          <div className="p-6 rounded-card bg-arcade-bg-secondary  border border-arcade-border  text-center space-y-2 relative">
+            <span className="text-xs uppercase font-bold tracking-wider text-arcade-text-muted">
               {state.currentStatement.category}
             </span>
             <p className="text-xl sm:text-2xl font-bold">&ldquo;{state.currentStatement.text}&rdquo;</p>
@@ -294,7 +294,7 @@ export function WhoSaidThatView({
               type="button"
               onClick={reportCurrent}
               disabled={reported}
-              className="text-xs text-chaos-text-muted hover:text-chaos-danger inline-flex items-center gap-1 pt-2"
+              className="text-xs text-arcade-text-muted hover:text-arcade-error inline-flex items-center gap-1 pt-2"
             >
               <Flag className="w-3.5 h-3.5" />
               <span>{reported ? 'Reported' : 'Report'}</span>
@@ -305,15 +305,15 @@ export function WhoSaidThatView({
             <motion.div
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              className="p-4 rounded-btn bg-chaos-green-soft dark:bg-chaos-dark-elevated text-center space-y-2"
+              className="p-4 rounded-btn bg-arcade-lime/15  text-center space-y-2"
             >
               {state.currentStatement.authorName ? (
                 <>
-                  <p className="text-xs uppercase font-bold text-chaos-green">Written by</p>
+                  <p className="text-xs uppercase font-bold text-arcade-lime">Written by</p>
                   <p className="text-2xl font-extrabold">{state.currentStatement.authorName}</p>
                 </>
               ) : (
-                <p className="text-sm font-semibold text-chaos-text-secondary">
+                <p className="text-sm font-semibold text-arcade-text-secondary">
                   Author identities are kept secret in this room!
                 </p>
               )}
@@ -327,7 +327,7 @@ export function WhoSaidThatView({
 
           {/* Live Voting Balls + Who Voted Whom */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between text-xs font-semibold text-chaos-text-secondary">
+            <div className="flex items-center justify-between text-xs font-semibold text-arcade-text-secondary">
               <span>
                 {state.phase === 'guessing'
                   ? hasGuessed
@@ -361,8 +361,8 @@ export function WhoSaidThatView({
                     onClick={() => submitGuess(p.id)}
                     className={`w-full p-3.5 rounded-btn border text-left transition-all space-y-2.5 ${
                       isAuthor
-                        ? 'border-chaos-green bg-chaos-green-soft/60 dark:bg-chaos-dark-elevated'
-                        : 'border-chaos-border dark:border-chaos-dark-border hover:border-chaos-blue disabled:hover:border-chaos-border'
+                        ? 'border-arcade-lime bg-arcade-lime/15 '
+                        : 'border-arcade-border  hover:border-arcade-purple disabled:hover:border-arcade-border'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-3">
@@ -376,14 +376,14 @@ export function WhoSaidThatView({
                         <span className="font-bold text-sm truncate">
                           {p.nickname}
                           {isAuthor && (
-                            <span className="ml-2 text-xs text-chaos-green font-extrabold">
+                            <span className="ml-2 text-xs text-arcade-lime font-extrabold">
                               ✓ Author
                             </span>
                           )}
                           {award && (
                             <span
                               className={`ml-2 text-xs font-bold ${
-                                award.points > 0 ? 'text-chaos-blue' : 'text-chaos-text-muted'
+                                award.points > 0 ? 'text-arcade-purple' : 'text-arcade-text-muted'
                               }`}
                             >
                               {award.points > 0 ? `+${award.points} pts` : ''}
@@ -405,7 +405,7 @@ export function WhoSaidThatView({
                               animate={{ scale: 1, y: 0 }}
                               transition={{ type: 'spring', stiffness: 320, damping: 18 }}
                               title={`Voted by ${voter?.nickname ?? 'Player'}`}
-                              className="w-7 h-7 rounded-full flex items-center justify-center text-xs shadow-sm border-2 border-white dark:border-chaos-dark-surface"
+                              className="w-7 h-7 rounded-full flex items-center justify-center text-xs shadow-sm border-2 border-arcade-surface"
                               style={{
                                 backgroundColor: BALL_COLORS[idx % BALL_COLORS.length],
                               }}
@@ -414,14 +414,14 @@ export function WhoSaidThatView({
                             </motion.span>
                           );
                         })}
-                        <span className="text-xs font-extrabold text-chaos-blue dark:text-chaos-dark-blue ml-1">
+                        <span className="text-xs font-extrabold text-arcade-purple  ml-1">
                           {voteCount}
                         </span>
                       </div>
                     </div>
 
                     {/* Progress Bar */}
-                    <div className="h-1.5 w-full rounded-full bg-chaos-bg dark:bg-chaos-dark-bg overflow-hidden">
+                    <div className="h-1.5 w-full rounded-full bg-arcade-bg-secondary  overflow-hidden">
                       <div
                         className="h-full chaos-gradient transition-all duration-300"
                         style={{ width: `${pct}%` }}
@@ -436,7 +436,7 @@ export function WhoSaidThatView({
                           return (
                             <span
                               key={voterId}
-                              className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-chaos-bg dark:bg-chaos-dark-surface text-chaos-text-secondary"
+                              className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-arcade-bg-secondary  text-arcade-text-secondary"
                             >
                               {voter?.nickname ?? 'Player'} voted
                             </span>
@@ -454,7 +454,7 @@ export function WhoSaidThatView({
                 <button
                   type="button"
                   onClick={() => socket.emit('game:action', { action: 'reveal-answer' })}
-                  className="chaos-btn-primary"
+                  className="arcade-btn-primary"
                 >
                   Reveal Author
                 </button>
@@ -466,7 +466,7 @@ export function WhoSaidThatView({
                 <button
                   type="button"
                   onClick={() => socket.emit('game:action', { action: 'next-statement' })}
-                  className="chaos-btn-primary"
+                  className="arcade-btn-primary"
                 >
                   {state.currentStatementIndex + 1 >= state.totalStatements
                     ? 'Finish Game'

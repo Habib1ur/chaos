@@ -20,10 +20,10 @@ export function FloatingReactions() {
             animate={{ opacity: 1, y: -idx * 4, scale: 1 }}
             exit={{ opacity: 0, y: -30, scale: 0.8 }}
             transition={{ duration: 0.45 }}
-            className="px-3 py-1.5 rounded-full bg-chaos-surface/90 dark:bg-chaos-dark-elevated/90 border border-chaos-border dark:border-chaos-dark-border shadow-chaos flex items-center gap-1.5 text-sm"
+            className="px-3 py-1.5 rounded-full bg-arcade-surface/95 border border-arcade-border shadow-chaos flex items-center gap-1.5 text-sm backdrop-blur-md"
           >
             <span className="text-lg">{rx.emoji}</span>
-            <span className="text-xs font-semibold text-chaos-text-secondary">
+            <span className="text-xs font-semibold text-arcade-text-secondary">
               {rx.playerName}
             </span>
           </motion.div>

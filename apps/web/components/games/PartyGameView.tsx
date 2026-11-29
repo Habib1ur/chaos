@@ -65,13 +65,13 @@ export function PartyGameView({
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="chaos-card p-6 sm:p-8 space-y-6"
+      className="arcade-card p-6 sm:p-8 space-y-6"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-chaos-blue-soft dark:bg-chaos-dark-elevated text-chaos-blue dark:text-chaos-dark-blue">
+        <span className="text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-arcade-purple/15  text-arcade-purple ">
           {meta?.name ?? state.gameId}
         </span>
-        <span className="text-xs font-semibold text-chaos-text-secondary">
+        <span className="text-xs font-semibold text-arcade-text-secondary">
           Round {state.round} of {state.totalRounds}
         </span>
       </div>
@@ -102,16 +102,16 @@ export function PartyGameView({
                     value={item.val}
                     onChange={(e) => item.set(e.target.value)}
                     placeholder={`Statement #${item.idx + 1} ${lieIdx === item.idx ? '(LIE)' : '(TRUTH)'}`}
-                    className="flex-1 px-3.5 py-2.5 rounded-btn border border-chaos-border dark:border-chaos-dark-border bg-transparent"
+                    className="flex-1 px-3.5 py-2.5 rounded-btn border border-arcade-border  bg-transparent"
                   />
                 </div>
               ))}
-              <button type="submit" className="chaos-btn-primary">
+              <button type="submit" className="arcade-btn-primary">
                 Lock In Statements
               </button>
             </form>
           ) : (
-            <p className="text-sm text-chaos-text-secondary">
+            <p className="text-sm text-arcade-text-secondary">
               Waiting for the storyteller to write 2 truths and 1 lie...
             </p>
           )}
@@ -121,7 +121,7 @@ export function PartyGameView({
       {state.phase === 'prompt' && state.gameId === 'random-wheel' && (
         <div className="space-y-4">
           <h2 className="text-xl font-bold flex items-center gap-2">
-            <Disc className="w-6 h-6 text-chaos-blue" />
+            <Disc className="w-6 h-6 text-arcade-purple" />
             <span>Random Wheel</span>
           </h2>
           {isHost ? (
@@ -131,15 +131,15 @@ export function PartyGameView({
                 value={wheelText}
                 onChange={(e) => setWheelText(e.target.value)}
                 placeholder="One option per line..."
-                className="w-full p-3 rounded-btn border border-chaos-border dark:border-chaos-dark-border bg-transparent text-sm"
+                className="w-full p-3 rounded-btn border border-arcade-border  bg-transparent text-sm"
               />
-              <button type="button" onClick={spinWheel} className="chaos-btn-primary">
+              <button type="button" onClick={spinWheel} className="arcade-btn-primary">
                 <Sparkles className="w-4 h-4" />
                 <span>Spin the Wheel!</span>
               </button>
             </div>
           ) : (
-            <p className="text-sm text-chaos-text-secondary">
+            <p className="text-sm text-arcade-text-secondary">
               Host is configuring the wheel slices...
             </p>
           )}
@@ -157,21 +157,21 @@ export function PartyGameView({
                 value={pollQ}
                 onChange={(e) => setPollQ(e.target.value)}
                 placeholder="Ask a question..."
-                className="w-full px-3.5 py-2.5 rounded-btn border border-chaos-border dark:border-chaos-dark-border bg-transparent"
+                className="w-full px-3.5 py-2.5 rounded-btn border border-arcade-border  bg-transparent"
               />
               <textarea
                 rows={3}
                 value={pollOpts}
                 onChange={(e) => setPollOpts(e.target.value)}
                 placeholder="One option per line..."
-                className="w-full p-3 rounded-btn border border-chaos-border dark:border-chaos-dark-border bg-transparent text-sm"
+                className="w-full p-3 rounded-btn border border-arcade-border  bg-transparent text-sm"
               />
-              <button type="submit" className="chaos-btn-primary">
+              <button type="submit" className="arcade-btn-primary">
                 Launch Poll
               </button>
             </form>
           ) : (
-            <p className="text-sm text-chaos-text-secondary">
+            <p className="text-sm text-arcade-text-secondary">
               Host is creating a custom poll...
             </p>
           )}
@@ -224,18 +224,18 @@ export function PartyGameView({
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-bold">{opt.label}</span>
                         {(isCorrect || isWinner) && (
-                          <Check className="w-5 h-5 text-chaos-green shrink-0" />
+                          <Check className="w-5 h-5 text-arcade-lime shrink-0" />
                         )}
                       </div>
                       {state.phase === 'reveal' && (
                         <div className="space-y-1">
-                          <div className="h-2 rounded-full bg-chaos-bg dark:bg-chaos-dark-bg overflow-hidden">
+                          <div className="h-2 rounded-full bg-arcade-bg-secondary  overflow-hidden">
                             <div
                               className="h-full chaos-gradient transition-all duration-500"
                               style={{ width: `${pct}%` }}
                             />
                           </div>
-                          <span className="text-xs text-chaos-text-secondary">
+                          <span className="text-xs text-arcade-text-secondary">
                             {count} votes ({pct}%)
                           </span>
                         </div>
@@ -249,14 +249,14 @@ export function PartyGameView({
 
           {state.phase === 'voting' && (
             <div className="flex items-center justify-between pt-2">
-              <span className="text-xs text-chaos-text-secondary">
+              <span className="text-xs text-arcade-text-secondary">
                 {state.votedPlayerIds.length} / {room.players.length} voted
               </span>
               {isHost && (
                 <button
                   type="button"
                   onClick={() => socket.emit('game:action', { action: 'reveal' })}
-                  className="chaos-btn-primary"
+                  className="arcade-btn-primary"
                 >
                   Reveal Results
                 </button>
@@ -276,8 +276,8 @@ export function PartyGameView({
                         key={pid}
                         className={`text-xs font-bold px-2.5 py-1 rounded-full ${
                           award.points > 0
-                            ? 'bg-chaos-green-soft text-chaos-green dark:bg-chaos-dark-elevated'
-                            : 'bg-chaos-bg text-chaos-text-muted dark:bg-chaos-dark-elevated'
+                            ? 'bg-arcade-lime/15 text-arcade-lime '
+                            : 'bg-arcade-bg-secondary text-arcade-text-muted '
                         }`}
                       >
                         {p.nickname}: {award.points > 0 ? `+${award.points} pts` : ''}
@@ -292,7 +292,7 @@ export function PartyGameView({
                   <button
                     type="button"
                     onClick={() => socket.emit('game:action', { action: 'next-round' })}
-                    className="chaos-btn-primary"
+                    className="arcade-btn-primary"
                   >
                     {state.round >= state.totalRounds ? 'View Final Results' : 'Next Round →'}
                   </button>

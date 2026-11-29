@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
@@ -8,8 +8,10 @@ import {
   Check,
   Copy,
   Crown,
+  Gamepad2,
   Headphones,
   LogOut,
+  MessageSquare,
   Mic,
   Play,
   QrCode,
@@ -20,7 +22,13 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { CONTENT_INTENSITIES, GAME_CATALOG, type ContentIntensity, type GameId } from '@chaos/shared';
+import {
+  CONTENT_INTENSITIES,
+  GAME_CATALOG,
+  REACTION_EMOJIS,
+  type ContentIntensity,
+  type GameId,
+} from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
 import { useChaosStore } from '@/stores/useChaosStore';
 import { useVoiceStore } from '@/stores/useVoiceStore';
@@ -66,7 +74,16 @@ function RoomVoiceButton() {
       ) : (
         <>
           <Mic className="w-4 h-4 text-arcade-lime" />
-          <span>{isConnecting ? 'Joining...' : 'Join Voice'}</span>
+          <span>
+            {isConnecting
+              ? 'Joining...'
+              : participants.length > 0
+                ? `Join Voice (${participants.length})`
+                : 'Join Voice'}
+          </span>
+          {participants.length > 0 && !isConnecting && (
+            <span className="w-2 h-2 rounded-full bg-arcade-lime animate-pulse" />
+          )}
         </>
       )}
     </button>
@@ -104,12 +121,25 @@ export default function RoomPage() {
   const [error, setError] = useState<string | null>(null);
   const [reconnecting, setReconnecting] = useState(false);
   const [socketConnected, setSocketConnected] = useState(true);
+  const [mobileTab, setMobileTab] = useState<'stage' | 'chat' | 'players'>('stage');
+  const [unreadChat, setUnreadChat] = useState(0);
+  const chatCount = useChaosStore((s) => s.chatMessages.length);
+  const prevChatCountRef = useRef(chatCount);
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
     description: string;
     confirmLabel: string;
     onConfirm: () => void;
   } | null>(null);
+
+  useEffect(() => {
+    if (mobileTab === 'chat') {
+      setUnreadChat(0);
+    } else if (chatCount > prevChatCountRef.current) {
+      setUnreadChat((c) => c + (chatCount - prevChatCountRef.current));
+    }
+    prevChatCountRef.current = chatCount;
+  }, [chatCount, mobileTab]);
 
   useEffect(() => {
     const socket = getChaosSocket();
@@ -315,16 +345,21 @@ export default function RoomPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={copyInviteLink} className="arcade-btn-secondary text-xs px-3 py-2">
+          <button
+            type="button"
+            onClick={copyInviteLink}
+            aria-label="Copy invite link"
+            className="arcade-btn-secondary text-xs px-2.5 sm:px-3 py-2"
+          >
             {copied ? <Check className="w-4 h-4 text-arcade-lime" /> : <Copy className="w-4 h-4" />}
-            <span>{copied ? 'Copied!' : 'Invite'}</span>
+            <span className="hidden sm:inline">{copied ? 'Copied!' : 'Invite'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setQrOpen(true)}
             aria-label="Show QR invite code"
-            className="arcade-btn-secondary text-xs px-3 py-2"
+            className="arcade-btn-secondary text-xs px-2.5 sm:px-3 py-2"
           >
             <QrCode className="w-4 h-4" />
             <span className="hidden sm:inline">QR</span>
@@ -355,7 +390,7 @@ export default function RoomPage() {
                   },
                 })
               }
-              className="arcade-btn-secondary text-xs px-3 py-2 text-arcade-error"
+              className="arcade-btn-secondary text-xs px-2.5 sm:px-3 py-2 text-arcade-error"
             >
               End Game
             </button>
@@ -364,10 +399,11 @@ export default function RoomPage() {
           <button
             type="button"
             onClick={leaveRoom}
-            className="arcade-btn-secondary text-xs px-3 py-2"
+            aria-label="Leave room"
+            className="arcade-btn-secondary text-xs px-2.5 sm:px-3 py-2"
           >
             <LogOut className="w-4 h-4" />
-            <span>Leave</span>
+            <span className="hidden sm:inline">Leave</span>
           </button>
         </div>
       </div>
@@ -378,10 +414,78 @@ export default function RoomPage() {
         </div>
       )}
 
+      {/* Mobile In-Room Tab Switcher */}
+      <div className="lg:hidden grid grid-cols-3 gap-1.5 p-1.5 rounded-card bg-arcade-bg-secondary border border-arcade-border">
+        <button
+          type="button"
+          onClick={() => setMobileTab('stage')}
+          className={`min-h-[42px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${
+            mobileTab === 'stage'
+              ? 'bg-arcade-orange text-arcade-bg shadow-sm'
+              : 'text-arcade-text-secondary hover:text-arcade-text'
+          }`}
+        >
+          <Gamepad2 className="w-4 h-4" />
+          <span>Stage</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileTab('chat')}
+          className={`min-h-[42px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all relative ${
+            mobileTab === 'chat'
+              ? 'bg-arcade-orange text-arcade-bg shadow-sm'
+              : 'text-arcade-text-secondary hover:text-arcade-text'
+          }`}
+        >
+          <MessageSquare className="w-4 h-4" />
+          <span>Chat</span>
+          {unreadChat > 0 && mobileTab !== 'chat' && (
+            <span className="px-1.5 py-0.5 rounded-full bg-arcade-lime text-arcade-bg font-mono text-[10px] font-extrabold leading-none">
+              {unreadChat > 9 ? '9+' : unreadChat}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileTab('players')}
+          className={`min-h-[42px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${
+            mobileTab === 'players'
+              ? 'bg-arcade-orange text-arcade-bg shadow-sm'
+              : 'text-arcade-text-secondary hover:text-arcade-text'
+          }`}
+        >
+          <Users className="w-4 h-4" />
+          <span>Players ({room.players.length})</span>
+        </button>
+      </div>
+
       {/* Main Layout */}
       <div className="grid lg:grid-cols-12 gap-6 items-start">
         {/* Zone 2: Main Stage / Lobby Arena */}
-        <div className="lg:col-span-8 min-w-0 flex flex-col gap-6">
+        <div
+          className={`lg:col-span-8 min-w-0 flex-col gap-6 ${
+            mobileTab === 'stage' ? 'flex' : 'hidden lg:flex'
+          }`}
+        >
+          {/* Mobile Quick Reactions Strip */}
+          <div className="lg:hidden flex items-center justify-between gap-1 px-3 py-2 rounded-card bg-arcade-surface border border-arcade-border overflow-x-auto">
+            <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-arcade-text-muted shrink-0 mr-1">
+              React
+            </span>
+            <div className="flex items-center gap-1">
+              {REACTION_EMOJIS.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => socket.emit('reaction:send', { emoji })}
+                  className="min-w-[36px] min-h-[36px] shrink-0 rounded-lg hover:bg-arcade-surface-hover text-lg flex items-center justify-center active:scale-125 transition-transform"
+                  aria-label={`React with ${emoji}`}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          </div>
           {room.status === 'results' && results ? (
             <ResultsView results={results} isHost={isHost} />
           ) : room.status === 'playing' && gameState ? (
@@ -708,8 +812,16 @@ export default function RoomPage() {
         </div>
 
         {/* Zone 3: Sticky Right Sidebar (Players & Fixed-Height Chat) */}
-        <div className="lg:col-span-4 min-w-0 flex flex-col gap-4 lg:sticky lg:top-20 lg:h-[calc(100vh-6.5rem)]">
-          <div className="arcade-card p-4 space-y-3 shrink-0">
+        <div
+          className={`lg:col-span-4 min-w-0 flex-col gap-4 lg:sticky lg:top-20 lg:h-[calc(100vh-6.5rem)] ${
+            mobileTab === 'stage' ? 'hidden lg:flex' : 'flex'
+          }`}
+        >
+          <div
+            className={`arcade-card p-4 space-y-3 shrink-0 ${
+              mobileTab === 'players' ? 'block' : 'hidden lg:block'
+            }`}
+          >
             <div className="flex items-center justify-between">
               <h3 className="font-display font-bold text-sm text-arcade-text flex items-center gap-2">
                 <Users className="w-4 h-4 text-arcade-orange" />
@@ -799,7 +911,15 @@ export default function RoomPage() {
             </div>
           </div>
 
-          <RoomChat enabled={room.settings.enableChat} />
+          <div
+            className={
+              mobileTab === 'chat'
+                ? 'flex flex-col flex-1 min-h-0'
+                : 'hidden lg:flex lg:flex-col lg:flex-1 lg:min-h-0'
+            }
+          >
+            <RoomChat enabled={room.settings.enableChat} />
+          </div>
         </div>
       </div>
 

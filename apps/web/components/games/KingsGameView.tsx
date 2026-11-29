@@ -216,17 +216,17 @@ export function KingsGameView({
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="chaos-card p-5 sm:p-8 space-y-6"
+      className="arcade-card p-5 sm:p-8 space-y-6"
     >
       {/* Top Meta & Stepper */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-chaos-blue-soft dark:bg-chaos-dark-elevated text-chaos-blue dark:text-chaos-dark-blue">
+          <span className="text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-arcade-purple/15  text-arcade-purple ">
             Round {state.round} of {state.totalRounds}
           </span>
 
           {privateState && (
-            <span className="text-xs font-bold px-3 py-1 rounded-full bg-chaos-green-soft dark:bg-chaos-dark-elevated text-chaos-green dark:text-chaos-dark-green">
+            <span className="text-xs font-bold px-3 py-1 rounded-full bg-arcade-lime/15  text-arcade-lime ">
               Your Secret Number: #{privateState.myNumber}
             </span>
           )}
@@ -240,8 +240,8 @@ export function KingsGameView({
                 i === activeStepIndex
                   ? 'chaos-gradient text-white shadow-sm'
                   : i < activeStepIndex
-                    ? 'bg-chaos-green-soft dark:bg-chaos-dark-elevated text-chaos-green dark:text-chaos-dark-green'
-                    : 'bg-chaos-bg dark:bg-chaos-dark-elevated text-chaos-text-muted'
+                    ? 'bg-arcade-lime/15  text-arcade-lime '
+                    : 'bg-arcade-bg-secondary  text-arcade-text-muted'
               }`}
             >
               {step.label}
@@ -279,8 +279,8 @@ export function KingsGameView({
                   key={p.id}
                   className={`px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-2 border ${
                     sealed
-                      ? 'border-chaos-green bg-chaos-green-soft/60 dark:bg-chaos-dark-elevated text-chaos-green'
-                      : 'border-chaos-border dark:border-chaos-dark-border text-chaos-text-muted'
+                      ? 'border-arcade-lime bg-arcade-lime/15  text-arcade-lime'
+                      : 'border-arcade-border  text-arcade-text-muted'
                   }`}
                 >
                   <AvatarBadge avatarId={p.avatarId} size="sm" />
@@ -293,10 +293,10 @@ export function KingsGameView({
 
           {privateState?.hasSubmittedCoupDare ||
           state.coupDaresSubmittedPlayerIds.includes(playerId) ? (
-            <div className="text-center py-6 space-y-3 bg-chaos-bg dark:bg-chaos-dark-elevated rounded-card p-6">
-              <Lock className="w-9 h-9 text-chaos-green mx-auto" />
+            <div className="text-center py-6 space-y-3 bg-arcade-bg-secondary  rounded-card p-6">
+              <Lock className="w-9 h-9 text-arcade-lime mx-auto" />
               <h3 className="text-lg font-bold">Your Coup Dare is Sealed!</h3>
-              <p className="text-sm text-chaos-text-secondary">
+              <p className="text-sm text-arcade-text-secondary">
                 Waiting for everyone else ({state.coupDaresSubmittedPlayerIds.length}/
                 {room.players.length}). Once sealed, the Crown will shuffle and pick a random King!
               </p>
@@ -304,7 +304,7 @@ export function KingsGameView({
                 <button
                   type="button"
                   onClick={() => socket.emit('game:action', { action: 'start-king-selection' })}
-                  className="chaos-btn-primary mt-2"
+                  className="arcade-btn-primary mt-2"
                 >
                   <Crown className="w-4 h-4" />
                   <span>Shuffle &amp; Crown King Now →</span>
@@ -320,9 +320,9 @@ export function KingsGameView({
                 <button
                   type="button"
                   onClick={fillRandomCoupIdea}
-                  className="text-xs font-bold inline-flex items-center gap-1 px-3 py-1.5 rounded-btn border border-chaos-border dark:border-chaos-dark-border hover:border-chaos-blue shrink-0"
+                  className="text-xs font-bold inline-flex items-center gap-1 px-3 py-1.5 rounded-btn border border-arcade-border  hover:border-arcade-purple shrink-0"
                 >
-                  <Dices className="w-3.5 h-3.5 text-chaos-blue" />
+                  <Dices className="w-3.5 h-3.5 text-arcade-purple" />
                   <span>Idea</span>
                 </button>
               </div>
@@ -332,12 +332,12 @@ export function KingsGameView({
                 value={coupText}
                 onChange={(e) => setCoupText(e.target.value)}
                 placeholder="Write a hilarious punishment dare for the King..."
-                className="w-full p-4 min-h-[110px] rounded-btn border border-chaos-border dark:border-chaos-dark-border bg-transparent focus:outline-none focus:ring-2 focus:ring-chaos-blue"
+                className="w-full p-4 min-h-[110px] rounded-btn border border-arcade-border  bg-transparent focus:outline-none focus:ring-2 focus:ring-arcade-orange"
               />
-              {coupError && <p className="text-sm text-chaos-danger">{coupError}</p>}
+              {coupError && <p className="text-sm text-arcade-error">{coupError}</p>}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="text-xs text-chaos-text-muted">{coupText.length} / 300</span>
-                <button type="submit" className="chaos-btn-primary">
+                <span className="text-xs text-arcade-text-muted">{coupText.length} / 300</span>
+                <button type="submit" className="arcade-btn-primary">
                   <Lock className="w-4 h-4" />
                   <span>Seal Secret Dare</span>
                 </button>
@@ -350,7 +350,7 @@ export function KingsGameView({
       {/* PHASE 2A: Live Shuffle Animation */}
       {state.phase === 'shuffling' && (
         <div className="text-center py-8 space-y-6">
-          <p className="text-xs font-extrabold uppercase tracking-widest text-chaos-blue animate-pulse">
+          <p className="text-xs font-extrabold uppercase tracking-widest text-arcade-purple animate-pulse">
             The Crown Is Shuffling Candidates...
           </p>
 
@@ -376,7 +376,7 @@ export function KingsGameView({
                 key={p.id}
                 className={`p-1.5 rounded-full border-2 transition-all ${
                   candidate?.id === p.id
-                    ? 'border-chaos-green scale-110'
+                    ? 'border-arcade-lime scale-110'
                     : 'border-transparent opacity-50'
                 }`}
               >
@@ -389,7 +389,7 @@ export function KingsGameView({
             <button
               type="button"
               onClick={() => socket.emit('game:action', { action: 'skip-shuffle' })}
-              className="chaos-btn-secondary text-xs"
+              className="arcade-btn-secondary text-xs"
             >
               Skip Shuffle
             </button>
@@ -405,7 +405,7 @@ export function KingsGameView({
           transition={{ type: 'spring', stiffness: 220, damping: 18 }}
           className="text-center py-6 space-y-5"
         >
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-chaos-warning/20 text-chaos-warning text-xs font-extrabold uppercase tracking-wider">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-arcade-warning/20 text-arcade-warning text-xs font-extrabold uppercase tracking-wider">
             <Crown className="w-4 h-4" /> All Hail the Secret King!
           </div>
 
@@ -426,13 +426,13 @@ export function KingsGameView({
             <button
               type="button"
               onClick={() => socket.emit('game:action', { action: 'advance-to-assign' })}
-              className="chaos-btn-primary"
+              className="arcade-btn-primary"
             >
               <Crown className="w-4 h-4" />
               <span>Open King&apos;s Decree Panel →</span>
             </button>
           ) : (
-            <p className="text-sm text-chaos-text-secondary">
+            <p className="text-sm text-arcade-text-secondary">
               Waiting for King {kingPlayer.nickname} to open their decree panel...
             </p>
           )}
@@ -462,18 +462,18 @@ export function KingsGameView({
                     return (
                       <div
                         key={num}
-                        className="p-4 rounded-btn border border-chaos-border dark:border-chaos-dark-border bg-chaos-bg/60 dark:bg-chaos-dark-elevated space-y-1.5"
+                        className="p-4 rounded-btn border border-arcade-border  bg-arcade-bg-secondary  space-y-1.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-extrabold text-sm text-chaos-blue">
+                          <span className="font-extrabold text-sm text-arcade-purple">
                             Subject #{num}
                             {val.jointTargetNumber ? ` 🤝 Joint with #${val.jointTargetNumber}` : ''}
                           </span>
                           <div className="flex items-center gap-1.5 text-xs font-bold uppercase">
-                            <span className="px-2 py-0.5 rounded-full bg-chaos-green-soft text-chaos-green">
+                            <span className="px-2 py-0.5 rounded-full bg-arcade-lime/15 text-arcade-lime">
                               {val.type}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-chaos-blue-soft text-chaos-blue">
+                            <span className="px-2 py-0.5 rounded-full bg-arcade-purple/15 text-arcade-purple">
                               {val.level}
                             </span>
                             {val.isStarPick && <span>⭐</span>}
@@ -485,13 +485,13 @@ export function KingsGameView({
                   })}
                 </div>
 
-                {error && <p className="text-sm text-chaos-danger font-medium">{error}</p>}
+                {error && <p className="text-sm text-arcade-error font-medium">{error}</p>}
 
                 <div className="flex flex-col sm:flex-row gap-3">
                   <button
                     type="button"
                     onClick={() => setReviewingDecrees(false)}
-                    className="chaos-btn-secondary"
+                    className="arcade-btn-secondary"
                   >
                     <ArrowLeft className="w-4 h-4" />
                     <span>Edit Decrees</span>
@@ -499,7 +499,7 @@ export function KingsGameView({
                   <button
                     type="button"
                     onClick={confirmAndSubmitAssignments}
-                    className="chaos-btn-primary flex-1"
+                    className="arcade-btn-primary flex-1"
                   >
                     <Lock className="w-4 h-4" />
                     <span>Confirm &amp; Seal All Decrees 👑</span>
@@ -508,7 +508,7 @@ export function KingsGameView({
               </div>
             ) : (
               <form onSubmit={handleReviewDecrees} className="space-y-4">
-                <div className="flex items-center gap-2 text-sm font-semibold text-chaos-blue dark:text-chaos-dark-blue">
+                <div className="flex items-center gap-2 text-sm font-semibold text-arcade-purple ">
                   <Lock className="w-4 h-4" />
                   <span>
                     Private King Panel — Names are hidden! Write a mission for each secret number.
@@ -529,7 +529,7 @@ export function KingsGameView({
                     return (
                       <div
                         key={num}
-                        className="p-4 sm:p-5 rounded-btn border border-chaos-border dark:border-chaos-dark-border space-y-3"
+                        className="p-4 sm:p-5 rounded-btn border border-arcade-border  space-y-3"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-extrabold text-base">Subject #{num}</span>
@@ -537,17 +537,17 @@ export function KingsGameView({
                             <button
                               type="button"
                               onClick={() => fillRandomMissionIdea(num, val.type)}
-                              className="px-3 py-1.5 rounded-full text-xs font-bold border border-chaos-border dark:border-chaos-dark-border hover:border-chaos-blue inline-flex items-center gap-1"
+                              className="px-3 py-1.5 rounded-full text-xs font-bold border border-arcade-border  hover:border-arcade-purple inline-flex items-center gap-1"
                             >
-                              <Dices className="w-3.5 h-3.5 text-chaos-blue" /> Idea
+                              <Dices className="w-3.5 h-3.5 text-arcade-purple" /> Idea
                             </button>
                             <button
                               type="button"
                               onClick={() => updateDraft(num, { type: 'truth' })}
                               className={`px-3 py-1.5 rounded-full text-xs font-bold ${
                                 val.type === 'truth'
-                                  ? 'bg-chaos-blue text-white'
-                                  : 'border border-chaos-border dark:border-chaos-dark-border'
+                                  ? 'bg-arcade-purple text-arcade-bg'
+                                  : 'border border-arcade-border '
                               }`}
                             >
                               Truth
@@ -557,8 +557,8 @@ export function KingsGameView({
                               onClick={() => updateDraft(num, { type: 'dare' })}
                               className={`px-3 py-1.5 rounded-full text-xs font-bold ${
                                 val.type === 'dare'
-                                  ? 'bg-chaos-green text-white'
-                                  : 'border border-chaos-border dark:border-chaos-dark-border'
+                                  ? 'bg-arcade-lime text-arcade-bg'
+                                  : 'border border-arcade-border '
                               }`}
                             >
                               Dare
@@ -574,7 +574,7 @@ export function KingsGameView({
                           value={val.text}
                           onChange={(e) => updateDraft(num, { text: e.target.value })}
                           placeholder={`Write a secret ${val.type} for Subject #${num}...`}
-                          className="w-full p-3.5 min-h-[108px] rounded-btn border border-chaos-border dark:border-chaos-dark-border bg-transparent text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-chaos-blue"
+                          className="w-full p-3.5 min-h-[108px] rounded-btn border border-arcade-border  bg-transparent text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-arcade-orange"
                         />
 
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -586,8 +586,8 @@ export function KingsGameView({
                                 onClick={() => updateDraft(num, { level: lvl })}
                                 className={`px-2.5 py-1 rounded-full capitalize font-semibold ${
                                   val.level === lvl
-                                    ? 'bg-chaos-blue-soft text-chaos-blue dark:bg-chaos-dark-elevated dark:text-chaos-dark-blue'
-                                    : 'text-chaos-text-muted'
+                                    ? 'bg-arcade-purple/15 text-arcade-purple  '
+                                    : 'text-arcade-text-muted'
                                 }`}
                               >
                                 {lvl}
@@ -606,7 +606,7 @@ export function KingsGameView({
                                       : null,
                                   })
                                 }
-                                className="px-2.5 py-1.5 rounded-btn border border-chaos-border dark:border-chaos-dark-border bg-chaos-surface dark:bg-chaos-dark-elevated text-xs"
+                                className="px-2.5 py-1.5 rounded-btn border border-arcade-border  bg-arcade-surface  text-xs"
                               >
                                 <option value="">Solo Mission</option>
                                 {otherNumbers.map((other) => (
@@ -622,8 +622,8 @@ export function KingsGameView({
                               onClick={() => updateDraft(num, { isStarPick: !val.isStarPick })}
                               className={`px-2.5 py-1.5 rounded-full font-bold ${
                                 val.isStarPick
-                                  ? 'bg-chaos-warning text-white'
-                                  : 'border border-chaos-border dark:border-chaos-dark-border text-chaos-text-muted'
+                                  ? 'bg-arcade-warning text-white'
+                                  : 'border border-arcade-border  text-arcade-text-muted'
                               }`}
                             >
                               ⭐ Star
@@ -636,28 +636,28 @@ export function KingsGameView({
                 </div>
 
                 {error && (
-                  <p className="text-sm text-chaos-danger font-medium" role="alert">
+                  <p className="text-sm text-arcade-error font-medium" role="alert">
                     {error}
                   </p>
                 )}
 
-                <button type="submit" className="chaos-btn-primary w-full py-3.5">
+                <button type="submit" className="arcade-btn-primary w-full py-3.5">
                   Review &amp; Recheck Decrees →
                 </button>
               </form>
             )
           ) : (
-            <div className="text-center py-10 space-y-4 bg-chaos-bg dark:bg-chaos-dark-elevated rounded-card p-6">
+            <div className="text-center py-10 space-y-4 bg-arcade-bg-secondary  rounded-card p-6">
               {kingPlayer && (
                 <div className="flex justify-center">
                   <AvatarBadge avatarId={kingPlayer.avatarId} size="lg" />
                 </div>
               )}
-              <Lock className="w-8 h-8 text-chaos-blue mx-auto animate-pulse" />
+              <Lock className="w-8 h-8 text-arcade-purple mx-auto animate-pulse" />
               <h3 className="text-xl font-bold">
                 King {state.kingPlayerName} is writing secret decrees...
               </h3>
-              <p className="text-sm text-chaos-text-secondary max-w-md mx-auto">
+              <p className="text-sm text-arcade-text-secondary max-w-md mx-auto">
                 Your secret number is <span className="font-bold">#{privateState?.myNumber}</span>.
                 Even the King cannot see which player owns which number!
               </p>
@@ -669,27 +669,27 @@ export function KingsGameView({
       {/* PHASE 4: The Great Reveal (Task First -> Dramatic Avatar & Name Unmask) */}
       {state.phase === 'revealing' && currentReveal && (
         <div className="space-y-5 text-center py-2">
-          <div className="text-xs font-bold uppercase tracking-wider text-chaos-text-secondary">
+          <div className="text-xs font-bold uppercase tracking-wider text-arcade-text-secondary">
             The Great Reveal • Mission {state.currentRevealIndex + 1} of{' '}
             {state.totalAssignmentsNeeded}
           </div>
 
-          <div className="p-6 rounded-card bg-chaos-bg dark:bg-chaos-dark-elevated border border-chaos-border dark:border-chaos-dark-border space-y-5">
+          <div className="p-6 rounded-card bg-arcade-bg-secondary  border border-arcade-border  space-y-5">
             {/* Number / Joint Badges */}
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <span className="px-3.5 py-1 rounded-full text-xs font-extrabold uppercase bg-chaos-blue text-white">
+              <span className="px-3.5 py-1 rounded-full text-xs font-extrabold uppercase bg-arcade-purple text-arcade-bg">
                 Mystery Subject #{currentReveal.targetNumber}
               </span>
 
               {currentReveal.jointTargetNumber && (
-                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-chaos-green-soft text-chaos-green">
+                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-arcade-lime/15 text-arcade-lime">
                   <Users className="w-3.5 h-3.5" />
                   Joint with #{currentReveal.jointTargetNumber}
                 </span>
               )}
 
               {currentReveal.isStarPick && (
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-chaos-warning text-white">
+                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-arcade-warning text-white">
                   ⭐ Star Pick
                 </span>
               )}
@@ -697,7 +697,7 @@ export function KingsGameView({
 
             {/* Mission Prompt First */}
             <div className="space-y-2">
-              <p className="text-xs font-bold uppercase tracking-widest text-chaos-green dark:text-chaos-dark-green">
+              <p className="text-xs font-bold uppercase tracking-widest text-arcade-lime ">
                 {currentReveal.type} • {currentReveal.level}
               </p>
               <p className="text-xl sm:text-2xl font-extrabold leading-snug">
@@ -712,7 +712,7 @@ export function KingsGameView({
                   initial={{ scale: 0.75, opacity: 0, y: 12 }}
                   animate={{ scale: 1, opacity: 1, y: 0 }}
                   transition={{ type: 'spring', stiffness: 260, damping: 18 }}
-                  className="pt-4 border-t border-chaos-border dark:border-chaos-dark-border flex flex-wrap items-center justify-center gap-6"
+                  className="pt-4 border-t border-arcade-border  flex flex-wrap items-center justify-center gap-6"
                 >
                   <div className="flex flex-col items-center gap-2">
                     <AvatarBadge
@@ -720,10 +720,10 @@ export function KingsGameView({
                       size="lg"
                     />
                     <div>
-                      <p className="text-[11px] uppercase font-bold text-chaos-text-muted">
+                      <p className="text-[11px] uppercase font-bold text-arcade-text-muted">
                         Subject #{currentReveal.targetNumber}
                       </p>
-                      <p className="text-lg font-extrabold text-chaos-blue dark:text-chaos-dark-blue">
+                      <p className="text-lg font-extrabold text-arcade-purple ">
                         {currentReveal.targetPlayerName}
                       </p>
                     </div>
@@ -731,17 +731,17 @@ export function KingsGameView({
 
                   {currentReveal.jointTargetPlayerName && (
                     <>
-                      <span className="text-2xl font-extrabold text-chaos-green">🤝</span>
+                      <span className="text-2xl font-extrabold text-arcade-lime">🤝</span>
                       <div className="flex flex-col items-center gap-2">
                         <AvatarBadge
                           avatarId={currentReveal.jointTargetPlayerAvatar || 'ghost'}
                           size="lg"
                         />
                         <div>
-                          <p className="text-[11px] uppercase font-bold text-chaos-text-muted">
+                          <p className="text-[11px] uppercase font-bold text-arcade-text-muted">
                             Partner #{currentReveal.jointTargetNumber}
                           </p>
-                          <p className="text-lg font-extrabold text-chaos-green dark:text-chaos-dark-green">
+                          <p className="text-lg font-extrabold text-arcade-lime ">
                             {currentReveal.jointTargetPlayerName}
                           </p>
                         </div>
@@ -752,7 +752,7 @@ export function KingsGameView({
               )}
             </AnimatePresence>
 
-            <p className="text-xs text-chaos-text-muted capitalize">
+            <p className="text-xs text-arcade-text-muted capitalize">
               Status: {currentReveal.status}
             </p>
           </div>
@@ -765,7 +765,7 @@ export function KingsGameView({
                   chaosSound.reveal();
                   socket.emit('game:action', { action: 'unmask-current' });
                 }}
-                className="chaos-btn-primary"
+                className="arcade-btn-primary"
               >
                 <Eye className="w-4 h-4" />
                 <span>
@@ -791,7 +791,7 @@ export function KingsGameView({
                         data: { outcome: 'completed' },
                       });
                     }}
-                    className="chaos-btn-primary"
+                    className="arcade-btn-primary"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     <span>Completed</span>
@@ -805,9 +805,9 @@ export function KingsGameView({
                         data: { outcome: 'creative' },
                       });
                     }}
-                    className="chaos-btn-secondary"
+                    className="arcade-btn-secondary"
                   >
-                    <Sparkles className="w-4 h-4 text-chaos-warning" />
+                    <Sparkles className="w-4 h-4 text-arcade-warning" />
                     <span>Creative! (+20)</span>
                   </button>
                   <button
@@ -818,7 +818,7 @@ export function KingsGameView({
                         data: { outcome: 'skipped' },
                       })
                     }
-                    className="chaos-btn-secondary"
+                    className="arcade-btn-secondary"
                   >
                     <SkipForward className="w-4 h-4" />
                     <span>Skip</span>
@@ -830,7 +830,7 @@ export function KingsGameView({
               <button
                 type="button"
                 onClick={() => socket.emit('game:action', { action: 'reveal-next' })}
-                className="chaos-btn-secondary"
+                className="arcade-btn-secondary"
               >
                 <span>
                   {state.currentRevealIndex + 1 >= state.totalAssignmentsNeeded
@@ -850,22 +850,22 @@ export function KingsGameView({
           animate={{ scale: 1, opacity: 1 }}
           className="space-y-5 text-center py-2"
         >
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-chaos-danger/15 text-chaos-danger text-xs font-extrabold uppercase tracking-wider">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-arcade-error/15 text-arcade-error text-xs font-extrabold uppercase tracking-wider">
             <Flame className="w-4 h-4" /> Royal Plot Twist — The King Is Not Safe!
           </div>
 
-          <div className="p-6 rounded-card bg-chaos-bg dark:bg-chaos-dark-elevated border-2 border-chaos-danger/40 space-y-4">
+          <div className="p-6 rounded-card bg-arcade-bg-secondary border-2 border-arcade-error/40 space-y-4">
             {kingPlayer && (
               <div className="flex flex-col items-center gap-2">
                 <AvatarBadge avatarId={kingPlayer.avatarId} size="lg" />
                 <p className="font-extrabold text-lg">King {kingPlayer.nickname}</p>
               </div>
             )}
-            <p className="text-xs font-bold uppercase tracking-wider text-chaos-text-secondary">
+            <p className="text-xs font-bold uppercase tracking-wider text-arcade-text-secondary">
               Decreed by {state.kingTwist.decreedByName}
             </p>
             <p className="text-xl sm:text-2xl font-bold">{state.kingTwist.text}</p>
-            <p className="text-xs text-chaos-text-muted capitalize">
+            <p className="text-xs text-arcade-text-muted capitalize">
               Status: {state.kingTwist.status}
             </p>
           </div>
@@ -882,7 +882,7 @@ export function KingsGameView({
                       data: { outcome: 'completed' },
                     });
                   }}
-                  className="chaos-btn-primary"
+                  className="arcade-btn-primary"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>King Paid the Price (+25)</span>
@@ -895,7 +895,7 @@ export function KingsGameView({
                       data: { outcome: 'skipped' },
                     })
                   }
-                  className="chaos-btn-secondary"
+                  className="arcade-btn-secondary"
                 >
                   Skip
                 </button>
@@ -906,7 +906,7 @@ export function KingsGameView({
               <button
                 type="button"
                 onClick={() => socket.emit('game:action', { action: 'next-round' })}
-                className="chaos-btn-primary"
+                className="arcade-btn-primary"
               >
                 {state.round >= state.totalRounds
                   ? 'View Final Results 🏆'

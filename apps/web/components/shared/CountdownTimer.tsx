@@ -29,24 +29,33 @@ export function CountdownTimer({
   if (!endsAt) return null;
 
   const pct = Math.min(100, Math.max(0, (remaining / totalSeconds) * 100));
+  const isCritical = remaining <= 5;
   const isUrgent = remaining <= 10;
 
   return (
     <div className="space-y-1.5 w-full">
-      <div className="flex items-center justify-between text-xs font-bold">
+      <div className="flex items-center justify-between text-xs font-mono font-bold">
         <span
-          className={`inline-flex items-center gap-1 ${
-            isUrgent ? 'text-chaos-danger animate-pulse' : 'text-chaos-text-secondary'
+          className={`inline-flex items-center gap-1.5 ${
+            isCritical
+              ? 'text-arcade-error animate-pulse'
+              : isUrgent
+                ? 'text-arcade-warning'
+                : 'text-arcade-text-secondary'
           }`}
         >
           <Clock className="w-3.5 h-3.5" />
           <span>{remaining}s left</span>
         </span>
       </div>
-      <div className="h-2 w-full rounded-full bg-chaos-bg dark:bg-chaos-dark-bg overflow-hidden border border-chaos-border/60 dark:border-chaos-dark-border">
+      <div className="h-2.5 w-full rounded-full bg-arcade-bg-secondary overflow-hidden border border-arcade-border">
         <div
           className={`h-full transition-all duration-300 ${
-            isUrgent ? 'bg-chaos-danger' : 'chaos-gradient'
+            isCritical
+              ? 'bg-arcade-error'
+              : isUrgent
+                ? 'bg-arcade-warning'
+                : 'bg-gradient-to-r from-arcade-orange to-arcade-purple'
           }`}
           style={{ width: `${pct}%` }}
         />
