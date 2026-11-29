@@ -560,35 +560,32 @@ export default function RoomPage() {
           ) : (
             /* Lobby Waiting Room */
             <div className="space-y-6">
-              {/* Selected Game Cartridge Banner */}
-              <div className="arcade-card overflow-hidden">
-                {selectedGameMeta && <GameArtwork gameId={selectedGameMeta.id} />}
-                <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div>
-                    <span className="font-mono text-xs font-bold uppercase tracking-wider text-arcade-lime">
-                      Now Selected · {selectedGameMeta?.minPlayers}–{selectedGameMeta?.maxPlayers} Players
-                    </span>
-                    <h2 className="font-display text-2xl font-bold text-arcade-text mt-0.5">
-                      {selectedGameMeta?.name}
-                    </h2>
-                    <p className="text-sm text-arcade-text-secondary mt-1">
-                      {selectedGameMeta?.description}
-                    </p>
-                  </div>
-                  {!isHost && (
-                    <button
-                      type="button"
-                      onClick={() => socket.emit('room:ready', { isReady: !me?.isReady })}
-                      className={
-                        me?.isReady
-                          ? 'arcade-btn-secondary border-arcade-lime/60 text-arcade-lime shrink-0'
-                          : 'arcade-btn-primary shrink-0 animate-pulse'
-                      }
-                    >
-                      {me?.isReady ? 'READY ✓' : 'SLAP TO READY!'}
-                    </button>
-                  )}
+              {/* Compact Selected Game Bar */}
+              <div className="arcade-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-lime">
+                    Now Selected · {selectedGameMeta?.minPlayers}–{selectedGameMeta?.maxPlayers} Players
+                  </span>
+                  <h2 className="font-display text-xl sm:text-2xl font-bold text-arcade-text mt-0.5">
+                    {selectedGameMeta?.name}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-arcade-text-secondary mt-0.5 line-clamp-2">
+                    {selectedGameMeta?.description}
+                  </p>
                 </div>
+                {!isHost && (
+                  <button
+                    type="button"
+                    onClick={() => socket.emit('room:ready', { isReady: !me?.isReady })}
+                    className={
+                      me?.isReady
+                        ? 'arcade-btn-secondary border-arcade-lime/60 text-arcade-lime shrink-0'
+                        : 'arcade-btn-primary shrink-0 animate-pulse'
+                    }
+                  >
+                    {me?.isReady ? 'READY ✓' : 'SLAP TO READY!'}
+                  </button>
+                )}
               </div>
 
               {/* Player Arena Grid */}
