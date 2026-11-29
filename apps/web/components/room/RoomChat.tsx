@@ -38,7 +38,7 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
   };
 
   return (
-    <div className="arcade-card p-4 flex flex-col h-[380px] lg:h-auto lg:flex-1 lg:min-h-0 overflow-hidden">
+    <div className="arcade-card p-4 flex flex-col h-[460px] lg:h-auto lg:flex-1 lg:min-h-0 overflow-hidden">
       <div className="flex items-center justify-between pb-2.5 border-b border-arcade-divider shrink-0">
         <h3 className="font-display font-bold text-sm text-arcade-text">Room Chat</h3>
         {reactions.length > 0 && (

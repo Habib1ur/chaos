@@ -61,11 +61,10 @@ function RoomVoiceButton() {
       onClick={() => (isConnected ? leaveVoice() : void joinVoice())}
       disabled={isConnecting}
       title={isConnected ? 'Leave voice chat' : 'Join voice chat'}
-      className={`text-xs px-3 py-2 rounded-btn font-display font-bold border-2 inline-flex items-center gap-1.5 transition-all ${
-        isConnected
-          ? 'bg-arcade-lime/15 border-arcade-lime text-arcade-lime hover:bg-arcade-lime/25'
-          : 'arcade-btn-secondary'
-      }`}
+      className={`text-xs px-3 py-2 rounded-btn font-display font-bold border-2 inline-flex items-center gap-1.5 transition-all ${isConnected
+        ? 'bg-arcade-lime/15 border-arcade-lime text-arcade-lime hover:bg-arcade-lime/25'
+        : 'arcade-btn-secondary'
+        }`}
     >
       {isConnected ? (
         <>
@@ -123,6 +122,7 @@ export default function RoomPage() {
   const [reconnecting, setReconnecting] = useState(false);
   const [socketConnected, setSocketConnected] = useState(true);
   const [mobileTab, setMobileTab] = useState<'stage' | 'chat' | 'players'>('stage');
+  const [sidebarTab, setSidebarTab] = useState<'chat' | 'players'>('chat');
   const [unreadChat, setUnreadChat] = useState(0);
   const [launchSplash, setLaunchSplash] = useState(false);
   const [avatarBubbles, setAvatarBubbles] = useState<Record<string, { id: string; text: string }>>({});
@@ -352,561 +352,578 @@ export default function RoomPage() {
   return (
     <VoiceProvider>
       <div
-        className={`max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6 ${
-          voiceStatus !== 'disconnected' ? 'pb-28' : ''
-        }`}
+        className={`max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6 ${voiceStatus !== 'disconnected' ? 'pb-28' : ''
+          }`}
       >
-      {/* Zone 1: Room Header */}
-      <div className="arcade-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-display font-bold text-xl sm:text-2xl text-arcade-text">
-              {room.name}
-            </h1>
+        {/* Zone 1: Room Header */}
+        <div className="arcade-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="font-display font-bold text-xl sm:text-2xl text-arcade-text">
+                {room.name}
+              </h1>
+              <button
+                type="button"
+                onClick={copyInviteLink}
+                title="Click to copy invite link"
+                className="font-mono text-lg sm:text-2xl font-extrabold tracking-[0.2em] px-4 py-1.5 rounded-btn bg-arcade-bg-secondary text-arcade-orange border border-arcade-orange/40 hover:border-arcade-orange transition-colors"
+              >
+                {room.code}
+              </button>
+            </div>
+            <p className="text-xs sm:text-sm text-arcade-text-secondary flex flex-wrap items-center gap-2">
+              <span>
+                {selectedGameMeta?.name} · {room.players.length}/{room.settings.maxPlayers} players
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 font-mono text-[11px] font-bold px-2.5 py-0.5 rounded bg-arcade-bg-secondary border border-arcade-border ${socketConnected ? 'text-arcade-lime' : 'text-arcade-warning'
+                  }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${socketConnected ? 'bg-arcade-lime' : 'bg-arcade-warning animate-pulse'
+                    }`}
+                />
+                {socketConnected ? 'LIVE' : 'RECONNECTING'}
+              </span>
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={copyInviteLink}
-              title="Click to copy invite link"
-              className="font-mono text-lg sm:text-2xl font-extrabold tracking-[0.2em] px-4 py-1.5 rounded-btn bg-arcade-bg-secondary text-arcade-orange border border-arcade-orange/40 hover:border-arcade-orange transition-colors"
+              aria-label="Copy invite link"
+              className="arcade-btn-secondary text-xs px-2.5 sm:px-3 py-2"
             >
-              {room.code}
+              {copied ? <Check className="w-4 h-4 text-arcade-lime" /> : <Copy className="w-4 h-4" />}
+              <span className="hidden sm:inline">{copied ? 'Copied!' : 'Invite'}</span>
             </button>
-          </div>
-          <p className="text-xs sm:text-sm text-arcade-text-secondary flex flex-wrap items-center gap-2">
-            <span>
-              {selectedGameMeta?.name} · {room.players.length}/{room.settings.maxPlayers} players
-            </span>
-            <span
-              className={`inline-flex items-center gap-1.5 font-mono text-[11px] font-bold px-2.5 py-0.5 rounded bg-arcade-bg-secondary border border-arcade-border ${
-                socketConnected ? 'text-arcade-lime' : 'text-arcade-warning'
-              }`}
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  socketConnected ? 'bg-arcade-lime' : 'bg-arcade-warning animate-pulse'
-                }`}
-              />
-              {socketConnected ? 'LIVE' : 'RECONNECTING'}
-            </span>
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={copyInviteLink}
-            aria-label="Copy invite link"
-            className="arcade-btn-secondary text-xs px-2.5 sm:px-3 py-2"
-          >
-            {copied ? <Check className="w-4 h-4 text-arcade-lime" /> : <Copy className="w-4 h-4" />}
-            <span className="hidden sm:inline">{copied ? 'Copied!' : 'Invite'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setQrOpen(true)}
-            aria-label="Show QR invite code"
-            className="arcade-btn-secondary text-xs px-2.5 sm:px-3 py-2"
-          >
-            <QrCode className="w-4 h-4" />
-            <span className="hidden sm:inline">QR</span>
-          </button>
-
-          <RoomVoiceButton />
-
-          <button
-            type="button"
-            onClick={toggleSound}
-            aria-label="Toggle sound effects"
-            className="w-11 h-11 rounded-btn bg-arcade-surface-secondary border border-arcade-border flex items-center justify-center text-arcade-text-secondary hover:text-arcade-text"
-          >
-            {soundEnabled ? <Volume2 className="w-4 h-4 text-arcade-lime" /> : <VolumeX className="w-4 h-4" />}
-          </button>
-
-          {isHost && room.status === 'playing' && (
             <button
               type="button"
-              onClick={() =>
-                setConfirmAction({
-                  title: 'End Current Game?',
-                  description: 'All players will return to the room lobby.',
-                  confirmLabel: 'End Game',
-                  onConfirm: () => {
-                    socket.emit('game:end');
-                    setConfirmAction(null);
-                  },
-                })
-              }
-              className="arcade-btn-secondary text-xs px-2.5 sm:px-3 py-2 text-arcade-error"
+              onClick={() => setQrOpen(true)}
+              aria-label="Show QR invite code"
+              className="arcade-btn-secondary text-xs px-2.5 sm:px-3 py-2"
             >
-              End Game
+              <QrCode className="w-4 h-4" />
+              <span className="hidden sm:inline">QR</span>
             </button>
-          )}
 
+            <RoomVoiceButton />
+
+            <button
+              type="button"
+              onClick={toggleSound}
+              aria-label="Toggle sound effects"
+              className="w-11 h-11 rounded-btn bg-arcade-surface-secondary border border-arcade-border flex items-center justify-center text-arcade-text-secondary hover:text-arcade-text"
+            >
+              {soundEnabled ? <Volume2 className="w-4 h-4 text-arcade-lime" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+
+            {isHost && room.status === 'playing' && (
+              <button
+                type="button"
+                onClick={() =>
+                  setConfirmAction({
+                    title: 'End Current Game?',
+                    description: 'All players will return to the room lobby.',
+                    confirmLabel: 'End Game',
+                    onConfirm: () => {
+                      socket.emit('game:end');
+                      setConfirmAction(null);
+                    },
+                  })
+                }
+                className="arcade-btn-secondary text-xs px-2.5 sm:px-3 py-2 text-arcade-error"
+              >
+                End Game
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={leaveRoom}
+              aria-label="Leave room"
+              className="arcade-btn-secondary text-xs px-2.5 sm:px-3 py-2"
+            >
+              <LogOut className="w-4 h-4" />
+              <span className="hidden sm:inline">Leave</span>
+            </button>
+          </div>
+        </div>
+
+        {error && (
+          <div className="p-3.5 rounded-btn bg-arcade-error/15 border border-arcade-error/40 text-arcade-error text-sm font-medium">
+            {error}
+          </div>
+        )}
+
+        {/* Mobile In-Room Tab Switcher */}
+        <div className="lg:hidden grid grid-cols-3 gap-1.5 p-1.5 rounded-card bg-arcade-bg-secondary border border-arcade-border">
           <button
             type="button"
-            onClick={leaveRoom}
-            aria-label="Leave room"
-            className="arcade-btn-secondary text-xs px-2.5 sm:px-3 py-2"
+            onClick={() => setMobileTab('stage')}
+            className={`min-h-[42px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${mobileTab === 'stage'
+              ? 'bg-arcade-orange text-arcade-bg shadow-sm'
+              : 'text-arcade-text-secondary hover:text-arcade-text'
+              }`}
           >
-            <LogOut className="w-4 h-4" />
-            <span className="hidden sm:inline">Leave</span>
+            <Gamepad2 className="w-4 h-4" />
+            <span>Stage</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('chat')}
+            className={`min-h-[42px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all relative ${mobileTab === 'chat'
+              ? 'bg-arcade-orange text-arcade-bg shadow-sm'
+              : 'text-arcade-text-secondary hover:text-arcade-text'
+              }`}
+          >
+            <MessageSquare className="w-4 h-4" />
+            <span>Chat</span>
+            {unreadChat > 0 && mobileTab !== 'chat' && (
+              <span className="px-1.5 py-0.5 rounded-full bg-arcade-lime text-arcade-bg font-mono text-[10px] font-extrabold leading-none">
+                {unreadChat > 9 ? '9+' : unreadChat}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('players')}
+            className={`min-h-[42px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${mobileTab === 'players'
+              ? 'bg-arcade-orange text-arcade-bg shadow-sm'
+              : 'text-arcade-text-secondary hover:text-arcade-text'
+              }`}
+          >
+            <Users className="w-4 h-4" />
+            <span>Players ({room.players.length})</span>
           </button>
         </div>
-      </div>
 
-      {error && (
-        <div className="p-3.5 rounded-btn bg-arcade-error/15 border border-arcade-error/40 text-arcade-error text-sm font-medium">
-          {error}
-        </div>
-      )}
-
-      {/* Mobile In-Room Tab Switcher */}
-      <div className="lg:hidden grid grid-cols-3 gap-1.5 p-1.5 rounded-card bg-arcade-bg-secondary border border-arcade-border">
-        <button
-          type="button"
-          onClick={() => setMobileTab('stage')}
-          className={`min-h-[42px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${
-            mobileTab === 'stage'
-              ? 'bg-arcade-orange text-arcade-bg shadow-sm'
-              : 'text-arcade-text-secondary hover:text-arcade-text'
-          }`}
-        >
-          <Gamepad2 className="w-4 h-4" />
-          <span>Stage</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobileTab('chat')}
-          className={`min-h-[42px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all relative ${
-            mobileTab === 'chat'
-              ? 'bg-arcade-orange text-arcade-bg shadow-sm'
-              : 'text-arcade-text-secondary hover:text-arcade-text'
-          }`}
-        >
-          <MessageSquare className="w-4 h-4" />
-          <span>Chat</span>
-          {unreadChat > 0 && mobileTab !== 'chat' && (
-            <span className="px-1.5 py-0.5 rounded-full bg-arcade-lime text-arcade-bg font-mono text-[10px] font-extrabold leading-none">
-              {unreadChat > 9 ? '9+' : unreadChat}
-            </span>
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobileTab('players')}
-          className={`min-h-[42px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${
-            mobileTab === 'players'
-              ? 'bg-arcade-orange text-arcade-bg shadow-sm'
-              : 'text-arcade-text-secondary hover:text-arcade-text'
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          <span>Players ({room.players.length})</span>
-        </button>
-      </div>
-
-      {/* Main Layout */}
-      <div className="grid lg:grid-cols-12 gap-6 items-start">
-        {/* Zone 2: Main Stage / Lobby Arena */}
-        <div
-          className={`lg:col-span-8 min-w-0 flex-col gap-6 ${
-            mobileTab === 'stage' ? 'flex' : 'hidden lg:flex'
-          }`}
-        >
-          {/* Mobile Quick Reactions Strip */}
-          <div className="lg:hidden flex items-center justify-between gap-1 px-3 py-2 rounded-card bg-arcade-surface border border-arcade-border overflow-x-auto">
-            <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-arcade-text-muted shrink-0 mr-1">
-              React
-            </span>
-            <div className="flex items-center gap-1">
-              {REACTION_EMOJIS.map((emoji) => (
-                <button
-                  key={emoji}
-                  type="button"
-                  onClick={() => socket.emit('reaction:send', { emoji })}
-                  className="min-w-[36px] min-h-[36px] shrink-0 rounded-lg hover:bg-arcade-surface-hover text-lg flex items-center justify-center active:scale-125 transition-transform"
-                  aria-label={`React with ${emoji}`}
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
-          </div>
-          {room.status === 'results' && results ? (
-            <ResultsView results={results} isHost={isHost} />
-          ) : room.status === 'playing' && gameState ? (
-            <div className="relative rounded-container arcade-scanlines">
-              {gameState.gameId === 'truth-dare' && (
-                <TruthDareView room={room} state={gameState} playerId={playerId} />
-              )}
-              {gameState.gameId === 'kings-game' && (
-                <KingsGameView
-                  room={room}
-                  state={gameState}
-                  privateState={kingsPrivate}
-                  playerId={playerId}
-                />
-              )}
-              {gameState.gameId === 'who-said-that' && (
-                <WhoSaidThatView room={room} state={gameState} playerId={playerId} />
-              )}
-              {gameState.gameId !== 'truth-dare' &&
-                gameState.gameId !== 'kings-game' &&
-                gameState.gameId !== 'who-said-that' && (
-                  <PartyGameView room={room} state={gameState} playerId={playerId} />
-                )}
-            </div>
-          ) : (
-            /* Lobby Waiting Room */
-            <div className="space-y-6">
-              {/* Compact Selected Game Bar */}
-              <div className="arcade-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="min-w-0">
-                  <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-lime">
-                    Now Selected · {selectedGameMeta?.minPlayers}–{selectedGameMeta?.maxPlayers} Players
-                  </span>
-                  <h2 className="font-display text-xl sm:text-2xl font-bold text-arcade-text mt-0.5">
-                    {selectedGameMeta?.name}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-arcade-text-secondary mt-0.5 line-clamp-2">
-                    {selectedGameMeta?.description}
-                  </p>
-                </div>
-                {!isHost && (
+        {/* Main Layout */}
+        <div className="grid lg:grid-cols-12 gap-6 items-start">
+          {/* Zone 2: Main Stage / Lobby Arena */}
+          <div
+            className={`lg:col-span-8 min-w-0 flex-col gap-6 ${mobileTab === 'stage' ? 'flex' : 'hidden lg:flex'
+              }`}
+          >
+            {/* Mobile Quick Reactions Strip */}
+            <div className="lg:hidden flex items-center justify-between gap-1 px-3 py-2 rounded-card bg-arcade-surface border border-arcade-border overflow-x-auto">
+              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-arcade-text-muted shrink-0 mr-1">
+                React
+              </span>
+              <div className="flex items-center gap-1">
+                {REACTION_EMOJIS.map((emoji) => (
                   <button
+                    key={emoji}
                     type="button"
-                    onClick={() => socket.emit('room:ready', { isReady: !me?.isReady })}
-                    className={
-                      me?.isReady
-                        ? 'arcade-btn-secondary border-arcade-lime/60 text-arcade-lime shrink-0'
-                        : 'arcade-btn-primary shrink-0 animate-pulse'
-                    }
+                    onClick={() => socket.emit('reaction:send', { emoji })}
+                    className="min-w-[36px] min-h-[36px] shrink-0 rounded-lg hover:bg-arcade-surface-hover text-lg flex items-center justify-center active:scale-125 transition-transform"
+                    aria-label={`React with ${emoji}`}
                   >
-                    {me?.isReady ? 'READY ✓' : 'SLAP TO READY!'}
+                    {emoji}
                   </button>
+                ))}
+              </div>
+            </div>
+            {room.status === 'results' && results ? (
+              <ResultsView results={results} isHost={isHost} />
+            ) : room.status === 'playing' && gameState ? (
+              <div className="relative rounded-container arcade-scanlines">
+                {gameState.gameId === 'truth-dare' && (
+                  <TruthDareView room={room} state={gameState} playerId={playerId} />
                 )}
+                {gameState.gameId === 'kings-game' && (
+                  <KingsGameView
+                    room={room}
+                    state={gameState}
+                    privateState={kingsPrivate}
+                    playerId={playerId}
+                  />
+                )}
+                {gameState.gameId === 'who-said-that' && (
+                  <WhoSaidThatView room={room} state={gameState} playerId={playerId} />
+                )}
+                {gameState.gameId !== 'truth-dare' &&
+                  gameState.gameId !== 'kings-game' &&
+                  gameState.gameId !== 'who-said-that' && (
+                    <PartyGameView room={room} state={gameState} playerId={playerId} />
+                  )}
               </div>
-
-              {/* Player Arena Grid */}
-              <div className="arcade-card p-5 sm:p-6 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-display font-bold text-lg text-arcade-text flex items-center gap-2">
-                    <Users className="w-5 h-5 text-arcade-orange" />
-                    <span>Player Arena ({room.players.length}/{room.settings.maxPlayers})</span>
-                  </h3>
-                  <span className="font-mono text-xs text-arcade-text-muted">
-                    Waiting for squad...
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 pt-2">
-                  {room.players.map((p) => {
-                    const vp = voiceParticipants.find((v) => v.playerId === p.id);
-                    const bubble = avatarBubbles[p.id];
-                    return (
-                    <motion.div
-                      key={p.id}
-                      initial={{ scale: 0.85, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      transition={{ type: 'spring', stiffness: 260, damping: 18 }}
-                      className={`p-3.5 rounded-card border-2 flex flex-col items-center text-center gap-2 relative ${
-                        p.isHost
-                          ? 'border-arcade-orange bg-arcade-orange/10'
-                          : p.isReady
-                            ? 'border-arcade-lime/70 bg-arcade-lime/10'
-                            : 'border-arcade-border bg-arcade-bg-secondary'
-                      }`}
+            ) : (
+              /* Lobby Waiting Room */
+              <div className="space-y-6">
+                {/* Compact Selected Game Bar */}
+                <div className="arcade-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-lime">
+                      Now Selected · {selectedGameMeta?.minPlayers}–{selectedGameMeta?.maxPlayers} Players
+                    </span>
+                    <h2 className="font-display text-xl sm:text-2xl font-bold text-arcade-text mt-0.5">
+                      {selectedGameMeta?.name}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-arcade-text-secondary mt-0.5 line-clamp-2">
+                      {selectedGameMeta?.description}
+                    </p>
+                  </div>
+                  {!isHost && (
+                    <button
+                      type="button"
+                      onClick={() => socket.emit('room:ready', { isReady: !me?.isReady })}
+                      className={
+                        me?.isReady
+                          ? 'arcade-btn-secondary border-arcade-lime/60 text-arcade-lime shrink-0'
+                          : 'arcade-btn-primary shrink-0 animate-pulse'
+                      }
                     >
-                      {bubble && (
-                        <motion.div
-                          key={bubble.id}
-                          initial={{ opacity: 0, y: 6, scale: 0.85 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          className="absolute -top-3 left-1/2 -translate-x-1/2 z-10 max-w-[92%] px-2.5 py-1 rounded-btn bg-arcade-surface border border-arcade-purple/60 shadow-glow-purple text-[11px] font-semibold text-arcade-text truncate pointer-events-none"
-                        >
-                          {bubble.text}
-                        </motion.div>
-                      )}
-                      <AvatarBadge
-                        avatarId={p.avatarId}
-                        size="lg"
-                        presence={p.presence}
-                        isSpeaking={Boolean(vp?.isSpeaking && !vp?.isMuted)}
-                        isVoiceMuted={Boolean(vp && vp.isMuted)}
-                      />
-                      <div className="min-w-0 w-full">
-                        <p className="font-display font-bold text-sm text-arcade-text truncate">
-                          {p.nickname}
-                        </p>
-                        <span
-                          className={`inline-block font-mono text-[10px] font-bold uppercase tracking-wider mt-0.5 ${
-                            p.isHost
-                              ? 'text-arcade-orange'
-                              : p.isReady
-                                ? 'text-arcade-lime'
-                                : 'text-arcade-text-muted'
-                          }`}
-                        >
-                          {p.isHost ? '👑 HOST' : p.isReady ? '✓ READY' : 'WAITING'}
-                        </span>
-                      </div>
-                    </motion.div>
-                    );
-                  })}
+                      {me?.isReady ? 'READY ✓' : 'SLAP TO READY!'}
+                    </button>
+                  )}
                 </div>
-              </div>
 
-              {/* Arcade Host Controls */}
-              {isHost && (
-                <div className="arcade-card p-5 sm:p-6 space-y-5 bg-arcade-bg-secondary">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-base font-display font-bold text-arcade-text">
-                      <Settings2 className="w-5 h-5 text-arcade-orange" />
-                      <span>Switch Game &amp; House Rules</span>
-                    </div>
+                {/* Player Arena Grid */}
+                <div className="arcade-card p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-display font-bold text-lg text-arcade-text flex items-center gap-2">
+                      <Users className="w-5 h-5 text-arcade-orange" />
+                      <span>Player Arena ({room.players.length}/{room.settings.maxPlayers})</span>
+                    </h3>
+                    <span className="font-mono text-xs text-arcade-text-muted">
+                      Waiting for squad...
+                    </span>
                   </div>
 
-                  {/* Visual Arcade Cartridge Picker */}
-                  <div className="space-y-2">
-                    <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
-                      Pick a Game Cartridge
-                    </span>
-                    <div className="flex items-stretch gap-2.5 overflow-x-auto pb-2">
-                      {GAME_CATALOG.map((g) => {
-                        const active = room.selectedGame === g.id;
-                        return (
-                          <button
-                            key={g.id}
-                            type="button"
-                            onClick={() => socket.emit('game:select', { gameId: g.id as GameId })}
-                            className={`w-[156px] sm:w-[172px] shrink-0 rounded-card border-2 text-left overflow-hidden transition-all relative ${
-                              active
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 pt-2">
+                    {room.players.map((p) => {
+                      const vp = voiceParticipants.find((v) => v.playerId === p.id);
+                      const bubble = avatarBubbles[p.id];
+                      return (
+                        <motion.div
+                          key={p.id}
+                          initial={{ scale: 0.85, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={{ type: 'spring', stiffness: 260, damping: 18 }}
+                          className={`p-3.5 rounded-card border-2 flex flex-col items-center text-center gap-2 relative ${p.isHost
+                            ? 'border-arcade-orange bg-arcade-orange/10'
+                            : p.isReady
+                              ? 'border-arcade-lime/70 bg-arcade-lime/10'
+                              : 'border-arcade-border bg-arcade-bg-secondary'
+                            }`}
+                        >
+                          {bubble && (
+                            <motion.div
+                              key={bubble.id}
+                              initial={{ opacity: 0, y: 6, scale: 0.85 }}
+                              animate={{ opacity: 1, y: 0, scale: 1 }}
+                              className="absolute -top-3 left-1/2 -translate-x-1/2 z-10 max-w-[92%] px-2.5 py-1 rounded-btn bg-arcade-surface border border-arcade-purple/60 shadow-glow-purple text-[11px] font-semibold text-arcade-text truncate pointer-events-none"
+                            >
+                              {bubble.text}
+                            </motion.div>
+                          )}
+                          <AvatarBadge
+                            avatarId={p.avatarId}
+                            size="lg"
+                            presence={p.presence}
+                            isSpeaking={Boolean(vp?.isSpeaking && !vp?.isMuted)}
+                            isVoiceMuted={Boolean(vp && vp.isMuted)}
+                          />
+                          <div className="min-w-0 w-full">
+                            <p className="font-display font-bold text-sm text-arcade-text truncate">
+                              {p.nickname}
+                            </p>
+                            <span
+                              className={`inline-block font-mono text-[10px] font-bold uppercase tracking-wider mt-0.5 ${p.isHost
+                                ? 'text-arcade-orange'
+                                : p.isReady
+                                  ? 'text-arcade-lime'
+                                  : 'text-arcade-text-muted'
+                                }`}
+                            >
+                              {p.isHost ? '👑 HOST' : p.isReady ? '✓ READY' : 'WAITING'}
+                            </span>
+                          </div>
+                        </motion.div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Arcade Host Controls */}
+                {isHost && (
+                  <div className="arcade-card p-5 sm:p-6 space-y-5 bg-arcade-bg-secondary">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-base font-display font-bold text-arcade-text">
+                        <Settings2 className="w-5 h-5 text-arcade-orange" />
+                        <span>Switch Game &amp; House Rules</span>
+                      </div>
+                    </div>
+
+                    {/* Visual Arcade Cartridge Picker */}
+                    <div className="space-y-2">
+                      <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
+                        Pick a Game Cartridge
+                      </span>
+                      <div className="flex items-stretch gap-2.5 overflow-x-auto pb-2">
+                        {GAME_CATALOG.map((g) => {
+                          const active = room.selectedGame === g.id;
+                          return (
+                            <button
+                              key={g.id}
+                              type="button"
+                              onClick={() => socket.emit('game:select', { gameId: g.id as GameId })}
+                              className={`w-[156px] sm:w-[172px] shrink-0 rounded-card border-2 text-left overflow-hidden transition-all relative ${active
                                 ? 'border-arcade-orange bg-arcade-surface shadow-glow'
                                 : 'border-arcade-border bg-arcade-surface hover:border-white/25'
-                            }`}
-                          >
-                            <div className="h-16 overflow-hidden relative">
-                              <GameArtwork gameId={g.id} />
-                              {active && (
-                                <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-arcade-orange text-arcade-bg font-mono text-[9px] font-extrabold uppercase">
-                                  LOCKED IN
-                                </span>
-                              )}
-                            </div>
-                            <div className="p-2.5 space-y-0.5">
-                              <p className="font-display font-bold text-xs text-arcade-text truncate">
-                                {g.name}
-                              </p>
-                              <p className="font-mono text-[10px] text-arcade-text-muted">
-                                {g.minPlayers}–{g.maxPlayers} players
-                              </p>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Tactile Rule Pills */}
-                  <div className="grid sm:grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
-                        Intensity
-                      </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {CONTENT_INTENSITIES.map((i) => (
-                          <button
-                            key={i}
-                            type="button"
-                            onClick={() =>
-                              socket.emit('room:settings:update', {
-                                intensity: i as ContentIntensity,
-                              })
-                            }
-                            className={`px-3 py-1.5 rounded-btn font-mono text-xs font-bold uppercase border transition-colors ${
-                              room.settings.intensity === i
-                                ? 'bg-arcade-purple text-arcade-bg border-arcade-purple'
-                                : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary hover:text-arcade-text'
-                            }`}
-                          >
-                            {i}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="space-y-2">
-                      <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
-                        Round Timer
-                      </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {[
-                          { v: 0, l: 'Untimed' },
-                          { v: 15, l: '15s' },
-                          { v: 30, l: '30s' },
-                          { v: 45, l: '45s' },
-                          { v: 60, l: '60s' },
-                        ].map((t) => (
-                          <button
-                            key={t.v}
-                            type="button"
-                            onClick={() =>
-                              socket.emit('room:settings:update', { timerSeconds: t.v })
-                            }
-                            className={`px-3 py-1.5 rounded-btn font-mono text-xs font-bold border transition-colors ${
-                              room.settings.timerSeconds === t.v
-                                ? 'bg-arcade-lime text-arcade-bg border-arcade-lime'
-                                : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary hover:text-arcade-text'
-                            }`}
-                          >
-                            {t.l}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {room.selectedGame === 'who-said-that' && (
-                    <div className="grid sm:grid-cols-2 gap-4 pt-2 border-t border-arcade-divider">
-                      <div className="space-y-2">
-                        <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
-                          Who Said That? Mode
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {[
-                            { v: 'classic' as const, l: 'Classic (All)' },
-                            { v: 'spotlight' as const, l: 'Spotlight (1 Stays)' },
-                          ].map((m) => (
-                            <button
-                              key={m.v}
-                              type="button"
-                              onClick={() =>
-                                socket.emit('room:settings:update', { anonymousMode: m.v })
-                              }
-                              className={`px-3 py-1.5 rounded-btn font-mono text-xs font-bold border transition-colors ${
-                                (room.settings.anonymousMode ?? 'classic') === m.v
-                                  ? 'bg-arcade-purple text-arcade-bg border-arcade-purple'
-                                  : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary'
-                              }`}
+                                }`}
                             >
-                              {m.l}
+                              <div className="h-16 overflow-hidden relative">
+                                <GameArtwork gameId={g.id} />
+                                {active && (
+                                  <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-arcade-orange text-arcade-bg font-mono text-[9px] font-extrabold uppercase">
+                                    LOCKED IN
+                                  </span>
+                                )}
+                              </div>
+                              <div className="p-2.5 space-y-0.5">
+                                <p className="font-display font-bold text-xs text-arcade-text truncate">
+                                  {g.name}
+                                </p>
+                                <p className="font-mono text-[10px] text-arcade-text-muted">
+                                  {g.minPlayers}–{g.maxPlayers} players
+                                </p>
+                              </div>
                             </button>
-                          ))}
-                        </div>
+                          );
+                        })}
                       </div>
+                    </div>
 
+                    {/* Tactile Rule Pills */}
+                    <div className="grid sm:grid-cols-2 gap-4">
                       <div className="space-y-2">
                         <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
-                          Msgs / Player
+                          Intensity
                         </span>
                         <div className="flex flex-wrap gap-1.5">
-                          {[1, 2, 3, 5].map((n) => (
+                          {CONTENT_INTENSITIES.map((i) => (
                             <button
-                              key={n}
+                              key={i}
                               type="button"
                               onClick={() =>
                                 socket.emit('room:settings:update', {
-                                  anonymousMessagesPerPlayer: n,
+                                  intensity: i as ContentIntensity,
                                 })
                               }
-                              className={`px-3 py-1.5 rounded-btn font-mono text-xs font-bold border transition-colors ${
-                                (room.settings.anonymousMessagesPerPlayer ?? 2) === n
-                                  ? 'bg-arcade-orange text-arcade-bg border-arcade-orange'
-                                  : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary'
-                              }`}
+                              className={`px-3 py-1.5 rounded-btn font-mono text-xs font-bold uppercase border transition-colors ${room.settings.intensity === i
+                                ? 'bg-arcade-purple text-arcade-bg border-arcade-purple'
+                                : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary hover:text-arcade-text'
+                                }`}
                             >
-                              {n}
+                              {i}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
+                          Round Timer
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {[
+                            { v: 0, l: 'Untimed' },
+                            { v: 15, l: '15s' },
+                            { v: 30, l: '30s' },
+                            { v: 45, l: '45s' },
+                            { v: 60, l: '60s' },
+                          ].map((t) => (
+                            <button
+                              key={t.v}
+                              type="button"
+                              onClick={() =>
+                                socket.emit('room:settings:update', { timerSeconds: t.v })
+                              }
+                              className={`px-3 py-1.5 rounded-btn font-mono text-xs font-bold border transition-colors ${room.settings.timerSeconds === t.v
+                                ? 'bg-arcade-lime text-arcade-bg border-arcade-lime'
+                                : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary hover:text-arcade-text'
+                                }`}
+                            >
+                              {t.l}
                             </button>
                           ))}
                         </div>
                       </div>
                     </div>
-                  )}
 
-                  <div className="flex flex-wrap gap-4 text-xs font-medium text-arcade-text-secondary">
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={room.settings.allowPlayerSubmissions}
-                        onChange={(e) =>
-                          socket.emit('room:settings:update', {
-                            allowPlayerSubmissions: e.target.checked,
-                          })
-                        }
-                        className="accent-arcade-orange"
-                      />
-                      Allow player submissions
-                    </label>
                     {room.selectedGame === 'who-said-that' && (
+                      <div className="grid sm:grid-cols-2 gap-4 pt-2 border-t border-arcade-divider">
+                        <div className="space-y-2">
+                          <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
+                            Who Said That? Mode
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              { v: 'classic' as const, l: 'Classic (All)' },
+                              { v: 'spotlight' as const, l: 'Spotlight (1 Stays)' },
+                            ].map((m) => (
+                              <button
+                                key={m.v}
+                                type="button"
+                                onClick={() =>
+                                  socket.emit('room:settings:update', { anonymousMode: m.v })
+                                }
+                                className={`px-3 py-1.5 rounded-btn font-mono text-xs font-bold border transition-colors ${(room.settings.anonymousMode ?? 'classic') === m.v
+                                  ? 'bg-arcade-purple text-arcade-bg border-arcade-purple'
+                                  : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary'
+                                  }`}
+                              >
+                                {m.l}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="space-y-2">
+                          <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
+                            Msgs / Player
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[1, 2, 3, 5].map((n) => (
+                              <button
+                                key={n}
+                                type="button"
+                                onClick={() =>
+                                  socket.emit('room:settings:update', {
+                                    anonymousMessagesPerPlayer: n,
+                                  })
+                                }
+                                className={`px-3 py-1.5 rounded-btn font-mono text-xs font-bold border transition-colors ${(room.settings.anonymousMessagesPerPlayer ?? 2) === n
+                                  ? 'bg-arcade-orange text-arcade-bg border-arcade-orange'
+                                  : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary'
+                                  }`}
+                              >
+                                {n}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-4 text-xs font-medium text-arcade-text-secondary">
                       <label className="inline-flex items-center gap-2 cursor-pointer">
                         <input
                           type="checkbox"
-                          checked={room.settings.revealAuthorsInAnonymous}
+                          checked={room.settings.allowPlayerSubmissions}
                           onChange={(e) =>
                             socket.emit('room:settings:update', {
-                              revealAuthorsInAnonymous: e.target.checked,
+                              allowPlayerSubmissions: e.target.checked,
                             })
                           }
                           className="accent-arcade-orange"
                         />
-                        Reveal authors
+                        Allow player submissions
                       </label>
-                    )}
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={room.settings.isLocked}
-                        onChange={(e) =>
-                          socket.emit('room:settings:update', { isLocked: e.target.checked })
-                        }
-                        className="accent-arcade-orange"
-                      />
-                      Lock room
-                    </label>
+                      {room.selectedGame === 'who-said-that' && (
+                        <label className="inline-flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={room.settings.revealAuthorsInAnonymous}
+                            onChange={(e) =>
+                              socket.emit('room:settings:update', {
+                                revealAuthorsInAnonymous: e.target.checked,
+                              })
+                            }
+                            className="accent-arcade-orange"
+                          />
+                          Reveal authors
+                        </label>
+                      )}
+                      <label className="inline-flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={room.settings.isLocked}
+                          onChange={(e) =>
+                            socket.emit('room:settings:update', { isLocked: e.target.checked })
+                          }
+                          className="accent-arcade-orange"
+                        />
+                        Lock room
+                      </label>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={startGame}
+                      disabled={!socketConnected}
+                      className="arcade-btn-primary w-full py-4 text-base"
+                    >
+                      <Play className="w-5 h-5" />
+                      <span>
+                        {room.players.length < (selectedGameMeta?.minPlayers ?? 2)
+                          ? `NEED ${selectedGameMeta?.minPlayers ?? 2}+ PLAYERS TO START`
+                          : `START ${selectedGameMeta?.name.toUpperCase()}`}
+                      </span>
+                    </button>
                   </div>
+                )}
+              </div>
+            )}
+          </div>
 
-                  <button
-                    type="button"
-                    onClick={startGame}
-                    disabled={!socketConnected}
-                    className="arcade-btn-primary w-full py-4 text-base"
-                  >
-                    <Play className="w-5 h-5" />
-                    <span>
-                      {room.players.length < (selectedGameMeta?.minPlayers ?? 2)
-                        ? `NEED ${selectedGameMeta?.minPlayers ?? 2}+ PLAYERS TO START`
-                        : `START ${selectedGameMeta?.name.toUpperCase()}`}
-                    </span>
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Zone 3: Sticky Right Sidebar (Players & Fixed-Height Chat) */}
-        <div
-          className={`lg:col-span-4 min-w-0 flex-col gap-4 lg:sticky lg:top-20 lg:h-[calc(100vh-6.5rem)] ${
-            mobileTab === 'stage' ? 'hidden lg:flex' : 'flex'
-          }`}
-        >
+          {/* Zone 3: Sticky Right Sidebar (Full-Height Chat with Players Tab) */}
           <div
-            className={`arcade-card p-4 space-y-3 shrink-0 ${
-              mobileTab === 'players' ? 'block' : 'hidden lg:block'
+            className={`lg:col-span-4 min-w-0 flex-col gap-3 lg:sticky lg:top-4 lg:h-[calc(100vh-2.5rem)] ${
+              mobileTab === 'stage' ? 'hidden lg:flex' : 'flex'
             }`}
           >
-            <div className="flex items-center justify-between">
-              <h3 className="font-display font-bold text-sm text-arcade-text flex items-center gap-2">
-                <Users className="w-4 h-4 text-arcade-orange" />
-                <span>Players ({room.players.length})</span>
-              </h3>
-            </div>
+          {/* Desktop Sidebar Switcher (Chat gets full height by default) */}
+          <div className="hidden lg:grid grid-cols-2 gap-1.5 p-1.5 rounded-card bg-arcade-bg-secondary border border-arcade-border shrink-0">
+            <button
+              type="button"
+              onClick={() => setSidebarTab('chat')}
+              className={`min-h-[38px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${
+            sidebarTab === 'chat'
+              ? 'bg-arcade-orange text-arcade-bg shadow-sm'
+              : 'text-arcade-text-secondary hover:text-arcade-text'
+          }`}
+            >
+          <MessageSquare className="w-3.5 h-3.5" />
+          <span>Room Chat</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSidebarTab('players')}
+          className={`min-h-[38px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${sidebarTab === 'players'
+            ? 'bg-arcade-orange text-arcade-bg shadow-sm'
+            : 'text-arcade-text-secondary hover:text-arcade-text'
+            }`}
+        >
+          <Users className="w-3.5 h-3.5" />
+          <span>Players ({room.players.length})</span>
+        </button>
+      </div>
 
-            <div className="space-y-2 max-h-48 overflow-y-auto">
-              {room.players.map((p) => {
-                const vp = voiceParticipants.find((v) => v.playerId === p.id);
-                return (
+      <div
+        className={`arcade-card p-4 space-y-3 shrink-0 ${
+          mobileTab === 'players'
+            ? 'block'
+            : sidebarTab === 'players'
+              ? 'hidden lg:flex lg:flex-col lg:flex-1 lg:min-h-0'
+              : 'hidden'
+        }`}
+      >
+        <div className="flex items-center justify-between shrink-0">
+          <h3 className="font-display font-bold text-sm text-arcade-text flex items-center gap-2">
+            <Users className="w-4 h-4 text-arcade-orange" />
+            <span>Players ({room.players.length})</span>
+          </h3>
+        </div>
+
+        <div className="space-y-2 max-h-72 lg:max-h-none lg:flex-1 lg:min-h-0 overflow-y-auto">
+            {room.players.map((p) => {
+              const vp = voiceParticipants.find((v) => v.playerId === p.id);
+              return (
                 <div
                   key={p.id}
                   className="flex items-center justify-between gap-2 p-2 rounded-btn bg-arcade-bg-secondary border border-arcade-divider"
@@ -980,22 +997,24 @@ export default function RoomPage() {
                     </div>
                   )}
                 </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div
-            className={
-              mobileTab === 'chat'
-                ? 'flex flex-col flex-1 min-h-0'
-                : 'hidden lg:flex lg:flex-col lg:flex-1 lg:min-h-0'
-            }
-          >
-            <RoomChat enabled={room.settings.enableChat} />
+              );
+            })}
           </div>
         </div>
+
+        <div
+          className={
+            mobileTab === 'chat'
+              ? 'flex flex-col flex-1 min-h-0'
+              : sidebarTab === 'chat'
+                ? 'hidden lg:flex lg:flex-col lg:flex-1 lg:min-h-0'
+                : 'hidden'
+          }
+        >
+          <RoomChat enabled={room.settings.enableChat} />
+        </div>
       </div>
+    </div>
 
       <FloatingReactions />
       <LaunchCountdownOverlay
@@ -1012,8 +1031,8 @@ export default function RoomPage() {
         onConfirm={() => confirmAction?.onConfirm()}
         onCancel={() => setConfirmAction(null)}
       />
-      </div>
-      <VoiceFloatingBar />
-    </VoiceProvider>
+      </div >
+    <VoiceFloatingBar />
+    </VoiceProvider >
   );
 }
