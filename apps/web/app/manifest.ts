@@ -7,13 +7,13 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Friends. Games. Secrets. Absolute Chaos.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#0B1220',
-    theme_color: '#3478F6',
+    background_color: '#101014',
+    theme_color: '#FF6548',
     icons: [
       {
-        src: '/favicon.ico',
+        src: '/icon.svg',
         sizes: 'any',
-        type: 'image/x-icon',
+        type: 'image/svg+xml',
       },
     ],
   };
