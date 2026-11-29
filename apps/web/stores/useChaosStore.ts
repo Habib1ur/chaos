@@ -70,7 +70,13 @@ export const useChaosStore = create<ChaosStoreState>((set) => ({
         JSON.stringify({ playerId, sessionToken })
       );
     }
-    set({ room, playerId, sessionToken, results: null });
+    set((s) => ({
+      room,
+      playerId,
+      sessionToken,
+      results: null,
+      ...(s.room?.id !== room.id ? { chatMessages: [], reactions: [] } : {}),
+    }));
   },
 
   setRoom: (room) => set({ room }),
