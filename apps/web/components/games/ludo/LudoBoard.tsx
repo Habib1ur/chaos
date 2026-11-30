@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import type { LudoColor, LudoState } from '@chaos/shared';
+import { chaosSound } from '@/lib/sound';
 import {
   COLOR_THEME,
   getTokenBoardCoord,
@@ -38,7 +39,6 @@ function getStartColor(index: number): LudoColor | null {
 }
 
 function StarOutline({ cx, cy, stroke }: { cx: number; cy: number; stroke: string }) {
-  // 5-point star centered at (cx, cy), outer radius 3.3, inner radius 1.45
   const points: string[] = [];
   for (let i = 0; i < 10; i++) {
     const r = i % 2 === 0 ? 3.4 : 1.45;
@@ -67,15 +67,73 @@ const STACK_OFFSETS: Array<{ dx: number; dy: number }> = [
 export function LudoBoard({
   state,
   myPlayerId,
+  visualActivePlayerId,
+  isAnimatingSequence,
   onMoveToken,
 }: {
   state: LudoState;
   myPlayerId: string;
+  visualActivePlayerId: string;
+  isAnimatingSequence: boolean;
   onMoveToken: (tokenId: number) => void;
 }) {
   const [hoveredTokenId, setHoveredTokenId] = useState<number | null>(null);
+
+  // Track visual progress per token so pawns step square-by-square along the track
+  const [visualProgress, setVisualProgress] = useState<Record<string, number>>(() => {
+    const initial: Record<string, number> = {};
+    for (const p of state.players) {
+      for (const t of p.tokens) {
+        initial[`${p.playerId}-${t.id}`] = t.progress;
+      }
+    }
+    return initial;
+  });
+  const visualRef = useRef(visualProgress);
+  visualRef.current = visualProgress;
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      let changed = false;
+      const next = { ...visualRef.current };
+
+      for (const p of state.players) {
+        for (const t of p.tokens) {
+          const key = `${p.playerId}-${t.id}`;
+          const cur = next[key] ?? t.progress;
+
+          if (cur !== t.progress) {
+            changed = true;
+            if (cur === -1 && t.progress >= 0) {
+              // Deploying from yard onto start square
+              next[key] = 0;
+              chaosSound.tokenHop();
+            } else if (t.progress === -1) {
+              // Captured back to yard
+              next[key] = -1;
+            } else if (cur < t.progress) {
+              // Step forward one square at a time
+              next[key] = cur + 1;
+              chaosSound.tokenHop();
+            } else {
+              next[key] = t.progress;
+            }
+          }
+        }
+      }
+
+      if (changed) {
+        setVisualProgress(next);
+      }
+    }, 155);
+
+    return () => clearInterval(timer);
+  }, [state.players]);
+
   const isMyTurnToMove =
-    state.phase === 'moving' && state.activePlayerId === myPlayerId;
+    !isAnimatingSequence &&
+    state.phase === 'moving' &&
+    state.activePlayerId === myPlayerId;
 
   // Group tokens by rounded board coordinate so stacked tokens spread neatly
   const tokenGroups = new Map<
@@ -93,30 +151,32 @@ export function LudoBoard({
 
   for (const player of state.players) {
     for (const token of player.tokens) {
-      const coord = getTokenBoardCoord(player.color, token.id, token.progress);
+      const key = `${player.playerId}-${token.id}`;
+      const shownProgress = visualProgress[key] ?? token.progress;
+      const coord = getTokenBoardCoord(player.color, token.id, shownProgress);
       const cx = coord.col * CELL + CELL / 2;
       const cy = coord.row * CELL + CELL / 2;
-      const key = `${coord.row.toFixed(2)},${coord.col.toFixed(2)}`;
+      const posKey = `${coord.row.toFixed(2)},${coord.col.toFixed(2)}`;
       const isMovable =
         isMyTurnToMove &&
         player.playerId === myPlayerId &&
         state.movableTokenIds.includes(token.id);
 
-      const list = tokenGroups.get(key) ?? [];
+      const list = tokenGroups.get(posKey) ?? [];
       list.push({
         playerId: player.playerId,
         color: player.color,
         tokenId: token.id,
-        progress: token.progress,
+        progress: shownProgress,
         x: cx,
         y: cy,
         isMovable,
       });
-      tokenGroups.set(key, list);
+      tokenGroups.set(posKey, list);
     }
   }
 
-  // Optional target preview coordinate when hovering a movable token
+  // Target landing preview when hovering a movable token
   let previewCoord: { x: number; y: number; color: LudoColor } | null = null;
   if (isMyTurnToMove && hoveredTokenId !== null && state.diceValue !== null) {
     const me = state.players.find((p) => p.playerId === myPlayerId);
@@ -136,7 +196,7 @@ export function LudoBoard({
     const palette = LUDO_KING_COLORS[color];
     const owner = state.players.find((p) => p.color === color);
     const isActiveTurn =
-      owner?.playerId === state.activePlayerId && state.phase !== 'finished';
+      owner?.playerId === visualActivePlayerId && state.phase !== 'finished';
 
     return (
       <g key={`yard-${color}`}>
@@ -161,7 +221,6 @@ export function LudoBoard({
             strokeDasharray="4 2"
           />
         )}
-        {/* Bright white inner square like Ludo King */}
         <rect
           x={x + 10}
           y={y + 10}
@@ -188,18 +247,15 @@ export function LudoBoard({
   };
 
   return (
-    <div className="w-full max-w-[660px] mx-auto aspect-square rounded-2xl overflow-hidden border-[3px] border-amber-400/70 bg-white shadow-[0_16px_50px_rgba(0,0,0,0.55)]">
+    <div className="w-[min(100%,calc(100dvh-250px))] sm:w-[min(100%,calc(100dvh-275px))] max-w-[600px] mx-auto aspect-square rounded-2xl overflow-hidden border-[3px] border-amber-400/70 bg-white shadow-[0_12px_40px_rgba(0,0,0,0.5)]">
       <svg viewBox="0 0 150 150" className="w-full h-full block">
-        {/* Crisp white board base */}
         <rect x={0} y={0} width={150} height={150} fill="#FFFFFF" />
 
-        {/* 4 Corner Yards */}
         {renderYard('red', 0, 0)}
         {renderYard('green', 90, 0)}
         {renderYard('yellow', 90, 90)}
         {renderYard('blue', 0, 90)}
 
-        {/* 52 Outer Track Squares */}
         {MAIN_TRACK_COORDS.map((coord, idx) => {
           const x = coord.col * CELL;
           const y = coord.row * CELL;
@@ -241,7 +297,6 @@ export function LudoBoard({
           );
         })}
 
-        {/* 4 Colored Home Stretches */}
         {(['red', 'green', 'yellow', 'blue'] as LudoColor[]).map((color) =>
           HOME_STRETCH_COORDS[color].map((coord, idx) => (
             <rect
@@ -257,7 +312,6 @@ export function LudoBoard({
           ))
         )}
 
-        {/* Center 3x3 Finish Triangles */}
         <g>
           <polygon
             points="60,60 75,75 60,90"
@@ -294,7 +348,6 @@ export function LudoBoard({
           />
         </g>
 
-        {/* Target Landing Preview */}
         {previewCoord && (
           <circle
             cx={previewCoord.x}
@@ -309,7 +362,6 @@ export function LudoBoard({
           />
         )}
 
-        {/* Pawn Pin Tokens */}
         {Array.from(tokenGroups.values()).flatMap((group) =>
           group.map((item, idx) => {
             const palette = LUDO_KING_COLORS[item.color];
@@ -331,10 +383,10 @@ export function LudoBoard({
                 transition={
                   item.isMovable
                     ? {
-                        x: { type: 'spring', stiffness: 320, damping: 24 },
+                        x: { type: 'spring', stiffness: 420, damping: 28 },
                         y: { repeat: Infinity, duration: 0.9, ease: 'easeInOut' },
                       }
-                    : { type: 'spring', stiffness: 320, damping: 24 }
+                    : { type: 'spring', stiffness: 420, damping: 28 }
                 }
                 onClick={() => {
                   if (item.isMovable) {
@@ -350,7 +402,6 @@ export function LudoBoard({
                 }}
                 style={{ cursor: item.isMovable ? 'pointer' : 'default' }}
               >
-                {/* Movable Halo Ring */}
                 {item.isMovable && (
                   <circle
                     cx={0}
@@ -362,7 +413,6 @@ export function LudoBoard({
                     strokeDasharray="2.2 1.4"
                   />
                 )}
-                {/* Ground Shadow */}
                 <ellipse
                   cx={0}
                   cy={3.2}
@@ -371,14 +421,12 @@ export function LudoBoard({
                   fill="#0F172A"
                   fillOpacity={0.32}
                 />
-                {/* Outer White Teardrop Pin Body */}
                 <path
                   d="M 0 3.1 C -2.8 0.3 -3.7 -1.6 -3.7 -3.1 A 3.7 3.7 0 1 1 3.7 -3.1 C 3.7 -1.6 2.8 0.3 0 3.1 Z"
                   fill="#FFFFFF"
                   stroke="#0F172A"
                   strokeWidth={0.65}
                 />
-                {/* Colored Inner Pin Gem */}
                 <circle
                   cx={0}
                   cy={-3.1}
@@ -387,7 +435,6 @@ export function LudoBoard({
                   stroke={palette.dark}
                   strokeWidth={0.4}
                 />
-                {/* Specular Gloss Highlight */}
                 <circle
                   cx={-0.7}
                   cy={-3.85}
