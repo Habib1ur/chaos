@@ -32,6 +32,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
 
   const localStreamRef = useRef<MediaStream | null>(null);
   const peersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const remoteAudioRef = useRef<Map<string, HTMLAudioElement>>(new Map());
   const iceServersRef = useRef<IceServerConfig[]>([]);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -48,6 +49,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       pc.close();
       peersRef.current.delete(peerId);
     }
+    pendingIceRef.current.delete(peerId);
     const audio = remoteAudioRef.current.get(peerId);
     if (audio) {
       audio.srcObject = null;
@@ -105,7 +107,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       };
 
       pc.ontrack = (event) => {
-        const [stream] = event.streams;
+        const stream = event.streams[0] ?? (event.track ? new MediaStream([event.track]) : null);
         if (!stream) return;
 
         let audio = remoteAudioRef.current.get(targetPlayerId);
@@ -133,6 +135,19 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
             .setSinkId(state.selectedOutputId)
             .catch(() => {});
         }
+
+        // Explicitly trigger playback and retry on next user gesture if autoplay is blocked
+        audio.play().catch(() => {
+          const resumeAudio = () => {
+            for (const el of remoteAudioRef.current.values()) {
+              el.play().catch(() => {});
+            }
+            window.removeEventListener('pointerdown', resumeAudio);
+            window.removeEventListener('keydown', resumeAudio);
+          };
+          window.addEventListener('pointerdown', resumeAudio, { passive: true });
+          window.addEventListener('keydown', resumeAudio, { passive: true });
+        });
       };
 
       pc.onconnectionstatechange = () => {
@@ -282,7 +297,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
         store.setStatus(
           'permission-denied',
-          'Microphone permission was denied. Enable mic access in your browser settings to talk.'
+          'Microphone permission blocked. If on Android, close any floating chat bubbles or screen overlays and tap Retry.'
         );
       } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
         store.setStatus('mic-unavailable', 'No microphone detected on this device.');
@@ -313,6 +328,9 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     }
     useVoiceStore.getState().setMuted(nextMuted);
     getChaosSocket().emit('voice:mute', { isMuted: nextMuted });
+    for (const audio of remoteAudioRef.current.values()) {
+      audio.play().catch(() => {});
+    }
   }, []);
 
   const toggleDeafen = useCallback(() => {
@@ -380,10 +398,33 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       useVoiceStore.getState().upsertParticipant(p);
     };
 
+    const flushPendingIce = async (peerId: string, pc: RTCPeerConnection) => {
+      const queued = pendingIceRef.current.get(peerId);
+      if (!queued || queued.length === 0) return;
+      pendingIceRef.current.delete(peerId);
+      for (const cand of queued) {
+        await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+      }
+    };
+
     const onOffer = async ({ fromPlayerId, sdp }: { fromPlayerId: string; sdp: unknown }) => {
-      if (useVoiceStore.getState().status !== 'connected') return;
-      const pc = createPeerConnection(fromPlayerId);
+      const status = useVoiceStore.getState().status;
+      if ((status !== 'connected' && status !== 'connecting') || !localStreamRef.current) return;
+
+      const meId = useChaosStore.getState().playerId ?? '';
+      let pc = peersRef.current.get(fromPlayerId);
+      if (pc && pc.signalingState !== 'stable') {
+        // Polite peer rolls back; impolite peer ignores simultaneous offer
+        const isPolite = meId < fromPlayerId;
+        if (!isPolite) return;
+        await pc.setLocalDescription({ type: 'rollback' }).catch(() => {});
+      }
+      if (!pc) {
+        pc = createPeerConnection(fromPlayerId);
+      }
+
       await pc.setRemoteDescription(new RTCSessionDescription(sdp as RTCSessionDescriptionInit));
+      await flushPendingIce(fromPlayerId, pc);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       socket.emit('voice:answer', { targetPlayerId: fromPlayerId, sdp: answer });
@@ -393,6 +434,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       const pc = peersRef.current.get(fromPlayerId);
       if (pc && pc.signalingState !== 'stable') {
         await pc.setRemoteDescription(new RTCSessionDescription(sdp as RTCSessionDescriptionInit));
+        await flushPendingIce(fromPlayerId, pc);
       }
     };
 
@@ -403,10 +445,16 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       fromPlayerId: string;
       candidate: unknown;
     }) => {
+      if (!candidate) return;
+      const candInit = candidate as RTCIceCandidateInit;
       const pc = peersRef.current.get(fromPlayerId);
-      if (pc && candidate) {
-        await pc.addIceCandidate(new RTCIceCandidate(candidate as RTCIceCandidateInit)).catch(() => {});
+      if (!pc || !pc.remoteDescription) {
+        const queued = pendingIceRef.current.get(fromPlayerId) ?? [];
+        queued.push(candInit);
+        pendingIceRef.current.set(fromPlayerId, queued);
+        return;
       }
+      await pc.addIceCandidate(new RTCIceCandidate(candInit)).catch(() => {});
     };
 
     socket.on('voice:participants', onParticipants);
