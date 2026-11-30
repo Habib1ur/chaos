@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Crown, Dices, ShieldCheck, SkipForward, Swords, Trophy } from 'lucide-react';
+import { Crown, Dices, SkipForward, Trophy } from 'lucide-react';
 import type { LudoColor, LudoPlayerState, LudoState, RoomState } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
 import { chaosSound } from '@/lib/sound';
@@ -18,51 +18,21 @@ const DICE_PIPS: Record<number, number[]> = {
   6: [0, 2, 3, 5, 6, 8],
 };
 
-const POD_THEME: Record<
-  LudoColor,
-  { border: string; bg: string; diceBg: string; diceBorder: string }
-> = {
-  red: {
-    border: 'border-rose-500/60',
-    bg: 'from-rose-950/85 to-slate-900/95',
-    diceBg: 'bg-rose-500',
-    diceBorder: 'border-rose-300',
-  },
-  green: {
-    border: 'border-emerald-500/60',
-    bg: 'from-emerald-950/85 to-slate-900/95',
-    diceBg: 'bg-emerald-500',
-    diceBorder: 'border-emerald-300',
-  },
-  yellow: {
-    border: 'border-amber-400/60',
-    bg: 'from-amber-950/85 to-slate-900/95',
-    diceBg: 'bg-amber-400',
-    diceBorder: 'border-amber-200',
-  },
-  blue: {
-    border: 'border-blue-500/60',
-    bg: 'from-blue-950/85 to-slate-900/95',
-    diceBg: 'bg-blue-500',
-    diceBorder: 'border-blue-300',
-  },
-};
-
-function DiceBox({
+function WhiteDice({
   value,
-  color,
   tumbling,
+  isActive,
   canRoll,
   onRoll,
 }: {
   value: number | null;
-  color: LudoColor;
   tumbling: boolean;
+  isActive: boolean;
   canRoll: boolean;
   onRoll: () => void;
 }) {
-  const theme = POD_THEME[color];
-  const pips = value ? (DICE_PIPS[value] ?? []) : [];
+  const shown = isActive ? value : null;
+  const pips = shown ? (DICE_PIPS[shown] ?? []) : [];
 
   return (
     <motion.button
@@ -70,54 +40,54 @@ function DiceBox({
       disabled={!canRoll}
       onClick={onRoll}
       animate={
-        tumbling
+        tumbling && isActive
           ? { rotate: [0, 120, 240, 360], scale: [1, 1.18, 0.92, 1.12, 1] }
           : canRoll
-          ? { scale: [1, 1.06, 1] }
+          ? { scale: [1, 1.08, 1] }
           : { rotate: 0, scale: 1 }
       }
       transition={
-        tumbling
+        tumbling && isActive
           ? { duration: 0.72, ease: 'easeInOut' }
           : canRoll
-          ? { repeat: Infinity, duration: 1.1, ease: 'easeInOut' }
+          ? { repeat: Infinity, duration: 1.05, ease: 'easeInOut' }
           : { duration: 0.2 }
       }
-      className={`relative w-10 h-10 sm:w-12 sm:h-12 rounded-xl border-2 ${theme.diceBg} ${theme.diceBorder} shadow-lg p-1.5 sm:p-2 grid grid-cols-3 grid-rows-3 place-items-center shrink-0 transition-shadow ${
+      className={`w-7 h-7 sm:w-9 sm:h-9 rounded-lg bg-white border border-slate-300 shadow-md p-1 grid grid-cols-3 grid-rows-3 place-items-center shrink-0 transition-all ${
         canRoll
-          ? 'cursor-pointer ring-2 ring-white shadow-[0_0_20px_rgba(255,255,255,0.45)]'
-          : 'cursor-default opacity-95'
+          ? 'cursor-pointer ring-2 ring-amber-300 shadow-[0_0_16px_rgba(255,255,255,0.7)]'
+          : isActive
+          ? 'cursor-default opacity-100 ring-1 ring-white/80'
+          : 'cursor-default opacity-35'
       }`}
       title={canRoll ? 'Tap to Roll Dice' : undefined}
     >
-      {value ? (
+      {shown ? (
         Array.from({ length: 9 }).map((_, idx) => (
           <span
             key={idx}
-            className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full transition-opacity ${
-              pips.includes(idx)
-                ? color === 'yellow'
-                  ? 'bg-slate-900 opacity-100'
-                  : 'bg-white opacity-100'
-                : 'opacity-0'
+            className={`w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full transition-opacity ${
+              pips.includes(idx) ? 'bg-slate-900 opacity-100' : 'opacity-0'
             }`}
           />
         ))
       ) : (
-        <Dices
-          className={`col-span-3 row-span-3 w-5 h-5 ${
-            color === 'yellow' ? 'text-slate-900' : 'text-white'
-          }`}
-        />
+        <Dices className="col-span-3 row-span-3 w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-800" />
       )}
     </motion.button>
   );
 }
 
-function PlayerPod({
+const CORNER_POS: Record<LudoColor, string> = {
+  red: 'top-0 left-0',
+  green: 'top-0 right-0',
+  blue: 'bottom-0 left-0',
+  yellow: 'bottom-0 right-0',
+};
+
+function CornerLobbyHeader({
   player,
   color,
-  align,
   isActive,
   isMe,
   canRoll,
@@ -127,7 +97,6 @@ function PlayerPod({
 }: {
   player: LudoPlayerState | undefined;
   color: LudoColor;
-  align: 'left' | 'right';
   isActive: boolean;
   isMe: boolean;
   canRoll: boolean;
@@ -135,56 +104,42 @@ function PlayerPod({
   tumbling: boolean;
   onRoll: () => void;
 }) {
-  const theme = POD_THEME[color];
+  if (!player) return null;
 
-  if (!player) {
-    return (
-      <div className="rounded-xl border border-white/5 bg-white/[0.02] px-2.5 py-1.5 flex items-center justify-center text-[11px] text-white/25 min-h-[50px]">
-        Empty Seat
-      </div>
-    );
-  }
+  const isRight = color === 'green' || color === 'yellow';
 
   return (
     <div
-      className={`rounded-xl border-2 bg-gradient-to-br ${theme.bg} ${
-        isActive ? 'border-white shadow-[0_0_16px_rgba(255,255,255,0.22)]' : theme.border
-      } px-2 py-1.5 sm:px-3 sm:py-2 flex items-center gap-2 min-h-[50px] sm:min-h-[58px] transition-all ${
-        align === 'right' ? 'flex-row-reverse text-right' : ''
-      }`}
+      className={`absolute ${CORNER_POS[color]} w-[40%] h-[11.5%] px-[2.5%] pt-[1.2%] pointer-events-none flex items-center`}
     >
-      <AvatarBadge avatarId={player.avatarId} size="sm" />
-
-      <div className="min-w-0 flex-1">
-        <p className="text-xs sm:text-sm font-bold text-white truncate">
-          {player.nickname}
-          {isMe ? ' (You)' : ''}
-        </p>
-        <div
-          className={`flex items-center gap-2 text-[10px] sm:text-[11px] text-white/75 ${
-            align === 'right' ? 'justify-end' : 'justify-start'
-          }`}
-        >
-          <span className="inline-flex items-center gap-0.5" title="Tokens Home">
-            <ShieldCheck className="w-3 h-3 text-emerald-400" />
-            {player.finishedCount}/4
-          </span>
-          <span className="inline-flex items-center gap-0.5" title="Captures">
-            <Swords className="w-3 h-3 text-amber-400" />
-            {player.captures}
-          </span>
+      <div
+        className={`w-full h-full rounded-lg bg-slate-950/75 backdrop-blur-sm border px-1.5 sm:px-2 flex items-center justify-between gap-1 pointer-events-auto ${
+          isActive ? 'border-white shadow-[0_0_12px_rgba(255,255,255,0.35)]' : 'border-white/15'
+        } ${isRight ? 'flex-row-reverse' : ''}`}
+      >
+        <div className={`flex items-center gap-1 sm:gap-1.5 min-w-0 ${isRight ? 'flex-row-reverse text-right' : ''}`}>
+          <div className="shrink-0 scale-75 sm:scale-90 origin-center">
+            <AvatarBadge avatarId={player.avatarId} size="sm" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[10px] sm:text-xs font-bold text-white truncate leading-tight">
+              {player.nickname}
+              {isMe ? ' •' : ''}
+            </p>
+            <p className="text-[9px] sm:text-[10px] text-white/70 leading-tight">
+              {player.finishedCount}/4 • {player.captures}⚔
+            </p>
+          </div>
         </div>
-      </div>
 
-      {isActive && (
-        <DiceBox
+        <WhiteDice
           value={diceValue}
-          color={color}
           tumbling={tumbling}
+          isActive={isActive}
           canRoll={canRoll}
           onRoll={onRoll}
         />
-      )}
+      </div>
     </div>
   );
 }
@@ -214,7 +169,6 @@ export function LudoView({
   const prevActiveRef = useRef(state.activePlayerId);
   const prevEventRef = useRef(state.lastEvent);
 
-  // Slow dice roll -> hold on rolled result -> then move pawn & switch turn
   useEffect(() => {
     if (state.rollCount > prevRollRef.current) {
       const rollerId = prevActiveRef.current || state.activePlayerId;
@@ -237,7 +191,6 @@ export function LudoView({
         }
       }, 120);
 
-      // Hold on the rolled result for 750ms before applying board move & turn switch
       const finishTimer = setTimeout(() => {
         setBoardState(state);
         setVisualActivePlayerId(state.activePlayerId);
@@ -250,14 +203,12 @@ export function LudoView({
       };
     }
 
-    // Non-roll state updates (e.g., manual move, skip-turn, finish)
     prevActiveRef.current = state.activePlayerId;
     setBoardState(state);
     setVisualActivePlayerId(state.activePlayerId);
     setDisplayDice(state.diceValue);
   }, [state]);
 
-  // Play capture / home / victory sound on events
   useEffect(() => {
     if (state.lastEvent && state.lastEvent !== prevEventRef.current) {
       prevEventRef.current = state.lastEvent;
@@ -299,12 +250,11 @@ export function LudoView({
     (p) => p.playerId === visualActivePlayerId
   );
   const isMyTurn = state.activePlayerId === playerId;
-  const canIRoll =
-    !isAnimatingSequence && isMyTurn && state.phase === 'rolling';
+  const canIRoll = !isAnimatingSequence && isMyTurn && state.phase === 'rolling';
 
   return (
-    <div className="w-full rounded-2xl border border-white/10 bg-white/[0.03] p-2 sm:p-3 space-y-2">
-      {/* Compact Event Strip */}
+    <div className="w-full rounded-2xl border border-white/10 bg-[#0B0F1A] p-2 sm:p-3 space-y-2">
+      {/* Compact Event Bar */}
       <div className="rounded-xl bg-white/5 border border-white/10 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] sm:text-xs">
         <span className="font-medium text-arcade-text-primary truncate">
           {tumbling
@@ -342,122 +292,36 @@ export function LudoView({
         </div>
       )}
 
-      {/* Mobile Top 2 Player Pods: Red & Green */}
-      <div className="grid grid-cols-2 gap-1.5 lg:hidden">
-        <PlayerPod
-          player={byColor('red')}
-          color="red"
-          align="left"
-          isActive={byColor('red')?.playerId === visualActivePlayerId && state.phase !== 'finished'}
-          isMe={byColor('red')?.playerId === playerId}
-          canRoll={canIRoll && byColor('red')?.playerId === playerId}
-          diceValue={displayDice}
-          tumbling={tumbling}
-          onRoll={handleRoll}
-        />
-        <PlayerPod
-          player={byColor('green')}
-          color="green"
-          align="right"
-          isActive={byColor('green')?.playerId === visualActivePlayerId && state.phase !== 'finished'}
-          isMe={byColor('green')?.playerId === playerId}
-          canRoll={canIRoll && byColor('green')?.playerId === playerId}
-          diceValue={displayDice}
-          tumbling={tumbling}
-          onRoll={handleRoll}
-        />
-      </div>
+      {/* Full-Width / Full-Height Ludo Board with Avatar + White Dice inside each corner lobby */}
+      <LudoBoard
+        state={boardState}
+        myPlayerId={playerId}
+        visualActivePlayerId={visualActivePlayerId}
+        isAnimatingSequence={isAnimatingSequence}
+        onMoveToken={handleMoveToken}
+      >
+        {(['red', 'green', 'blue', 'yellow'] as LudoColor[]).map((color) => {
+          const p = byColor(color);
+          const isActive = p?.playerId === visualActivePlayerId && state.phase !== 'finished';
+          return (
+            <CornerLobbyHeader
+              key={color}
+              player={p}
+              color={color}
+              isActive={isActive}
+              isMe={p?.playerId === playerId}
+              canRoll={canIRoll && p?.playerId === playerId}
+              diceValue={displayDice}
+              tumbling={tumbling}
+              onRoll={handleRoll}
+            />
+          );
+        })}
+      </LudoBoard>
 
-      {/* Full-Width Desktop Rectangular Arena: Left Pods | Board | Right Pods */}
-      <div className="lg:grid lg:grid-cols-[190px_1fr_190px] xl:grid-cols-[210px_1fr_210px] lg:gap-3 lg:items-stretch">
-        <div className="hidden lg:flex flex-col justify-between py-1">
-          <PlayerPod
-            player={byColor('red')}
-            color="red"
-            align="left"
-            isActive={byColor('red')?.playerId === visualActivePlayerId && state.phase !== 'finished'}
-            isMe={byColor('red')?.playerId === playerId}
-            canRoll={canIRoll && byColor('red')?.playerId === playerId}
-            diceValue={displayDice}
-            tumbling={tumbling}
-            onRoll={handleRoll}
-          />
-          <PlayerPod
-            player={byColor('blue')}
-            color="blue"
-            align="left"
-            isActive={byColor('blue')?.playerId === visualActivePlayerId && state.phase !== 'finished'}
-            isMe={byColor('blue')?.playerId === playerId}
-            canRoll={canIRoll && byColor('blue')?.playerId === playerId}
-            diceValue={displayDice}
-            tumbling={tumbling}
-            onRoll={handleRoll}
-          />
-        </div>
-
-        <LudoBoard
-          state={boardState}
-          myPlayerId={playerId}
-          visualActivePlayerId={visualActivePlayerId}
-          isAnimatingSequence={isAnimatingSequence}
-          onMoveToken={handleMoveToken}
-        />
-
-        <div className="hidden lg:flex flex-col justify-between py-1">
-          <PlayerPod
-            player={byColor('green')}
-            color="green"
-            align="right"
-            isActive={byColor('green')?.playerId === visualActivePlayerId && state.phase !== 'finished'}
-            isMe={byColor('green')?.playerId === playerId}
-            canRoll={canIRoll && byColor('green')?.playerId === playerId}
-            diceValue={displayDice}
-            tumbling={tumbling}
-            onRoll={handleRoll}
-          />
-          <PlayerPod
-            player={byColor('yellow')}
-            color="yellow"
-            align="right"
-            isActive={byColor('yellow')?.playerId === visualActivePlayerId && state.phase !== 'finished'}
-            isMe={byColor('yellow')?.playerId === playerId}
-            canRoll={canIRoll && byColor('yellow')?.playerId === playerId}
-            diceValue={displayDice}
-            tumbling={tumbling}
-            onRoll={handleRoll}
-          />
-        </div>
-      </div>
-
-      {/* Mobile Bottom 2 Player Pods: Blue & Yellow */}
-      <div className="grid grid-cols-2 gap-1.5 lg:hidden">
-        <PlayerPod
-          player={byColor('blue')}
-          color="blue"
-          align="left"
-          isActive={byColor('blue')?.playerId === visualActivePlayerId && state.phase !== 'finished'}
-          isMe={byColor('blue')?.playerId === playerId}
-          canRoll={canIRoll && byColor('blue')?.playerId === playerId}
-          diceValue={displayDice}
-          tumbling={tumbling}
-          onRoll={handleRoll}
-        />
-        <PlayerPod
-          player={byColor('yellow')}
-          color="yellow"
-          align="right"
-          isActive={byColor('yellow')?.playerId === visualActivePlayerId && state.phase !== 'finished'}
-          isMe={byColor('yellow')?.playerId === playerId}
-          canRoll={canIRoll && byColor('yellow')?.playerId === playerId}
-          diceValue={displayDice}
-          tumbling={tumbling}
-          onRoll={handleRoll}
-        />
-      </div>
-
-      {/* Compact Move / Winner Banner */}
+      {/* Winner or Move Prompt */}
       {state.phase === 'finished' ? (
-        <div className="rounded-xl bg-gradient-to-br from-amber-500/20 to-arcade-purple/20 border border-amber-400/40 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="rounded-xl bg-gradient-to-br from-amber-500/20 to-arcade-purple/20 border border-amber-400/40 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <Trophy className="w-6 h-6 text-amber-400 shrink-0" />
             <div>

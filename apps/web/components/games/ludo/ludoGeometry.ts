@@ -161,28 +161,28 @@ export const HOME_STRETCH_COORDS: Record<LudoColor, GridCoord[]> = {
 
 export const YARD_TOKEN_SLOTS: Record<LudoColor, GridCoord[]> = {
   red: [
-    { row: 1.5, col: 1.5 },
-    { row: 1.5, col: 3.5 },
-    { row: 3.5, col: 1.5 },
-    { row: 3.5, col: 3.5 },
+    { row: 2.65, col: 1.8 },
+    { row: 2.65, col: 4.2 },
+    { row: 4.45, col: 1.8 },
+    { row: 4.45, col: 4.2 },
   ],
   green: [
-    { row: 1.5, col: 10.5 },
-    { row: 1.5, col: 12.5 },
-    { row: 3.5, col: 10.5 },
-    { row: 3.5, col: 12.5 },
+    { row: 2.65, col: 10.8 },
+    { row: 2.65, col: 13.2 },
+    { row: 4.45, col: 10.8 },
+    { row: 4.45, col: 13.2 },
   ],
   yellow: [
-    { row: 10.5, col: 10.5 },
-    { row: 10.5, col: 12.5 },
-    { row: 12.5, col: 10.5 },
-    { row: 12.5, col: 12.5 },
+    { row: 11.65, col: 10.8 },
+    { row: 11.65, col: 13.2 },
+    { row: 13.45, col: 10.8 },
+    { row: 13.45, col: 13.2 },
   ],
   blue: [
-    { row: 10.5, col: 1.5 },
-    { row: 10.5, col: 3.5 },
-    { row: 12.5, col: 1.5 },
-    { row: 12.5, col: 3.5 },
+    { row: 11.65, col: 1.8 },
+    { row: 11.65, col: 4.2 },
+    { row: 13.45, col: 1.8 },
+    { row: 13.45, col: 4.2 },
   ],
 };
 
