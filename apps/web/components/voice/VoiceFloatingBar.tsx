@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ChevronDown,
@@ -36,6 +36,24 @@ export function VoiceFloatingBar() {
   const [pillOpen, setPillOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const meSpeaking = Boolean(
+    !isMuted && participants.find((p) => p.playerId === playerId)?.isSpeaking
+  );
+
+  // Tap/click outside the expanded voice bar/panel collapses it back to the orb
+  useEffect(() => {
+    if (!pillOpen || settingsOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setExpanded(false);
+        setPillOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [pillOpen, settingsOpen]);
 
   // Show error toast/pill if permission denied or mic unavailable
   if (
@@ -81,7 +99,10 @@ export function VoiceFloatingBar() {
 
   return (
     <>
-      <div className="fixed bottom-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40 flex flex-col items-center gap-2 pb-[env(safe-area-inset-bottom)] pointer-events-none">
+      <div
+        ref={containerRef}
+        className="fixed bottom-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40 flex flex-col items-start sm:items-center gap-2 pb-[env(safe-area-inset-bottom)] pointer-events-none"
+      >
         {/* Expanded Participant Panel */}
         <AnimatePresence>
           {expanded && (
@@ -187,6 +208,12 @@ export function VoiceFloatingBar() {
                 : 'bg-arcade-lime border-arcade-lime text-arcade-bg shadow-glow'
             }`}
           >
+            {meSpeaking && (
+              <span
+                aria-hidden="true"
+                className="absolute -inset-1.5 rounded-full border-2 border-arcade-lime animate-ping opacity-60 pointer-events-none"
+              />
+            )}
             {isMuted ? <MicOff className="w-6 h-6" /> : <Mic className="w-6 h-6" />}
             <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-arcade-bg border border-arcade-border font-mono text-[10px] font-extrabold text-arcade-text flex items-center justify-center">
               {participants.length}
@@ -196,7 +223,7 @@ export function VoiceFloatingBar() {
           <motion.div
             initial={{ opacity: 0, y: 12, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            className="pointer-events-auto arcade-card max-w-full px-2.5 sm:px-3 py-2 bg-arcade-surface/95 backdrop-blur-md border-2 border-arcade-border flex items-center gap-1.5 sm:gap-2.5"
+            className="pointer-events-auto origin-bottom-left sm:origin-bottom arcade-card max-w-full px-2.5 sm:px-3 py-2 bg-arcade-surface/95 backdrop-blur-md border-2 border-arcade-border flex items-center gap-1.5 sm:gap-2.5"
           >
             {/* Mic Mute / Unmute */}
             <button
