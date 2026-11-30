@@ -3,6 +3,7 @@ export const GAME_IDS = [
   'truth-dare',
   'kings-game',
   'who-said-that',
+  'ludo',
   'most-likely-to',
   'never-have-i-ever',
   'would-you-rather',
@@ -135,6 +136,19 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     featured: true,
     signature: true,
     badge: 'Anonymous',
+  },
+  {
+    id: 'ludo',
+    name: 'Ludo',
+    tagline: 'Roll sixes. Capture rivals. Race home.',
+    description:
+      'Classic 2–4 player Ludo with server-verified dice rolls, safe star squares, captures, bonus rolls, and live voice banter.',
+    categories: ['featured', 'party', 'social'],
+    minPlayers: 2,
+    maxPlayers: 4,
+    estimatedMinutes: '10–25 min',
+    featured: true,
+    badge: 'Board Classic',
   },
   {
     id: 'most-likely-to',

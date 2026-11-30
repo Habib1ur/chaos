@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Crown, EyeOff, Flame, Shield } from 'lucide-react';
+import { Crown, Dices, EyeOff, Flame, Shield } from 'lucide-react';
 
 export default function HowToPlayPage() {
   const guides = [
@@ -34,6 +34,17 @@ export default function HowToPlayPage() {
         'The server shuffles all submissions so order never leaks authorship.',
         'Everyone—including writers—votes with live voting balls and speed multipliers.',
         'Earn detective points for fast correct guesses, or bonus points if you fool everyone!',
+      ],
+    },
+    {
+      icon: Dices,
+      accent: 'text-emerald-400',
+      title: 'Ludo (2–4 Players)',
+      steps: [
+        'Roll a 6 to deploy a token from your home yard onto your colored start square.',
+        'Earn a bonus roll for rolling a 6, capturing a rival token, or reaching Home (3 sixes in a row forfeits the turn).',
+        'Start squares and ★ star squares are safe zones where no captures can happen.',
+        'First player to guide all 4 tokens around the board and into the center Home wins!',
       ],
     },
   ];

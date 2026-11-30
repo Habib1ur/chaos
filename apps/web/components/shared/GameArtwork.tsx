@@ -25,6 +25,13 @@ const ART_STYLES: Record<
     emoji: '🎭',
     tag: 'ANONYMOUS',
   },
+  ludo: {
+    bg: '#141E2E',
+    accent: '#22C55E',
+    secondary: '#EAB308',
+    emoji: '🎲',
+    tag: 'BOARD CLASSIC',
+  },
   'truth-dare': {
     bg: '#26181A',
     accent: '#FF6548',

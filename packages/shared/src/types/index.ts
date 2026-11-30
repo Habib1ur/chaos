@@ -365,12 +365,48 @@ export interface ImposterPrivateState {
   isEliminated: boolean;
 }
 
+export type LudoColor = 'red' | 'green' | 'yellow' | 'blue';
+
+export type LudoPhase = 'rolling' | 'moving' | 'finished';
+
+export interface LudoToken {
+  id: number; // 0..3
+  /** -1 = yard, 0..50 = main track relative to color start, 51..55 = home stretch, 56 = finished */
+  progress: number;
+}
+
+export interface LudoPlayerState {
+  playerId: string;
+  nickname: string;
+  avatarId: string;
+  color: LudoColor;
+  tokens: LudoToken[];
+  finishedCount: number;
+  captures: number;
+}
+
+export interface LudoState {
+  gameId: 'ludo';
+  phase: LudoPhase;
+  turnOrder: string[];
+  activePlayerIndex: number;
+  activePlayerId: string;
+  diceValue: number | null;
+  consecutiveSixes: number;
+  rollCount: number;
+  movableTokenIds: number[];
+  players: LudoPlayerState[];
+  winnerId: string | null;
+  lastEvent: string | null;
+}
+
 export type ActiveGameState =
   | TruthDareState
   | KingsGameState
   | WhoSaidThatState
   | PartyGameState
-  | ImposterState;
+  | ImposterState
+  | LudoState;
 
 export interface GameResultSummary {
   gameId: GameId;

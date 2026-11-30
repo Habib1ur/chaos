@@ -15,6 +15,7 @@ import { KingsGameEngine } from '../games/kings-game/kingsGameEngine';
 import { WhoSaidThatEngine } from '../games/who-said-that/whoSaidThatEngine';
 import { PartyGamesEngine } from '../games/party-games/partyGamesEngine';
 import { ImposterEngine } from '../games/imposter/imposterEngine';
+import { LudoEngine } from '../games/ludo/ludoEngine';
 import { hashPassword, signToken, verifyPassword, verifyToken } from '../utils/crypto';
 import { SlidingWindowLimiter } from '../utils/moderation';
 import { prisma } from '../db/prisma';
@@ -51,6 +52,8 @@ export function createEngineForGame(gameId: GameId, imposterUsedWords: string[] 
       return new KingsGameEngine();
     case 'who-said-that':
       return new WhoSaidThatEngine();
+    case 'ludo':
+      return new LudoEngine();
     default:
       return new PartyGamesEngine(gameId);
   }

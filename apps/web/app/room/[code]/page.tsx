@@ -81,6 +81,10 @@ const ImposterView = dynamic(
   () => import('@/components/games/imposter/ImposterView').then((m) => m.ImposterView),
   { ssr: false }
 );
+const LudoView = dynamic(
+  () => import('@/components/games/ludo/LudoView').then((m) => m.LudoView),
+  { ssr: false }
+);
 const ImposterLobbySettings = dynamic(
   () =>
     import('@/components/games/imposter/ImposterLobbySettings').then(
@@ -613,10 +617,14 @@ export default function RoomPage() {
                     playerId={playerId}
                   />
                 )}
+                {gameState.gameId === 'ludo' && 'turnOrder' in gameState && (
+                  <LudoView room={room} state={gameState} playerId={playerId} />
+                )}
                 {gameState.gameId !== 'truth-dare' &&
                   gameState.gameId !== 'kings-game' &&
                   gameState.gameId !== 'who-said-that' &&
-                  gameState.gameId !== 'imposter' && (
+                  gameState.gameId !== 'imposter' &&
+                  gameState.gameId !== 'ludo' && (
                     <PartyGameView room={room} state={gameState} playerId={playerId} />
                   )}
               </div>
