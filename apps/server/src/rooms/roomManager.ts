@@ -8,7 +8,7 @@ import type {
   RoomSettings,
   RoomState,
 } from '@chaos/shared';
-import { ROOM_DEFAULTS } from '@chaos/shared';
+import { AVATAR_PRESETS, ROOM_DEFAULTS } from '@chaos/shared';
 import type { GameEngine, GameRuntimeContext } from '../games/engine';
 import { TruthDareEngine } from '../games/truth-dare/truthDareEngine';
 import { KingsGameEngine } from '../games/kings-game/kingsGameEngine';
@@ -270,6 +270,16 @@ export class RoomManager {
       return { ok: false, error: 'That nickname is already taken in this room.' };
     }
 
+    const takenAvatars = new Set(internal.state.players.map((p) => p.avatarId));
+    let assignedAvatarId = params.avatarId;
+    if (takenAvatars.has(assignedAvatarId)) {
+      const available = AVATAR_PRESETS.find((a) => !takenAvatars.has(a.id));
+      if (!available) {
+        return { ok: false, error: 'No unique avatars left in this room.' };
+      }
+      assignedAvatarId = available.id;
+    }
+
     const playerId = `pl-${crypto.randomUUID().slice(0, 8)}`;
     const sessionId = crypto.randomUUID();
     const player: PlayerInfo = {
@@ -277,7 +287,7 @@ export class RoomManager {
       sessionId,
       userId: params.userId ?? null,
       nickname: params.nickname,
-      avatarId: params.avatarId,
+      avatarId: assignedAvatarId,
       isHost: false,
       isReady: false,
       isGuest: !params.userId,

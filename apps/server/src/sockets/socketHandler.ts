@@ -180,6 +180,13 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         player.nickname = sanitizeText(payload.nickname).slice(0, 24);
       }
       if (payload.avatarId) {
+        const avatarTaken = ctx.internal.state.players.some(
+          (p) => p.id !== player.id && p.avatarId === payload.avatarId
+        );
+        if (avatarTaken) {
+          cb?.({ ok: false, error: 'That avatar is already taken by another player in this room.' });
+          return;
+        }
         player.avatarId = payload.avatarId;
       }
       io.to(ctx.internal.state.code).emit('room:updated', ctx.internal.state);

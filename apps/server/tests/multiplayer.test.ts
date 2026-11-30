@@ -63,17 +63,25 @@ describe('Multiplayer Socket.IO Integration', () => {
 
     const joined = await new Promise<{
       ok: boolean;
-      data?: { room: { players: unknown[] }; playerId: string; sessionToken: string };
+      data?: { room: { players: Array<{ avatarId: string }> }; playerId: string; sessionToken: string };
     }>((resolve) => {
       guestSocket.emit(
         'room:join',
-        { code: roomCode, nickname: 'GuestBob', avatarId: 'ghost' },
+        { code: roomCode, nickname: 'GuestBob', avatarId: 'fox' },
         (res) => resolve(res)
       );
     });
 
     expect(joined.ok).toBe(true);
     expect(joined.data!.room.players.length).toBe(2);
+    // Duplicate avatar 'fox' is auto-reassigned to an unused avatar
+    expect(joined.data!.room.players[1]!.avatarId).not.toBe('fox');
+
+    // Cannot switch profile avatar to one already taken by another player
+    const dupAvatarRes = await new Promise<{ ok: boolean }>((resolve) => {
+      guestSocket.emit('room:profile:update', { avatarId: 'fox' }, (res) => resolve(res));
+    });
+    expect(dupAvatarRes.ok).toBe(false);
 
     // Non-host cannot start game
     const nonHostStart = await new Promise<{ ok: boolean }>((resolve) => {

@@ -60,6 +60,10 @@ export const AVATAR_PRESETS = [
   { id: 'devil', label: 'Mischief', emoji: '😈', bg: '#37C6D0' },
   { id: 'star', label: 'Superstar', emoji: '🌟', bg: '#F2A93B' },
   { id: 'masks', label: 'Theater', emoji: '🎭', bg: '#1E3046' },
+  { id: 'tiger', label: 'Tiger', emoji: '🐯', bg: '#FF6548' },
+  { id: 'ninja', label: 'Ninja', emoji: '🥷', bg: '#2B2936' },
+  { id: 'wizard', label: 'Wizard', emoji: '🧙', bg: '#9B72FF' },
+  { id: 'dragon', label: 'Dragon', emoji: '🐉', bg: '#16A36A' },
 ] as const;
 
 export interface GameCatalogItem {

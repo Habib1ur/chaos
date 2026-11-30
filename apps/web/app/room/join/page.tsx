@@ -14,7 +14,9 @@ function JoinRoomForm() {
 
   const [code, setCode] = useState((searchParams.get('code') || '').toUpperCase());
   const [nickname, setNickname] = useState('');
-  const [avatarId, setAvatarId] = useState<string>('ghost');
+  const [avatarId, setAvatarId] = useState<string>(
+    () => AVATAR_PRESETS[Math.floor(Math.random() * AVATAR_PRESETS.length)]?.id ?? 'ghost'
+  );
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
