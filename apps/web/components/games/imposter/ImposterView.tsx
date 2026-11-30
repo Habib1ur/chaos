@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   CheckCircle2,
@@ -19,6 +19,7 @@ import {
 import type { ImposterPrivateState, ImposterState, RoomState } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
 import { chaosSound } from '@/lib/sound';
+import { announceMoment } from '@/lib/announcer';
 import { useVoiceStore } from '@/stores/useVoiceStore';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
 import { CountdownTimer } from '@/components/shared/CountdownTimer';
@@ -48,6 +49,22 @@ export function ImposterView({
   const isEliminated = state.eliminatedPlayerIds.includes(playerId);
   const isMyTurn = state.phase === 'CLUE_PHASE' && state.currentTurnPlayerId === playerId;
   const currentSpeaker = room.players.find((p) => p.id === state.currentTurnPlayerId);
+
+  useEffect(() => {
+    if (state.phase === 'ELIMINATION_PHASE') {
+      if (state.lastElimination) {
+        const rolePart =
+          state.lastElimination.wasImposter === true
+            ? ' They were an Imposter!'
+            : state.lastElimination.wasImposter === false
+              ? ' They were Innocent!'
+              : '';
+        announceMoment(`${state.lastElimination.nickname} has been eliminated!${rolePart}`);
+      } else {
+        announceMoment('Tie vote! Nobody was eliminated!');
+      }
+    }
+  }, [state.phase, state.lastElimination]);
 
   const emitAction = (action: string, data?: unknown, onSuccess?: () => void) => {
     setError(null);

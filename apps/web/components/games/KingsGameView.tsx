@@ -23,6 +23,7 @@ import type {
 } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
 import { chaosSound } from '@/lib/sound';
+import { announceMoment } from '@/lib/announcer';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
 
 const COUP_IDEAS = [
@@ -200,6 +201,15 @@ export function KingsGameView({
 
   const currentReveal = state.revealedAssignments[state.currentRevealIndex];
   const candidate = room.players[shuffleIdx % Math.max(1, room.players.length)];
+
+  useEffect(() => {
+    if (state.phase === 'king-announced' && state.kingPlayerId) {
+      const king = room.players.find((p) => p.id === state.kingPlayerId);
+      if (king) {
+        announceMoment(`All hail the Secret King, ${king.nickname}!`);
+      }
+    }
+  }, [state.phase, state.kingPlayerId, room.players]);
 
   const activeStepIndex =
     state.phase === 'coup-dares'

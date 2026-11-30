@@ -30,6 +30,13 @@ import {
   type GameId,
 } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
+import {
+  announceArenaEntry,
+  announceMoment,
+  announceWinner,
+  clearAnnouncer,
+  primeAnnouncer,
+} from '@/lib/announcer';
 import { useChaosStore } from '@/stores/useChaosStore';
 import { useVoiceStore } from '@/stores/useVoiceStore';
 import { useToastStore } from '@/components/shared/Toast';
@@ -192,6 +199,11 @@ export default function RoomPage() {
   }, [reactions]);
 
   useEffect(() => {
+    if (!soundEnabled) clearAnnouncer();
+  }, [soundEnabled]);
+
+  useEffect(() => {
+    primeAnnouncer();
     const socket = getChaosSocket();
     setSocketConnected(socket.connected);
 
@@ -234,11 +246,13 @@ export default function RoomPage() {
     };
     const onPlayerJoined = (p: { nickname: string }) => {
       toast(`${p.nickname} joined the room`, 'success');
+      announceArenaEntry(p.nickname);
     };
     const onGameStarted = (state: typeof gameState) => {
       setResults(null);
       setGameState(state);
       setLaunchSplash(true);
+      announceMoment('3, 2, 1, Chaos!', false);
     };
     const onGameUpdated = (state: typeof gameState) => {
       setGameState(state);
@@ -251,6 +265,7 @@ export default function RoomPage() {
     };
     const onGameResults = (summary: typeof results) => {
       setResults(summary);
+      if (summary) announceWinner(summary);
     };
     const onChatMessage = (msg: Parameters<typeof addChatMessage>[0]) => {
       addChatMessage(msg);
@@ -294,6 +309,7 @@ export default function RoomPage() {
       socket.off('chat:message', onChatMessage);
       socket.off('reaction:received', onReaction);
       socket.off('room:kicked', onKicked);
+      clearAnnouncer();
     };
   }, [code]);
 
