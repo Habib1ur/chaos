@@ -303,7 +303,7 @@ export function LudoView({
     !isAnimatingSequence && isMyTurn && state.phase === 'rolling';
 
   return (
-    <div className="max-w-[640px] mx-auto space-y-1.5 sm:space-y-2">
+    <div className="w-full rounded-2xl border border-white/10 bg-white/[0.03] p-2 sm:p-3 space-y-2">
       {/* Compact Event Strip */}
       <div className="rounded-xl bg-white/5 border border-white/10 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] sm:text-xs">
         <span className="font-medium text-arcade-text-primary truncate">
@@ -342,8 +342,8 @@ export function LudoView({
         </div>
       )}
 
-      {/* Top 2 Player Pods: Red (Top-Left) & Green (Top-Right) */}
-      <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
+      {/* Mobile Top 2 Player Pods: Red & Green */}
+      <div className="grid grid-cols-2 gap-1.5 lg:hidden">
         <PlayerPod
           player={byColor('red')}
           color="red"
@@ -368,17 +368,69 @@ export function LudoView({
         />
       </div>
 
-      {/* Viewport-Fit Ludo Board */}
-      <LudoBoard
-        state={boardState}
-        myPlayerId={playerId}
-        visualActivePlayerId={visualActivePlayerId}
-        isAnimatingSequence={isAnimatingSequence}
-        onMoveToken={handleMoveToken}
-      />
+      {/* Full-Width Desktop Rectangular Arena: Left Pods | Board | Right Pods */}
+      <div className="lg:grid lg:grid-cols-[190px_1fr_190px] xl:grid-cols-[210px_1fr_210px] lg:gap-3 lg:items-stretch">
+        <div className="hidden lg:flex flex-col justify-between py-1">
+          <PlayerPod
+            player={byColor('red')}
+            color="red"
+            align="left"
+            isActive={byColor('red')?.playerId === visualActivePlayerId && state.phase !== 'finished'}
+            isMe={byColor('red')?.playerId === playerId}
+            canRoll={canIRoll && byColor('red')?.playerId === playerId}
+            diceValue={displayDice}
+            tumbling={tumbling}
+            onRoll={handleRoll}
+          />
+          <PlayerPod
+            player={byColor('blue')}
+            color="blue"
+            align="left"
+            isActive={byColor('blue')?.playerId === visualActivePlayerId && state.phase !== 'finished'}
+            isMe={byColor('blue')?.playerId === playerId}
+            canRoll={canIRoll && byColor('blue')?.playerId === playerId}
+            diceValue={displayDice}
+            tumbling={tumbling}
+            onRoll={handleRoll}
+          />
+        </div>
 
-      {/* Bottom 2 Player Pods: Blue (Bottom-Left) & Yellow (Bottom-Right) */}
-      <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
+        <LudoBoard
+          state={boardState}
+          myPlayerId={playerId}
+          visualActivePlayerId={visualActivePlayerId}
+          isAnimatingSequence={isAnimatingSequence}
+          onMoveToken={handleMoveToken}
+        />
+
+        <div className="hidden lg:flex flex-col justify-between py-1">
+          <PlayerPod
+            player={byColor('green')}
+            color="green"
+            align="right"
+            isActive={byColor('green')?.playerId === visualActivePlayerId && state.phase !== 'finished'}
+            isMe={byColor('green')?.playerId === playerId}
+            canRoll={canIRoll && byColor('green')?.playerId === playerId}
+            diceValue={displayDice}
+            tumbling={tumbling}
+            onRoll={handleRoll}
+          />
+          <PlayerPod
+            player={byColor('yellow')}
+            color="yellow"
+            align="right"
+            isActive={byColor('yellow')?.playerId === visualActivePlayerId && state.phase !== 'finished'}
+            isMe={byColor('yellow')?.playerId === playerId}
+            canRoll={canIRoll && byColor('yellow')?.playerId === playerId}
+            diceValue={displayDice}
+            tumbling={tumbling}
+            onRoll={handleRoll}
+          />
+        </div>
+      </div>
+
+      {/* Mobile Bottom 2 Player Pods: Blue & Yellow */}
+      <div className="grid grid-cols-2 gap-1.5 lg:hidden">
         <PlayerPod
           player={byColor('blue')}
           color="blue"

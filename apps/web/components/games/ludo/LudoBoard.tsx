@@ -272,7 +272,7 @@ export function LudoBoard({
   };
 
   return (
-    <div className="w-[min(100%,calc(100dvh-250px))] sm:w-[min(100%,calc(100dvh-275px))] max-w-[600px] mx-auto aspect-square rounded-3xl p-1.5 sm:p-2 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 border border-white/15 shadow-[0_20px_60px_rgba(0,0,0,0.65)]">
+    <div className="w-[min(100%,calc(100dvh-250px))] lg:w-[min(100%,calc(100dvh-165px))] max-w-[680px] mx-auto aspect-square rounded-3xl p-1.5 sm:p-2 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 border border-white/15 shadow-[0_20px_60px_rgba(0,0,0,0.65)]">
       <div className="w-full h-full rounded-2xl overflow-hidden border border-slate-300/60 bg-slate-50">
         <svg viewBox="0 0 150 150" className="w-full h-full block">
           <defs>
