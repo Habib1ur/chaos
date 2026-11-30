@@ -10,11 +10,16 @@ export class VoiceManager {
       { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
     ];
     if (env.TURN_URL) {
-      servers.push({
-        urls: env.TURN_URL,
-        ...(env.TURN_USERNAME ? { username: env.TURN_USERNAME } : {}),
-        ...(env.TURN_CREDENTIAL ? { credential: env.TURN_CREDENTIAL } : {}),
-      });
+      const turnUrls = env.TURN_URL.split(',')
+        .map((u) => u.trim())
+        .filter(Boolean);
+      if (turnUrls.length > 0) {
+        servers.push({
+          urls: turnUrls.length === 1 ? turnUrls[0]! : turnUrls,
+          ...(env.TURN_USERNAME ? { username: env.TURN_USERNAME } : {}),
+          ...(env.TURN_CREDENTIAL ? { credential: env.TURN_CREDENTIAL } : {}),
+        });
+      }
     }
     return servers;
   }
