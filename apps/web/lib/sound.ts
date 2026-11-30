@@ -55,12 +55,17 @@ export const chaosSound = {
     tone(1046.5, 0.3, 'triangle', 0.3, 0.1);
   },
   arenaEnter: () => {
-    tone(330, 0.08, 'sawtooth', 0, 0.04);
-    tone(493.88, 0.1, 'triangle', 0.06, 0.06);
-    tone(659.25, 0.16, 'triangle', 0.13, 0.07);
+    // Punchy arcade synth riser + hype chord
+    tone(110, 0.14, 'sawtooth', 0, 0.05);
+    tone(220, 0.12, 'triangle', 0.03, 0.06);
+    tone(440, 0.12, 'triangle', 0.08, 0.07);
+    tone(659.25, 0.16, 'triangle', 0.14, 0.08);
+    tone(880, 0.22, 'sine', 0.2, 0.07);
   },
   hype: () => {
-    tone(392, 0.09, 'triangle', 0, 0.06);
-    tone(587.33, 0.16, 'triangle', 0.07, 0.07);
+    // Crisp game-show power hit
+    tone(146.83, 0.14, 'sawtooth', 0, 0.045);
+    tone(523.25, 0.12, 'triangle', 0.04, 0.07);
+    tone(783.99, 0.2, 'triangle', 0.1, 0.08);
   },
 };

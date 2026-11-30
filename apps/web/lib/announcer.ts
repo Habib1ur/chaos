@@ -21,14 +21,18 @@ function selectCommentatorVoice(): SpeechSynthesisVoice | null {
   const voices = window.speechSynthesis.getVoices();
   if (!voices.length) return null;
 
+  // Prefer expressive Online/Natural or Google voices over flat legacy desktop voices
   const preferredNames = [
+    'Microsoft Aria Online',
+    'Microsoft Guy Online',
+    'Microsoft Jenny Online',
+    'Microsoft Ryan Online',
     'Google US English',
     'Google UK English Male',
-    'Microsoft Guy',
-    'Microsoft Davis',
-    'Microsoft David',
+    'Google UK English Female',
+    'Natural',
+    'Samantha',
     'Daniel',
-    'Alex',
   ];
 
   for (const name of preferredNames) {
@@ -107,10 +111,10 @@ function processNext() {
       const voice = selectCommentatorVoice();
       if (voice) utterance.voice = voice;
       utterance.lang = voice?.lang || 'en-US';
-      // Punchy arcade/game-show commentator cadence
-      utterance.pitch = 0.88;
-      utterance.rate = 1.08;
-      utterance.volume = 0.95;
+      // Energetic, upbeat arcade host cadence
+      utterance.pitch = 1.08;
+      utterance.rate = 1.15;
+      utterance.volume = 1.0;
 
       utterance.onend = finishAndAdvance;
       utterance.onerror = finishAndAdvance;
@@ -150,11 +154,20 @@ export function enqueueAnnouncement(item: QueuedAnnouncement) {
   processNext();
 }
 
+const ENTRY_CALLOUTS = [
+  (name: string) => `Yo! ${name} just entered the arena!`,
+  (name: string) => `Watch out! ${name} entered the arena!`,
+  (name: string) => `Let's go! ${name} just stepped into the arena!`,
+];
+let entryCalloutIdx = 0;
+
 export function announceArenaEntry(nickname: string) {
   const clean = nickname.trim();
   if (!clean) return;
+  const buildLine = ENTRY_CALLOUTS[entryCalloutIdx % ENTRY_CALLOUTS.length]!;
+  entryCalloutIdx += 1;
   enqueueAnnouncement({
-    text: `${clean}... entered the arena!`,
+    text: buildLine(clean),
     stinger: 'arena',
     kind: 'entry',
   });
@@ -175,9 +188,9 @@ export function announceWinner(results: GameResultSummary) {
   const topHighlight = results.highlights[0]?.title;
 
   if (results.gameId === 'imposter' && topHighlight) {
-    const mvpPart = champ ? ` ${champ.nickname} tops the board with ${champ.score} points!` : '';
+    const mvpPart = champ ? ` ${champ.nickname} takes MVP with ${champ.score} points!` : '';
     enqueueAnnouncement({
-      text: `Game over! ${topHighlight}${mvpPart}`,
+      text: `What a match! ${topHighlight}${mvpPart}`,
       stinger: 'hype',
       kind: 'winner',
     });
@@ -186,7 +199,7 @@ export function announceWinner(results: GameResultSummary) {
 
   if (champ) {
     enqueueAnnouncement({
-      text: `Match complete! ${champ.nickname} wins ${results.gameName} with ${champ.score} points!`,
+      text: `Boom! ${champ.nickname} takes the crown in ${results.gameName} with ${champ.score} points!`,
       stinger: 'hype',
       kind: 'winner',
     });
