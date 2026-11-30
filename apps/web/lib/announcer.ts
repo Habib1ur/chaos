@@ -8,6 +8,7 @@ interface QueuedAnnouncement {
   text: string;
   stinger?: 'arena' | 'hype' | 'none';
   kind?: 'entry' | 'moment' | 'winner';
+  rate?: number;
 }
 
 const MAX_PENDING_ENTRIES = 4;
@@ -128,7 +129,7 @@ function processNext() {
     if (voice) utterance.voice = voice;
     utterance.lang = voice?.lang || 'en-US';
     utterance.pitch = 1.1;
-    utterance.rate = 1.18;
+    utterance.rate = next.rate ?? 1.18;
     utterance.volume = 1.0;
 
     utterance.onend = finishAndAdvance;
@@ -177,13 +178,14 @@ export function announceArenaEntry(nickname: string) {
   });
 }
 
-export function announceMoment(text: string, withStinger = true) {
+export function announceMoment(text: string, withStinger = true, rate?: number) {
   const clean = text.trim();
   if (!clean) return;
   enqueueAnnouncement({
     text: clean,
     stinger: withStinger ? 'hype' : 'none',
     kind: 'moment',
+    rate,
   });
 }
 

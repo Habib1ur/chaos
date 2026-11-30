@@ -252,7 +252,7 @@ export default function RoomPage() {
       setResults(null);
       setGameState(state);
       setLaunchSplash(true);
-      announceMoment('3, 2, 1, Chaos!', false);
+      announceMoment('3 2 1 Chaos!', false, 1.55);
     };
     const onGameUpdated = (state: typeof gameState) => {
       setGameState(state);
