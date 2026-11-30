@@ -15,41 +15,59 @@ const queue: QueuedAnnouncement[] = [];
 let isSpeaking = false;
 let safetyTimer: ReturnType<typeof setTimeout> | null = null;
 let primed = false;
+let cachedVoice: SpeechSynthesisVoice | null = null;
+// Keep a strong reference so Chromium doesn't GC the utterance before onend fires
+let activeUtterance: SpeechSynthesisUtterance | null = null;
 
-function selectCommentatorVoice(): SpeechSynthesisVoice | null {
+function resolveFastVoice(): SpeechSynthesisVoice | null {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+  if (cachedVoice) return cachedVoice;
+
   const voices = window.speechSynthesis.getVoices();
   if (!voices.length) return null;
 
-  // Prefer expressive Online/Natural or Google voices over flat legacy desktop voices
-  const preferredNames = [
-    'Microsoft Aria Online',
-    'Microsoft Guy Online',
-    'Microsoft Jenny Online',
-    'Microsoft Ryan Online',
-    'Google US English',
-    'Google UK English Male',
-    'Google UK English Female',
-    'Natural',
-    'Samantha',
-    'Daniel',
-  ];
-
-  for (const name of preferredNames) {
-    const match = voices.find((v) => v.name.includes(name) && v.lang.startsWith('en'));
-    if (match) return match;
+  // Prefer localService === true so speech triggers in <50ms without network TTS lag
+  const localEnglish = voices.filter((v) => v.localService && v.lang.startsWith('en'));
+  const preferredLocal = ['David', 'Mark', 'Zira', 'Daniel', 'Samantha', 'Alex', 'Google'];
+  for (const name of preferredLocal) {
+    const match = localEnglish.find((v) => v.name.includes(name));
+    if (match) {
+      cachedVoice = match;
+      return match;
+    }
+  }
+  if (localEnglish.length > 0) {
+    cachedVoice = localEnglish[0]!;
+    return cachedVoice;
   }
 
-  return voices.find((v) => v.lang.startsWith('en')) ?? voices[0] ?? null;
+  cachedVoice = voices.find((v) => v.lang.startsWith('en')) ?? voices[0] ?? null;
+  return cachedVoice;
 }
 
 export function primeAnnouncer() {
   if (typeof window === 'undefined' || primed) return;
   primed = true;
 
+  if ('speechSynthesis' in window) {
+    resolveFastVoice();
+    window.speechSynthesis.addEventListener?.('voiceschanged', () => {
+      cachedVoice = null;
+      resolveFastVoice();
+    });
+  }
+
   const unlock = () => {
     if ('speechSynthesis' in window) {
-      window.speechSynthesis.getVoices();
+      resolveFastVoice();
+      // Silent zero-volume warm-up so first real announcement has zero cold-start lag
+      try {
+        const warm = new SpeechSynthesisUtterance('');
+        warm.volume = 0;
+        window.speechSynthesis.speak(warm);
+      } catch {
+        // ignore
+      }
     }
     window.removeEventListener('pointerdown', unlock);
     window.removeEventListener('keydown', unlock);
@@ -88,52 +106,47 @@ function processNext() {
     chaosSound.hype();
   }
 
-  // Slight beat after stinger so commentator voice hits cleanly
-  const startDelay = next.stinger && next.stinger !== 'none' ? 160 : 0;
-
-  setTimeout(() => {
-    if (!useChaosStore.getState().soundEnabled || typeof window === 'undefined') {
-      isSpeaking = false;
-      queue.length = 0;
-      return;
-    }
-
-    const finishAndAdvance = () => {
-      clearSafetyTimer();
-      isSpeaking = false;
+  const finishAndAdvance = () => {
+    clearSafetyTimer();
+    activeUtterance = null;
+    isSpeaking = false;
+    if (queue.length > 0) {
       setTimeout(() => {
         processNext();
-      }, 240);
-    };
-
-    try {
-      const utterance = new SpeechSynthesisUtterance(next.text);
-      const voice = selectCommentatorVoice();
-      if (voice) utterance.voice = voice;
-      utterance.lang = voice?.lang || 'en-US';
-      // Energetic, upbeat arcade host cadence
-      utterance.pitch = 1.08;
-      utterance.rate = 1.15;
-      utterance.volume = 1.0;
-
-      utterance.onend = finishAndAdvance;
-      utterance.onerror = finishAndAdvance;
-
-      // Safety timeout in case a mobile browser stalls onend
-      safetyTimer = setTimeout(finishAndAdvance, 6500);
-
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      finishAndAdvance();
+      }, 80);
     }
-  }, startDelay);
+  };
+
+  try {
+    const synth = window.speechSynthesis;
+    if (synth.paused) synth.resume();
+
+    const utterance = new SpeechSynthesisUtterance(next.text);
+    activeUtterance = utterance;
+
+    const voice = resolveFastVoice();
+    if (voice) utterance.voice = voice;
+    utterance.lang = voice?.lang || 'en-US';
+    utterance.pitch = 1.1;
+    utterance.rate = 1.18;
+    utterance.volume = 1.0;
+
+    utterance.onend = finishAndAdvance;
+    utterance.onerror = finishAndAdvance;
+
+    // Safety fallback in case a browser drops onend
+    safetyTimer = setTimeout(finishAndAdvance, 4500);
+
+    synth.speak(utterance);
+  } catch {
+    finishAndAdvance();
+  }
 }
 
 export function enqueueAnnouncement(item: QueuedAnnouncement) {
   if (typeof window === 'undefined') return;
   if (!useChaosStore.getState().soundEnabled) return;
 
-  // Burst protection for rapid simultaneous joins
   if (item.kind === 'entry') {
     const pendingEntries = queue.filter((q) => q.kind === 'entry').length;
     if (pendingEntries >= MAX_PENDING_ENTRIES) {
@@ -209,6 +222,7 @@ export function announceWinner(results: GameResultSummary) {
 export function clearAnnouncer() {
   queue.length = 0;
   clearSafetyTimer();
+  activeUtterance = null;
   isSpeaking = false;
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try {
