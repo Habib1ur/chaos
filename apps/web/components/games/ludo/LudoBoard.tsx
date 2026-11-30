@@ -1,30 +1,21 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import type { LudoColor, LudoState } from '@chaos/shared';
 import { chaosSound } from '@/lib/sound';
 import {
+  BOARD_H,
+  BOARD_W,
   COLOR_THEME,
-  getTokenBoardCoord,
+  getCellRect,
+  getTokenPixelCoord,
   HOME_STRETCH_COORDS,
   MAIN_TRACK_COORDS,
   STAR_TRACK_INDICES,
   START_OFFSET,
-  YARD_TOKEN_SLOTS,
+  YARD_TOKEN_POINTS,
 } from './ludoGeometry';
-
-const CELL = 10;
-
-const DARK_LUDO_PALETTE: Record<
-  LudoColor,
-  { fill: string; dark: string; soft: string; gradId: string }
-> = {
-  red: { fill: '#E11D48', dark: '#9F1239', soft: 'rgba(225,29,72,0.16)', gradId: 'grad-red' },
-  green: { fill: '#16A34A', dark: '#166534', soft: 'rgba(22,163,74,0.16)', gradId: 'grad-green' },
-  yellow: { fill: '#EAB308', dark: '#A16207', soft: 'rgba(234,179,8,0.16)', gradId: 'grad-yellow' },
-  blue: { fill: '#2563EB', dark: '#1E40AF', soft: 'rgba(37,99,235,0.16)', gradId: 'grad-blue' },
-};
 
 const HOME_ENTRY_ARROW: Record<number, { symbol: string; color: LudoColor }> = {
   50: { symbol: '→', color: 'red' },
@@ -41,7 +32,7 @@ function getStartColor(index: number): LudoColor | null {
   return null;
 }
 
-function StarBadge({
+function StarIcon({
   cx,
   cy,
   fill,
@@ -73,10 +64,10 @@ function StarBadge({
 }
 
 const STACK_OFFSETS: Array<{ dx: number; dy: number }> = [
-  { dx: -1.8, dy: -1.3 },
-  { dx: 1.8, dy: -1.3 },
-  { dx: -1.8, dy: 1.6 },
-  { dx: 1.8, dy: 1.6 },
+  { dx: -2.1, dy: -1.4 },
+  { dx: 2.1, dy: -1.4 },
+  { dx: -2.1, dy: 1.5 },
+  { dx: 2.1, dy: 1.5 },
 ];
 
 export function LudoBoard({
@@ -85,14 +76,12 @@ export function LudoBoard({
   visualActivePlayerId,
   isAnimatingSequence,
   onMoveToken,
-  children,
 }: {
   state: LudoState;
   myPlayerId: string;
   visualActivePlayerId: string;
   isAnimatingSequence: boolean;
   onMoveToken: (tokenId: number) => void;
-  children?: ReactNode;
 }) {
   const [hoveredTokenId, setHoveredTokenId] = useState<number | null>(null);
 
@@ -138,7 +127,7 @@ export function LudoBoard({
       if (changed) {
         setVisualProgress(next);
       }
-    }, 155);
+    }, 150);
 
     return () => clearInterval(timer);
   }, [state.players]);
@@ -154,7 +143,6 @@ export function LudoBoard({
       playerId: string;
       color: LudoColor;
       tokenId: number;
-      progress: number;
       x: number;
       y: number;
       isMovable: boolean;
@@ -165,10 +153,8 @@ export function LudoBoard({
     for (const token of player.tokens) {
       const key = `${player.playerId}-${token.id}`;
       const shownProgress = visualProgress[key] ?? token.progress;
-      const coord = getTokenBoardCoord(player.color, token.id, shownProgress);
-      const cx = coord.col * CELL + CELL / 2;
-      const cy = coord.row * CELL + CELL / 2;
-      const posKey = `${coord.row.toFixed(2)},${coord.col.toFixed(2)}`;
+      const pt = getTokenPixelCoord(player.color, token.id, shownProgress);
+      const posKey = `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
       const isMovable =
         isMyTurnToMove &&
         player.playerId === myPlayerId &&
@@ -179,338 +165,353 @@ export function LudoBoard({
         playerId: player.playerId,
         color: player.color,
         tokenId: token.id,
-        progress: shownProgress,
-        x: cx,
-        y: cy,
+        x: pt.x,
+        y: pt.y,
         isMovable,
       });
       tokenGroups.set(posKey, list);
     }
   }
 
-  let previewCoord: { x: number; y: number; color: LudoColor } | null = null;
+  let previewPt: { x: number; y: number; color: LudoColor } | null = null;
   if (isMyTurnToMove && hoveredTokenId !== null && state.diceValue !== null) {
     const me = state.players.find((p) => p.playerId === myPlayerId);
     const tok = me?.tokens.find((t) => t.id === hoveredTokenId);
     if (me && tok && state.movableTokenIds.includes(tok.id)) {
       const targetProgress = tok.progress === -1 ? 0 : tok.progress + state.diceValue;
-      const coord = getTokenBoardCoord(me.color, tok.id, targetProgress);
-      previewCoord = {
-        x: coord.col * CELL + CELL / 2,
-        y: coord.row * CELL + CELL / 2,
-        color: me.color,
-      };
+      const pt = getTokenPixelCoord(me.color, tok.id, targetProgress);
+      previewPt = { x: pt.x, y: pt.y, color: me.color };
     }
   }
 
-  const renderYard = (color: LudoColor, x: number, y: number) => {
-    const palette = DARK_LUDO_PALETTE[color];
+  const renderHomeZone = (color: LudoColor, x: number, y: number) => {
+    const theme = COLOR_THEME[color];
     const owner = state.players.find((p) => p.color === color);
     const isActiveTurn =
       owner?.playerId === visualActivePlayerId && state.phase !== 'finished';
 
     return (
-      <g key={`yard-${color}`}>
-        {/* Outer colored yard frame */}
+      <g key={`zone-${color}`}>
+        {/* Outer colored zone */}
         <rect
-          x={x + 0.5}
-          y={y + 0.5}
-          width={59}
-          height={59}
-          rx={3.5}
-          fill={`url(#${palette.gradId})`}
-          fillOpacity={owner ? 0.92 : 0.45}
-          stroke={isActiveTurn ? '#FFFFFF' : palette.dark}
-          strokeWidth={isActiveTurn ? 1.2 : 0.5}
+          x={x}
+          y={y}
+          width={90}
+          height={60}
+          fill={theme.fill}
+          fillOpacity={owner ? 0.95 : 0.68}
+          stroke="#0F172A"
+          strokeWidth={0.6}
         />
-        {/* Dark modern inner pawn pit (below header strip) */}
+        {/* Active turn coral/white perimeter indicator */}
+        {isActiveTurn && (
+          <rect
+            x={x + 1.2}
+            y={y + 1.2}
+            width={87.6}
+            height={57.6}
+            rx={2}
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth={1.5}
+          />
+        )}
+        {/* Soft tinted inner yard card */}
         <rect
-          x={x + 4}
-          y={y + 17.5}
-          width={52}
-          height={38.5}
-          rx={3.5}
-          fill="#0F172A"
-          fillOpacity={0.92}
-          stroke="rgba(255,255,255,0.12)"
-          strokeWidth={0.45}
+          x={x + 8}
+          y={y + 7}
+          width={74}
+          height={46}
+          rx={4}
+          fill={theme.soft}
+          stroke={theme.dark}
+          strokeOpacity={0.35}
+          strokeWidth={0.5}
         />
-        {YARD_TOKEN_SLOTS[color].map((slot, idx) => {
-          const cx = slot.col * CELL + CELL / 2;
-          const cy = slot.row * CELL + CELL / 2;
-          return (
-            <g key={`slot-${color}-${idx}`}>
-              <circle
-                cx={cx}
-                cy={cy}
-                r={4.6}
-                fill={palette.soft}
-                stroke={palette.fill}
-                strokeOpacity={0.7}
-                strokeWidth={0.75}
-              />
-            </g>
-          );
-        })}
+        {/* 4 token home bases */}
+        {YARD_TOKEN_POINTS[color].map((pt, idx) => (
+          <g key={`base-${color}-${idx}`}>
+            <circle
+              cx={pt.x}
+              cy={pt.y}
+              r={5.8}
+              fill="#FFFFFF"
+              stroke={theme.fill}
+              strokeWidth={1.1}
+            />
+            <circle
+              cx={pt.x}
+              cy={pt.y}
+              r={3.2}
+              fill={theme.fill}
+              fillOpacity={0.18}
+            />
+          </g>
+        ))}
+        {/* Subtle player label pill in corner */}
+        {owner && (
+          <text
+            x={x + 45}
+            y={y + 57.5}
+            textAnchor="middle"
+            fontSize="3.8"
+            fontWeight="700"
+            fill="#FFFFFF"
+            className="select-none pointer-events-none"
+          >
+            {owner.nickname.slice(0, 14)}
+          </text>
+        )}
       </g>
     );
   };
 
   return (
-    <div className="relative w-[min(100%,calc(100dvh-135px))] max-w-[760px] mx-auto aspect-square rounded-2xl overflow-hidden border border-white/15 bg-[#0F172A] shadow-[0_18px_55px_rgba(0,0,0,0.6)]">
-      <svg viewBox="0 0 150 150" className="w-full h-full block">
-        <defs>
-          <linearGradient id="grad-red" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#F43F5E" />
-            <stop offset="100%" stopColor="#BE123C" />
-          </linearGradient>
-          <linearGradient id="grad-green" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#22C55E" />
-            <stop offset="100%" stopColor="#15803D" />
-          </linearGradient>
-          <linearGradient id="grad-yellow" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#FACC15" />
-            <stop offset="100%" stopColor="#CA8A04" />
-          </linearGradient>
-          <linearGradient id="grad-blue" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#3B82F6" />
-            <stop offset="100%" stopColor="#1D4ED8" />
-          </linearGradient>
-        </defs>
+    <div className="w-full h-full flex items-center justify-center min-h-0">
+      <div className="w-full h-full max-w-full max-h-full aspect-[210/150] rounded-xl overflow-hidden border border-slate-700/80 bg-slate-950 shadow-[0_14px_40px_rgba(0,0,0,0.45)]">
+        <svg
+          viewBox={`0 0 ${BOARD_W} ${BOARD_H}`}
+          preserveAspectRatio="xMidYMid meet"
+          className="w-full h-full block"
+        >
+          {/* Clean neutral board base */}
+          <rect x={0} y={0} width={BOARD_W} height={BOARD_H} fill="#F8FAFC" />
 
-        {/* Dark board base */}
-        <rect x={0} y={0} width={150} height={150} fill="#0F172A" />
+          {/* Four Balanced Rectangular Home Zones */}
+          {renderHomeZone('red', 0, 0)}
+          {renderHomeZone('green', 120, 0)}
+          {renderHomeZone('yellow', 120, 90)}
+          {renderHomeZone('blue', 0, 90)}
 
-        {renderYard('red', 0, 0)}
-        {renderYard('green', 90, 0)}
-        {renderYard('yellow', 90, 90)}
-        {renderYard('blue', 0, 90)}
-
-        {/* 52 Outer Track Squares */}
-        {MAIN_TRACK_COORDS.map((coord, idx) => {
-          const x = coord.col * CELL;
-          const y = coord.row * CELL;
-          const startColor = getStartColor(idx);
-          const isStar = STAR_TRACK_INDICES.has(idx);
-          const arrow = HOME_ENTRY_ARROW[idx];
-
-          return (
-            <g key={`track-${idx}`}>
-              <rect
-                x={x}
-                y={y}
-                width={CELL}
-                height={CELL}
-                fill={
-                  startColor
-                    ? `url(#${DARK_LUDO_PALETTE[startColor].gradId})`
-                    : isStar
-                    ? '#1E293B'
-                    : '#161E31'
-                }
-                stroke="#29354D"
-                strokeWidth={0.45}
-              />
-              {startColor && (
-                <StarBadge
-                  cx={x + CELL / 2}
-                  cy={y + CELL / 2}
-                  fill="rgba(255,255,255,0.28)"
-                  stroke="#FFFFFF"
-                />
-              )}
-              {isStar && (
-                <StarBadge
-                  cx={x + CELL / 2}
-                  cy={y + CELL / 2}
-                  fill="rgba(148,163,184,0.25)"
-                  stroke="#94A3B8"
-                />
-              )}
-              {arrow && (
-                <text
-                  x={x + CELL / 2}
-                  y={y + CELL / 2 + 1.9}
-                  textAnchor="middle"
-                  fontSize="5.4"
-                  fontWeight="800"
-                  fill={DARK_LUDO_PALETTE[arrow.color].fill}
-                  className="select-none pointer-events-none"
-                >
-                  {arrow.symbol}
-                </text>
-              )}
-            </g>
-          );
-        })}
-
-        {/* 4 Colored Home Stretches */}
-        {(['red', 'green', 'yellow', 'blue'] as LudoColor[]).map((color) =>
-          HOME_STRETCH_COORDS[color].map((coord, idx) => (
-            <rect
-              key={`home-${color}-${idx}`}
-              x={coord.col * CELL}
-              y={coord.row * CELL}
-              width={CELL}
-              height={CELL}
-              fill={`url(#${DARK_LUDO_PALETTE[color].gradId})`}
-              fillOpacity={0.88}
-              stroke="#0F172A"
-              strokeWidth={0.45}
-            />
-          ))
-        )}
-
-        {/* Center Finish Pinwheel */}
-        <g>
-          <polygon
-            points="60,60 75,75 60,90"
-            fill="url(#grad-red)"
-            stroke="#0F172A"
-            strokeWidth={0.6}
-          />
-          <polygon
-            points="60,60 90,60 75,75"
-            fill="url(#grad-green)"
-            stroke="#0F172A"
-            strokeWidth={0.6}
-          />
-          <polygon
-            points="90,60 90,90 75,75"
-            fill="url(#grad-yellow)"
-            stroke="#0F172A"
-            strokeWidth={0.6}
-          />
-          <polygon
-            points="60,90 90,90 75,75"
-            fill="url(#grad-blue)"
-            stroke="#0F172A"
-            strokeWidth={0.6}
-          />
-          <circle
-            cx={75}
-            cy={75}
-            r={3.5}
-            fill="#0F172A"
-            fillOpacity={0.75}
-            stroke="rgba(255,255,255,0.4)"
-            strokeWidth={0.45}
-          />
-          <text
-            x={75}
-            y={76.5}
-            textAnchor="middle"
-            fontSize="3.8"
-            className="select-none pointer-events-none"
-          >
-            👑
-          </text>
-        </g>
-
-        {/* Target Landing Preview */}
-        {previewCoord && (
-          <circle
-            cx={previewCoord.x}
-            cy={previewCoord.y}
-            r={4}
-            fill={COLOR_THEME[previewCoord.color].fill}
-            fillOpacity={0.3}
-            stroke="#FFFFFF"
-            strokeWidth={0.85}
-            strokeDasharray="1.8 1.2"
-            className="pointer-events-none"
-          />
-        )}
-
-        {/* Glossy Pawn Pin Tokens */}
-        {Array.from(tokenGroups.values()).flatMap((group) =>
-          group.map((item, idx) => {
-            const palette = DARK_LUDO_PALETTE[item.color];
-            const isStacked = group.length > 1;
-            const offset = isStacked ? STACK_OFFSETS[idx % 4]! : { dx: 0, dy: 0 };
-            const tokenScale = isStacked ? 0.78 : 1;
-            const cx = item.x + offset.dx;
-            const cy = item.y + offset.dy;
+          {/* 52 Outer Playable Track Cells */}
+          {MAIN_TRACK_COORDS.map((coord, idx) => {
+            const { x, y, w, h } = getCellRect(coord.row, coord.col);
+            const cx = x + w / 2;
+            const cy = y + h / 2;
+            const startColor = getStartColor(idx);
+            const isStar = STAR_TRACK_INDICES.has(idx);
+            const arrow = HOME_ENTRY_ARROW[idx];
 
             return (
-              <motion.g
-                key={`token-${item.playerId}-${item.tokenId}`}
-                initial={false}
-                animate={{
-                  x: cx,
-                  y: item.isMovable ? [cy, cy - 1.1, cy] : cy,
-                  scale: item.isMovable ? tokenScale * 1.12 : tokenScale,
-                }}
-                transition={
-                  item.isMovable
-                    ? {
-                        x: { type: 'spring', stiffness: 420, damping: 28 },
-                        y: { repeat: Infinity, duration: 0.9, ease: 'easeInOut' },
-                      }
-                    : { type: 'spring', stiffness: 420, damping: 28 }
-                }
-                onClick={() => {
-                  if (item.isMovable) {
-                    setHoveredTokenId(null);
-                    onMoveToken(item.tokenId);
+              <g key={`track-${idx}`}>
+                <rect
+                  x={x}
+                  y={y}
+                  width={w}
+                  height={h}
+                  fill={
+                    startColor
+                      ? COLOR_THEME[startColor].fill
+                      : isStar
+                      ? '#E2E8F0'
+                      : '#FFFFFF'
                   }
-                }}
-                onMouseEnter={() => {
-                  if (item.isMovable) setHoveredTokenId(item.tokenId);
-                }}
-                onMouseLeave={() => {
-                  if (hoveredTokenId === item.tokenId) setHoveredTokenId(null);
-                }}
-                style={{ cursor: item.isMovable ? 'pointer' : 'default' }}
-              >
-                {item.isMovable && (
-                  <circle
-                    cx={0}
-                    cy={-1.5}
-                    r={5.5}
-                    fill="none"
+                  stroke="#CBD5E1"
+                  strokeWidth={0.4}
+                />
+                {startColor && (
+                  <StarIcon
+                    cx={cx}
+                    cy={cy}
+                    fill="rgba(255,255,255,0.28)"
                     stroke="#FFFFFF"
-                    strokeWidth={0.9}
-                    strokeDasharray="2.2 1.4"
                   />
                 )}
-                <ellipse
-                  cx={0}
-                  cy={3.2}
-                  rx={2.5}
-                  ry={0.95}
-                  fill="#000000"
-                  fillOpacity={0.45}
-                />
-                <path
-                  d="M 0 3.1 C -2.8 0.3 -3.7 -1.6 -3.7 -3.1 A 3.7 3.7 0 1 1 3.7 -3.1 C 3.7 -1.6 2.8 0.3 0 3.1 Z"
-                  fill="#FFFFFF"
-                  stroke="#0F172A"
-                  strokeWidth={0.6}
-                />
-                <circle
-                  cx={0}
-                  cy={-3.1}
-                  r={2.3}
-                  fill={`url(#${palette.gradId})`}
-                  stroke={palette.dark}
+                {isStar && (
+                  <StarIcon
+                    cx={cx}
+                    cy={cy}
+                    fill="#94A3B8"
+                    stroke="#475569"
+                  />
+                )}
+                {arrow && (
+                  <text
+                    x={cx}
+                    y={cy + 1.9}
+                    textAnchor="middle"
+                    fontSize="5.4"
+                    fontWeight="800"
+                    fill={COLOR_THEME[arrow.color].dark}
+                    className="select-none pointer-events-none"
+                  >
+                    {arrow.symbol}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+
+          {/* 4 Colored Home Paths */}
+          {(['red', 'green', 'yellow', 'blue'] as LudoColor[]).map((color) =>
+            HOME_STRETCH_COORDS[color].map((coord, idx) => {
+              const { x, y, w, h } = getCellRect(coord.row, coord.col);
+              return (
+                <rect
+                  key={`home-${color}-${idx}`}
+                  x={x}
+                  y={y}
+                  width={w}
+                  height={h}
+                  fill={COLOR_THEME[color].fill}
+                  fillOpacity={0.9}
+                  stroke="#FFFFFF"
                   strokeWidth={0.45}
                 />
-                <circle
-                  cx={-0.75}
-                  cy={-3.9}
-                  r={0.68}
-                  fill="#FFFFFF"
-                  fillOpacity={0.85}
-                />
-              </motion.g>
-            );
-          })
-        )}
-      </svg>
+              );
+            })
+          )}
 
-      {/* Corner Lobby Overlays (Avatar + Name + White Dice inside each yard) */}
-      {children}
+          {/* Prominent Center Finish Area (90..120, 60..90) */}
+          <g>
+            <polygon
+              points="90,60 105,75 90,90"
+              fill={COLOR_THEME.red.fill}
+              stroke="#FFFFFF"
+              strokeWidth={0.6}
+            />
+            <polygon
+              points="90,60 120,60 105,75"
+              fill={COLOR_THEME.green.fill}
+              stroke="#FFFFFF"
+              strokeWidth={0.6}
+            />
+            <polygon
+              points="120,60 120,90 105,75"
+              fill={COLOR_THEME.yellow.fill}
+              stroke="#FFFFFF"
+              strokeWidth={0.6}
+            />
+            <polygon
+              points="90,90 120,90 105,75"
+              fill={COLOR_THEME.blue.fill}
+              stroke="#FFFFFF"
+              strokeWidth={0.6}
+            />
+            <rect
+              x={90}
+              y={60}
+              width={30}
+              height={30}
+              fill="none"
+              stroke="#0F172A"
+              strokeWidth={0.55}
+            />
+            <circle
+              cx={105}
+              cy={75}
+              r={4.2}
+              fill="#0F172A"
+              fillOpacity={0.85}
+              stroke="#FFFFFF"
+              strokeWidth={0.6}
+            />
+            <text
+              x={105}
+              y={76.5}
+              textAnchor="middle"
+              fontSize="4.2"
+              className="select-none pointer-events-none"
+            >
+              👑
+            </text>
+          </g>
+
+          {/* Target Move Preview */}
+          {previewPt && (
+            <circle
+              cx={previewPt.x}
+              cy={previewPt.y}
+              r={4}
+              fill={COLOR_THEME[previewPt.color].fill}
+              fillOpacity={0.25}
+              stroke="#FF6248"
+              strokeWidth={0.9}
+              strokeDasharray="1.8 1.2"
+              className="pointer-events-none"
+            />
+          )}
+
+          {/* Vector Ludo Tokens (isotropic 1:1 circles & pins) */}
+          {Array.from(tokenGroups.values()).flatMap((group) =>
+            group.map((item, idx) => {
+              const theme = COLOR_THEME[item.color];
+              const isStacked = group.length > 1;
+              const offset = isStacked ? STACK_OFFSETS[idx % 4]! : { dx: 0, dy: 0 };
+              const scale = isStacked ? 0.8 : 1;
+              const cx = item.x + offset.dx;
+              const cy = item.y + offset.dy;
+
+              return (
+                <motion.g
+                  key={`token-${item.playerId}-${item.tokenId}`}
+                  initial={false}
+                  animate={{
+                    x: cx,
+                    y: item.isMovable ? [cy, cy - 1, cy] : cy,
+                    scale: item.isMovable ? scale * 1.12 : scale,
+                  }}
+                  transition={
+                    item.isMovable
+                      ? {
+                          x: { type: 'spring', stiffness: 420, damping: 28 },
+                          y: { repeat: Infinity, duration: 0.9, ease: 'easeInOut' },
+                        }
+                      : { type: 'spring', stiffness: 420, damping: 28 }
+                  }
+                  onClick={() => {
+                    if (item.isMovable) {
+                      setHoveredTokenId(null);
+                      onMoveToken(item.tokenId);
+                    }
+                  }}
+                  onMouseEnter={() => {
+                    if (item.isMovable) setHoveredTokenId(item.tokenId);
+                  }}
+                  onMouseLeave={() => {
+                    if (hoveredTokenId === item.tokenId) setHoveredTokenId(null);
+                  }}
+                  style={{ cursor: item.isMovable ? 'pointer' : 'default' }}
+                >
+                  {item.isMovable && (
+                    <circle
+                      cx={0}
+                      cy={0}
+                      r={5.3}
+                      fill="none"
+                      stroke="#FF6248"
+                      strokeWidth={1.1}
+                      strokeDasharray="2.2 1.2"
+                    />
+                  )}
+                  {/* Subtle drop shadow */}
+                  <circle cx={0} cy={0.7} r={3.6} fill="#0F172A" fillOpacity={0.28} />
+                  {/* Crisp outer ring */}
+                  <circle
+                    cx={0}
+                    cy={0}
+                    r={3.6}
+                    fill="#FFFFFF"
+                    stroke="#0F172A"
+                    strokeWidth={0.65}
+                  />
+                  {/* Colored pawn body */}
+                  <circle
+                    cx={0}
+                    cy={0}
+                    r={2.6}
+                    fill={theme.fill}
+                    stroke={theme.dark}
+                    strokeWidth={0.45}
+                  />
+                  {/* Inner center pip */}
+                  <circle cx={0} cy={0} r={0.95} fill="#FFFFFF" fillOpacity={0.85} />
+                </motion.g>
+              );
+            })
+          )}
+        </svg>
+      </div>
     </div>
   );
 }

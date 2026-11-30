@@ -5,6 +5,53 @@ export interface GridCoord {
   col: number;
 }
 
+export interface Point2D {
+  x: number;
+  y: number;
+}
+
+/**
+ * Widescreen rectangular 15x15 Ludo grid (210 x 150 SVG units):
+ * - Left wing (cols 0..5): 6 columns x 15 units = 90 wide
+ * - Center spine (cols 6..8): 3 columns x 10 units = 30 wide
+ * - Right wing (cols 9..14): 6 columns x 15 units = 90 wide
+ * - 15 rows x 10 units = 150 tall
+ * Every token is rendered in isotropic SVG units centered in its cell.
+ */
+export const BOARD_W = 210;
+export const BOARD_H = 150;
+export const ROW_H = 10;
+
+export const COL_WIDTHS = [
+  15, 15, 15, 15, 15, 15, // 0..5 (90)
+  10, 10, 10,             // 6..8 (30)
+  15, 15, 15, 15, 15, 15, // 9..14 (90)
+] as const;
+
+export const COL_X: number[] = COL_WIDTHS.reduce<number[]>((acc, w, idx) => {
+  acc.push(idx === 0 ? 0 : acc[idx - 1]! + COL_WIDTHS[idx - 1]!);
+  return acc;
+}, []);
+
+export function getCellRect(row: number, col: number): {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+} {
+  return {
+    x: COL_X[col]!,
+    y: row * ROW_H,
+    w: COL_WIDTHS[col]!,
+    h: ROW_H,
+  };
+}
+
+export function getCellCenter(row: number, col: number): Point2D {
+  const { x, y, w, h } = getCellRect(row, col);
+  return { x: x + w / 2, y: y + h / 2 };
+}
+
 export const START_OFFSET: Record<LudoColor, number> = {
   red: 0,
   green: 13,
@@ -20,42 +67,47 @@ export const COLOR_THEME: Record<
   {
     name: string;
     fill: string;
-    light: string;
+    dark: string;
+    soft: string;
     border: string;
-    ring: string;
+    badgeBg: string;
     text: string;
   }
 > = {
   red: {
     name: 'Red',
     fill: '#EF4444',
-    light: '#FEE2E2',
-    border: '#B91C1C',
-    ring: 'ring-red-400',
+    dark: '#B91C1C',
+    soft: '#FEE2E2',
+    border: '#DC2626',
+    badgeBg: 'bg-red-500/15',
     text: 'text-red-400',
   },
   green: {
     name: 'Green',
     fill: '#22C55E',
-    light: '#DCFCE7',
-    border: '#15803D',
-    ring: 'ring-green-400',
-    text: 'text-green-400',
+    dark: '#15803D',
+    soft: '#DCFCE7',
+    border: '#16A34A',
+    badgeBg: 'bg-emerald-500/15',
+    text: 'text-emerald-400',
   },
   yellow: {
     name: 'Yellow',
     fill: '#EAB308',
-    light: '#FEF9C3',
-    border: '#A16207',
-    ring: 'ring-yellow-400',
-    text: 'text-yellow-400',
+    dark: '#A16207',
+    soft: '#FEF9C3',
+    border: '#CA8A04',
+    badgeBg: 'bg-amber-500/15',
+    text: 'text-amber-400',
   },
   blue: {
     name: 'Blue',
     fill: '#3B82F6',
-    light: '#DBEAFE',
-    border: '#1D4ED8',
-    ring: 'ring-blue-400',
+    dark: '#1D4ED8',
+    soft: '#DBEAFE',
+    border: '#2563EB',
+    badgeBg: 'bg-blue-500/15',
     text: 'text-blue-400',
   },
 };
@@ -159,54 +211,58 @@ export const HOME_STRETCH_COORDS: Record<LudoColor, GridCoord[]> = {
   ],
 };
 
-export const YARD_TOKEN_SLOTS: Record<LudoColor, GridCoord[]> = {
+/** Exact SVG points inside each 90 x 60 rectangular corner home zone */
+export const YARD_TOKEN_POINTS: Record<LudoColor, Point2D[]> = {
   red: [
-    { row: 2.65, col: 1.8 },
-    { row: 2.65, col: 4.2 },
-    { row: 4.45, col: 1.8 },
-    { row: 4.45, col: 4.2 },
+    { x: 28, y: 19 },
+    { x: 62, y: 19 },
+    { x: 28, y: 41 },
+    { x: 62, y: 41 },
   ],
   green: [
-    { row: 2.65, col: 10.8 },
-    { row: 2.65, col: 13.2 },
-    { row: 4.45, col: 10.8 },
-    { row: 4.45, col: 13.2 },
+    { x: 148, y: 19 },
+    { x: 182, y: 19 },
+    { x: 148, y: 41 },
+    { x: 182, y: 41 },
   ],
   yellow: [
-    { row: 11.65, col: 10.8 },
-    { row: 11.65, col: 13.2 },
-    { row: 13.45, col: 10.8 },
-    { row: 13.45, col: 13.2 },
+    { x: 148, y: 109 },
+    { x: 182, y: 109 },
+    { x: 148, y: 131 },
+    { x: 182, y: 131 },
   ],
   blue: [
-    { row: 11.65, col: 1.8 },
-    { row: 11.65, col: 4.2 },
-    { row: 13.45, col: 1.8 },
-    { row: 13.45, col: 4.2 },
+    { x: 28, y: 109 },
+    { x: 62, y: 109 },
+    { x: 28, y: 131 },
+    { x: 62, y: 131 },
   ],
 };
 
-export const HOME_FINISH_COORDS: Record<LudoColor, GridCoord> = {
-  red: { row: 7, col: 6.25 },
-  green: { row: 6.25, col: 7 },
-  yellow: { row: 7, col: 7.75 },
-  blue: { row: 7.75, col: 7 },
+/** Center finish triangle centroids inside (90..120, 60..90) */
+export const HOME_FINISH_POINTS: Record<LudoColor, Point2D> = {
+  red: { x: 96.5, y: 75 },
+  green: { x: 105, y: 66.5 },
+  yellow: { x: 113.5, y: 75 },
+  blue: { x: 105, y: 83.5 },
 };
 
-export function getTokenBoardCoord(
+export function getTokenPixelCoord(
   color: LudoColor,
   tokenId: number,
   progress: number
-): GridCoord {
+): Point2D {
   if (progress < 0) {
-    return YARD_TOKEN_SLOTS[color][tokenId] ?? YARD_TOKEN_SLOTS[color][0]!;
+    return YARD_TOKEN_POINTS[color][tokenId] ?? YARD_TOKEN_POINTS[color][0]!;
   }
   if (progress <= 50) {
     const idx = (START_OFFSET[color] + progress) % 52;
-    return MAIN_TRACK_COORDS[idx]!;
+    const coord = MAIN_TRACK_COORDS[idx]!;
+    return getCellCenter(coord.row, coord.col);
   }
   if (progress <= 55) {
-    return HOME_STRETCH_COORDS[color][progress - 51]!;
+    const coord = HOME_STRETCH_COORDS[color][progress - 51]!;
+    return getCellCenter(coord.row, coord.col);
   }
-  return HOME_FINISH_COORDS[color];
+  return HOME_FINISH_POINTS[color];
 }

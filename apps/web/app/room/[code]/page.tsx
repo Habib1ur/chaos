@@ -404,6 +404,7 @@ export default function RoomPage() {
   const isHost = room.hostId === playerId;
   const me = room.players.find((p) => p.id === playerId);
   const selectedGameMeta = GAME_CATALOG.find((g) => g.id === room.selectedGame);
+  const isLudoPlaying = room.status === 'playing' && gameState?.gameId === 'ludo';
   const socket = getChaosSocket();
 
   const startGame = () => {
@@ -416,12 +417,22 @@ export default function RoomPage() {
   return (
     <VoiceProvider>
       <div
-        className={`max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6 ${
-          voiceActive ? 'pb-28' : ''
-        }`}
+        className={
+          isLudoPlaying
+            ? `w-full max-w-none px-2.5 sm:px-4 py-2 lg:h-[calc(100dvh-64px)] lg:overflow-hidden flex flex-col gap-2 ${
+                voiceActive ? 'pb-24 lg:pb-2' : ''
+              }`
+            : `max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6 ${
+                voiceActive ? 'pb-28' : ''
+              }`
+        }
       >
         {/* Zone 1: Room Header */}
-        <div className="arcade-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+        <div
+          className={`arcade-card flex flex-wrap items-center justify-between gap-3 shrink-0 ${
+            isLudoPlaying ? 'px-3 py-2 sm:px-4 sm:py-2.5' : 'p-4 sm:p-5 gap-4'
+          }`}
+        >
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="font-display font-bold text-xl sm:text-2xl text-arcade-text">
@@ -566,11 +577,20 @@ export default function RoomPage() {
         </div>
 
         {/* Main Layout */}
-        <div className="grid lg:grid-cols-12 gap-6 items-start">
+        <div
+          className={
+            isLudoPlaying
+              ? 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_clamp(300px,24vw,390px)] gap-3 lg:flex-1 lg:min-h-0'
+              : 'grid lg:grid-cols-12 gap-6 items-start'
+          }
+        >
           {/* Zone 2: Main Stage / Lobby Arena */}
           <div
-            className={`lg:col-span-8 min-w-0 flex-col gap-6 ${mobileTab === 'stage' ? 'flex' : 'hidden lg:flex'
-              }`}
+            className={`${
+              isLudoPlaying
+                ? 'min-w-0 flex-col gap-2 lg:h-full lg:min-h-0'
+                : 'lg:col-span-8 min-w-0 flex-col gap-6'
+            } ${mobileTab === 'stage' ? 'flex' : 'hidden lg:flex'}`}
           >
             {/* Mobile Quick Reactions Strip */}
             <div className="lg:hidden flex items-center justify-between gap-1 px-3 py-2 rounded-card bg-arcade-surface border border-arcade-border overflow-x-auto">
@@ -594,7 +614,11 @@ export default function RoomPage() {
             {room.status === 'results' && results ? (
               <ResultsView results={results} isHost={isHost} />
             ) : room.status === 'playing' && gameState ? (
-              <div className="relative rounded-container arcade-scanlines">
+              <div
+                className={`relative rounded-container arcade-scanlines ${
+                  isLudoPlaying ? 'lg:flex-1 lg:min-h-0' : ''
+                }`}
+              >
                 {gameState.gameId === 'truth-dare' && (
                   <TruthDareView room={room} state={gameState} playerId={playerId} />
                 )}
@@ -959,8 +983,11 @@ export default function RoomPage() {
 
           {/* Zone 3: Sticky Right Sidebar (Full-Height Chat with Players Tab) */}
           <div
-            className={`lg:col-span-4 min-w-0 flex-col gap-3 lg:sticky lg:top-4 lg:h-[calc(100vh-2.5rem)] ${mobileTab === 'stage' ? 'hidden lg:flex' : 'flex'
-              }`}
+            className={`${
+              isLudoPlaying
+                ? 'min-w-0 flex-col gap-2.5 lg:h-full lg:min-h-0 lg:border-l lg:border-white/10 lg:pl-3'
+                : 'lg:col-span-4 min-w-0 flex-col gap-3 lg:sticky lg:top-4 lg:h-[calc(100vh-2.5rem)]'
+            } ${mobileTab === 'stage' ? 'hidden lg:flex' : 'flex'}`}
           >
             {/* Desktop Sidebar Switcher (Chat gets full height by default) */}
             <div className="hidden lg:grid grid-cols-2 gap-1.5 p-1.5 rounded-card bg-arcade-bg-secondary border border-arcade-border shrink-0">
