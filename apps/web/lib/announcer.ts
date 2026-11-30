@@ -167,20 +167,11 @@ export function enqueueAnnouncement(item: QueuedAnnouncement) {
   processNext();
 }
 
-const ENTRY_CALLOUTS = [
-  (name: string) => `Yo! ${name} just entered the arena!`,
-  (name: string) => `Watch out! ${name} entered the arena!`,
-  (name: string) => `Let's go! ${name} just stepped into the arena!`,
-];
-let entryCalloutIdx = 0;
-
 export function announceArenaEntry(nickname: string) {
   const clean = nickname.trim();
   if (!clean) return;
-  const buildLine = ENTRY_CALLOUTS[entryCalloutIdx % ENTRY_CALLOUTS.length]!;
-  entryCalloutIdx += 1;
   enqueueAnnouncement({
-    text: buildLine(clean),
+    text: `${clean} entered the arena`,
     stinger: 'arena',
     kind: 'entry',
   });
