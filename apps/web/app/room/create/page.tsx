@@ -131,7 +131,7 @@ function CreateRoomPanel() {
             </button>
           </div>
 
-          <div className="grid grid-cols-6 sm:grid-cols-12 gap-1.5">
+          <div className="grid grid-cols-4 sm:grid-cols-8 gap-2.5">
             {AVATAR_PRESETS.map((a) => (
               <button
                 key={a.id}
@@ -139,9 +139,9 @@ function CreateRoomPanel() {
                 onClick={() => setAvatarId(a.id)}
                 title={a.label}
                 aria-label={a.label}
-                className={`h-10 rounded-btn flex items-center justify-center text-lg transition-all ${
+                className={`h-14 rounded-btn flex items-center justify-center text-2xl sm:text-3xl transition-all ${
                   avatarId === a.id
-                    ? 'ring-2 ring-arcade-orange bg-arcade-surface-hover scale-105'
+                    ? 'ring-2 ring-arcade-orange bg-arcade-surface-hover scale-105 shadow-glow'
                     : 'bg-arcade-bg-secondary border border-arcade-border hover:border-white/20'
                 }`}
               >
