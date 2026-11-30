@@ -11,6 +11,7 @@ import { getChaosSocket } from '@/lib/socket';
 
 const DEFAULT_SETTINGS: ImposterSettings = {
   mode: 'classic',
+  clueMode: 'text',
   imposterCount: 'auto',
   clueRounds: 2,
   clueDurationSeconds: 30,
@@ -50,6 +51,33 @@ export function ImposterLobbySettings({
         <span className="font-mono text-[11px] text-arcade-text-muted">
           Recommended: {recommended} Imposter{recommended > 1 ? 's' : ''} for {playerCount} players
         </span>
+      </div>
+
+      {/* Clue Mode: Typed vs Voice */}
+      <div className="space-y-2">
+        <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
+          Clue Mode
+        </span>
+        <div className="grid grid-cols-2 gap-2">
+          {[
+            { v: 'text' as const, label: '✍️ Typed Clues', desc: 'Players type clues on screen' },
+            { v: 'voice' as const, label: '🎤 Voice Mode', desc: 'Speak clues live in voice chat' },
+          ].map((m) => (
+            <button
+              key={m.v}
+              type="button"
+              onClick={() => update({ clueMode: m.v })}
+              className={`p-2.5 rounded-btn border text-left transition-all ${
+                s.clueMode === m.v
+                  ? 'border-arcade-orange bg-arcade-orange/15 text-arcade-text'
+                  : 'border-arcade-border bg-arcade-surface text-arcade-text-secondary hover:border-white/25'
+              }`}
+            >
+              <p className="font-display font-bold text-xs sm:text-sm">{m.label}</p>
+              <p className="text-[11px] text-arcade-text-muted">{m.desc}</p>
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Mode & Imposter Count */}

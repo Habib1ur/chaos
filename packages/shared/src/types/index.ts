@@ -267,6 +267,7 @@ export interface PartyGameState {
 }
 
 export type ImposterMode = 'classic' | 'undercover' | 'spy';
+export type ImposterClueMode = 'text' | 'voice';
 
 export type ImposterPhase =
   | 'ROLE_ASSIGNMENT'
@@ -280,6 +281,7 @@ export type ImposterPhase =
 
 export interface ImposterSettings {
   mode: ImposterMode;
+  clueMode: ImposterClueMode;
   imposterCount: 'auto' | 1 | 2 | 3;
   clueRounds: 1 | 2 | 3;
   clueDurationSeconds: 20 | 30 | 45;
@@ -324,6 +326,7 @@ export interface ImposterAward {
 export interface ImposterState {
   gameId: 'imposter';
   mode: ImposterMode;
+  clueMode: ImposterClueMode;
   phase: ImposterPhase;
   round: number;
   totalClueRounds: number;

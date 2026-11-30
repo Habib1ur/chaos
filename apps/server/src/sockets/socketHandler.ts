@@ -212,6 +212,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         ? {
             ...(ctx.internal.state.settings.imposterSettings ?? {
               mode: 'classic' as const,
+              clueMode: 'text' as const,
               imposterCount: 'auto' as const,
               clueRounds: 2 as const,
               clueDurationSeconds: 30 as const,

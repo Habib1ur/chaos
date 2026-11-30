@@ -1,13 +1,16 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  ArrowRight,
   CheckCircle2,
   Eye,
   EyeOff,
   Lock,
   MessageSquare,
+  Mic,
+  MicOff,
   Send,
   ShieldAlert,
   Skull,
@@ -21,6 +24,7 @@ import { getChaosSocket } from '@/lib/socket';
 import { chaosSound } from '@/lib/sound';
 import { announceMoment } from '@/lib/announcer';
 import { useVoiceStore } from '@/stores/useVoiceStore';
+import { useVoice } from '@/components/voice/VoiceProvider';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
 import { CountdownTimer } from '@/components/shared/CountdownTimer';
 import { ConfettiBurst } from '@/components/shared/ConfettiBurst';
@@ -39,6 +43,10 @@ export function ImposterView({
   const socket = getChaosSocket();
   const isHost = room.hostId === playerId;
   const voiceParticipants = useVoiceStore((s) => s.participants);
+  const voiceStatus = useVoiceStore((s) => s.status);
+  const isVoiceMuted = useVoiceStore((s) => s.isMuted);
+  const { joinVoice, toggleMute } = useVoice();
+  const autoMutedOnElimRef = useRef(false);
 
   const [roleRevealed, setRoleRevealed] = useState(false);
   const [clueText, setClueText] = useState('');
@@ -47,8 +55,26 @@ export function ImposterView({
   const [error, setError] = useState<string | null>(null);
 
   const isEliminated = state.eliminatedPlayerIds.includes(playerId);
+  const isVoiceMode = state.clueMode === 'voice';
   const isMyTurn = state.phase === 'CLUE_PHASE' && state.currentTurnPlayerId === playerId;
   const currentSpeaker = room.players.find((p) => p.id === state.currentTurnPlayerId);
+
+  // Auto-mute eliminated players in Voice Mode so they don't accidentally spoil the word
+  useEffect(() => {
+    if (
+      isVoiceMode &&
+      isEliminated &&
+      voiceStatus === 'connected' &&
+      !isVoiceMuted &&
+      !autoMutedOnElimRef.current
+    ) {
+      autoMutedOnElimRef.current = true;
+      toggleMute();
+    }
+    if (!isEliminated) {
+      autoMutedOnElimRef.current = false;
+    }
+  }, [isVoiceMode, isEliminated, voiceStatus, isVoiceMuted, toggleMute]);
 
   useEffect(() => {
     if (state.phase === 'ELIMINATION_PHASE') {
@@ -136,6 +162,11 @@ export function ImposterView({
             <span className="font-mono text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-btn bg-arcade-orange/20 text-arcade-orange">
               🕵️‍♂️ Imposter · {state.categoryLabel}
             </span>
+            {isVoiceMode && (
+              <span className="font-mono text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-btn bg-arcade-lime/20 text-arcade-lime inline-flex items-center gap-1">
+                <Mic className="w-3.5 h-3.5" /> Voice Mode
+              </span>
+            )}
             {isEliminated && (
               <span className="font-mono text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-btn bg-arcade-error/20 text-arcade-error inline-flex items-center gap-1">
                 <Skull className="w-3.5 h-3.5" /> Spectating
@@ -151,6 +182,30 @@ export function ImposterView({
             </span>
           </div>
         </div>
+
+        {/* Voice Mode Prompts */}
+        {isVoiceMode && voiceStatus === 'disconnected' && state.phase !== 'RESULTS_PHASE' && (
+          <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-btn bg-arcade-lime/10 border border-arcade-lime/40">
+            <span className="text-xs font-semibold text-arcade-text">
+              🎤 Voice Mode is active — hop into room voice to speak your clues!
+            </span>
+            <button
+              type="button"
+              onClick={() => void joinVoice()}
+              className="arcade-btn-primary text-xs px-3 py-1.5 min-h-[36px] shrink-0"
+            >
+              <Mic className="w-3.5 h-3.5" />
+              <span>Join Voice</span>
+            </button>
+          </div>
+        )}
+
+        {isVoiceMode && isEliminated && state.phase !== 'RESULTS_PHASE' && (
+          <div className="p-3 rounded-btn bg-arcade-error/15 border border-arcade-error/40 text-xs font-semibold text-arcade-error flex items-center gap-2">
+            <MicOff className="w-4 h-4 shrink-0" />
+            <span>You&apos;ve been eliminated — stay quiet so you don&apos;t spoil the secret word!</span>
+          </div>
+        )}
 
         {/* Private Role Reminder Pill (after Role Assignment, hidden by default, tap to peek) */}
         {privateState && state.phase !== 'ROLE_ASSIGNMENT' && state.phase !== 'RESULTS_PHASE' && (
@@ -314,8 +369,78 @@ export function ImposterView({
               })}
             </div>
 
-            {/* Active Clue Input or Waiting Banner */}
-            {isMyTurn ? (
+            {/* Active Clue Input / Voice Turn or Waiting Banner */}
+            {isVoiceMode ? (
+              isMyTurn ? (
+                <div className="p-4 sm:p-5 rounded-card bg-arcade-lime/15 border-2 border-arcade-lime space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-display font-bold text-base sm:text-lg text-arcade-text flex items-center gap-2">
+                      <Mic className="w-5 h-5 text-arcade-lime animate-pulse" />
+                      <span>Your Turn! Speak Your Clue Out Loud</span>
+                    </span>
+                    <span className="font-mono text-[11px] font-bold text-arcade-lime uppercase">
+                      Voice Mode
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-arcade-text-secondary">
+                    Say one word or short clue in voice chat, then tap <strong>Done Speaking</strong>.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {voiceStatus === 'connected' && isVoiceMuted && (
+                      <button
+                        type="button"
+                        onClick={toggleMute}
+                        className="arcade-btn-secondary border-arcade-lime/60 text-arcade-lime"
+                      >
+                        <Mic className="w-4 h-4" />
+                        <span>Unmute Mic</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => emitAction('finish-clue-turn', undefined, () => chaosSound.click())}
+                      className="arcade-btn-primary"
+                    >
+                      <span>Done Speaking</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-4 rounded-card bg-arcade-bg-secondary border border-arcade-border flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    {currentSpeaker && (
+                      <AvatarBadge
+                        avatarId={currentSpeaker.avatarId}
+                        size="md"
+                        isSpeaking={Boolean(
+                          voiceParticipants.find((v) => v.playerId === currentSpeaker.id)?.isSpeaking &&
+                            !voiceParticipants.find((v) => v.playerId === currentSpeaker.id)?.isMuted
+                        )}
+                      />
+                    )}
+                    <div>
+                      <p className="font-display font-bold text-sm text-arcade-text">
+                        Listening to {currentSpeaker?.nickname ?? 'Player'}...
+                      </p>
+                      <p className="text-xs text-arcade-text-secondary">
+                        They are speaking their clue out loud in voice chat.
+                      </p>
+                    </div>
+                  </div>
+                  {isHost && (
+                    <button
+                      type="button"
+                      onClick={() => emitAction('finish-clue-turn')}
+                      className="arcade-btn-secondary text-xs px-3 py-2 shrink-0"
+                    >
+                      <span>Next Turn</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              )
+            ) : isMyTurn ? (
               <form
                 onSubmit={submitClue}
                 className="p-4 sm:p-5 rounded-card bg-arcade-orange/10 border-2 border-arcade-orange space-y-3"

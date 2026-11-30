@@ -15,6 +15,7 @@ import { sanitizeText } from '../../utils/moderation';
 
 const DEFAULT_IMPOSTER_SETTINGS: ImposterSettings = {
   mode: 'classic',
+  clueMode: 'text',
   imposterCount: 'auto',
   clueRounds: 2,
   clueDurationSeconds: 30,
@@ -189,6 +190,7 @@ export class ImposterEngine implements GameEngine<ImposterState> {
     return {
       gameId: 'imposter',
       mode: this.settings.mode,
+      clueMode: this.settings.clueMode,
       phase: this.phase,
       round: this.round,
       totalClueRounds: this.settings.clueRounds,
@@ -613,6 +615,37 @@ export class ImposterEngine implements GameEngine<ImposterState> {
 
     if (action === 'submit-clue') {
       return this.handleClueSubmission(ctx, playerId, data);
+    }
+
+    if (action === 'finish-clue-turn') {
+      if (this.phase !== 'CLUE_PHASE' || this.settings.clueMode !== 'voice') {
+        return { ok: false, error: 'Voice clue turn is not active.' };
+      }
+      const currentTurnPlayerId = this.turnOrder[this.currentTurnIndex];
+      const caller = ctx.players.find((p) => p.id === playerId);
+      if (currentTurnPlayerId !== playerId && !caller?.isHost) {
+        return { ok: false, error: 'Only the current speaker or host can advance the turn.' };
+      }
+      const speaker = ctx.players.find((p) => p.id === currentTurnPlayerId);
+      if (speaker) {
+        const alreadyLogged = this.clues.some(
+          (c) => c.round === this.round && c.playerId === speaker.id
+        );
+        if (!alreadyLogged) {
+          this.clues.push({
+            id: `clue-${crypto.randomUUID().slice(0, 8)}`,
+            round: this.round,
+            playerId: speaker.id,
+            playerName: speaker.nickname,
+            avatarId: speaker.avatarId,
+            clue: '🎤 Spoken aloud',
+            skipped: false,
+            submittedAt: Date.now(),
+          });
+        }
+      }
+      this.advanceClueTurn(ctx);
+      return { ok: true };
     }
 
     if (action === 'proceed-to-vote') {

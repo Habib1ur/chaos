@@ -226,6 +226,31 @@ describe('IMPOSTER Multiplayer Integration', () => {
       expect(latestState!.winningTeam).toBe('innocents');
       expect(latestState!.secretWord).toBe(innocents[0]![1].secretWord);
       expect(latestState!.revealedRoles?.[imposterId]).toBe('imposter');
+
+      // Rematch in Voice Mode
+      await new Promise<void>((r) =>
+        host.emit('room:settings:update', { imposterSettings: { clueMode: 'voice' } }, () => r())
+      );
+      await new Promise<void>((r) => host.emit('game:start', () => r()));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(latestState!.clueMode).toBe('voice');
+      expect(latestState!.phase).toBe('ROLE_ASSIGNMENT');
+
+      await new Promise<void>((r) => host.emit('game:action', { action: 'confirm-role' }, () => r()));
+      await new Promise<void>((r) => p2.emit('game:action', { action: 'confirm-role' }, () => r()));
+      await new Promise<void>((r) => p3.emit('game:action', { action: 'confirm-role' }, () => r()));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(latestState!.phase).toBe('CLUE_PHASE');
+
+      for (const turnId of latestState!.turnOrder) {
+        const turnRes = await new Promise<{ ok: boolean }>((resolve) => {
+          socketById[turnId]!.emit('game:action', { action: 'finish-clue-turn' }, resolve);
+        });
+        expect(turnRes.ok).toBe(true);
+      }
+      await new Promise((r) => setTimeout(r, 50));
+      expect(latestState!.phase).toBe('DISCUSSION_PHASE');
+      expect(latestState!.clues.every((c) => c.clue === '🎤 Spoken aloud')).toBe(true);
     } finally {
       host.disconnect();
       p2.disconnect();

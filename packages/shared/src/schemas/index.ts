@@ -46,6 +46,7 @@ const imposterCategoryValues = [
 
 export const imposterSettingsSchema = z.object({
   mode: z.enum(['classic', 'undercover', 'spy']).default('classic'),
+  clueMode: z.enum(['text', 'voice']).default('text'),
   imposterCount: z.union([z.literal('auto'), z.literal(1), z.literal(2), z.literal(3)]).default('auto'),
   clueRounds: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(2),
   clueDurationSeconds: z.union([z.literal(20), z.literal(30), z.literal(45)]).default(30),
