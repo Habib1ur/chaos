@@ -683,6 +683,23 @@ export default function RoomPage() {
                   </div>
                 </div>
 
+                {/* Host Start Game Button (right after Player Arena) */}
+                {isHost && (
+                  <button
+                    type="button"
+                    onClick={startGame}
+                    disabled={!socketConnected}
+                    className="arcade-btn-primary w-full py-4 text-base sm:text-lg"
+                  >
+                    <Play className="w-5 h-5" />
+                    <span>
+                      {room.players.length < (selectedGameMeta?.minPlayers ?? 2)
+                        ? `NEED ${selectedGameMeta?.minPlayers ?? 2}+ PLAYERS TO START`
+                        : `START ${selectedGameMeta?.name.toUpperCase()}`}
+                    </span>
+                  </button>
+                )}
+
                 {/* Arcade Host Controls */}
                 {isHost && (
                   <div className="arcade-card p-5 sm:p-7 space-y-6 bg-arcade-bg-secondary">
@@ -893,20 +910,6 @@ export default function RoomPage() {
                         Lock room
                       </label>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={startGame}
-                      disabled={!socketConnected}
-                      className="arcade-btn-primary w-full py-4 text-base"
-                    >
-                      <Play className="w-5 h-5" />
-                      <span>
-                        {room.players.length < (selectedGameMeta?.minPlayers ?? 2)
-                          ? `NEED ${selectedGameMeta?.minPlayers ?? 2}+ PLAYERS TO START`
-                          : `START ${selectedGameMeta?.name.toUpperCase()}`}
-                      </span>
-                    </button>
                   </div>
                 )}
               </div>
