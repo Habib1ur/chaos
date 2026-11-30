@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono, Space_Grotesk } from 'next/font/google';
 import './globals.css';
 import { Providers } from '@/components/layout/Providers';
@@ -26,10 +26,32 @@ const jetbrainsMono = JetBrains_Mono({
   display: 'swap',
 });
 
+export const viewport: Viewport = {
+  themeColor: '#101014',
+};
+
 export const metadata: Metadata = {
-  title: 'CHAOS — Friends. Secrets. Zero Chill.',
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://chaos.habib.ninja'),
+  title: {
+    default: 'CHAOS — Friends. Secrets. Zero Chill.',
+    template: '%s | CHAOS',
+  },
   description:
-    'Midnight Arcade multiplayer party gaming platform. Create a private room, invite friends, and play King’s Truth or Dare, Who Said That?, and 9 more party games.',
+    'Midnight Arcade multiplayer party gaming platform. Create a private room, invite friends, and play Imposter, King’s Truth or Dare, Who Said That?, and 9 more party games with live voice chat.',
+  openGraph: {
+    type: 'website',
+    siteName: 'CHAOS',
+    title: 'CHAOS — Friends. Secrets. Zero Chill.',
+    description:
+      'Create a private room, drop the code in group chat, and play 12 real-time party games with live voice chat—zero downloads, zero sign-ups.',
+    url: '/',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'CHAOS — Friends. Secrets. Zero Chill.',
+    description:
+      'Create a private room, drop the code in group chat, and play 12 real-time party games with live voice chat.',
+  },
 };
 
 export default function RootLayout({
