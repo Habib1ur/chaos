@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import type { LudoColor, LudoState } from '@chaos/shared';
 import {
@@ -14,36 +15,53 @@ import {
 
 const CELL = 10;
 
-function getTrackSquareColor(index: number): string {
-  if (index === START_OFFSET.red) return COLOR_THEME.red.fill;
-  if (index === START_OFFSET.green) return COLOR_THEME.green.fill;
-  if (index === START_OFFSET.yellow) return COLOR_THEME.yellow.fill;
-  if (index === START_OFFSET.blue) return COLOR_THEME.blue.fill;
-  if (STAR_TRACK_INDICES.has(index)) return '#334155';
-  return '#1E293B';
+const LUDO_KING_COLORS: Record<LudoColor, { bg: string; dark: string; pad: string }> = {
+  red: { bg: '#E11D48', dark: '#9F1239', pad: '#FB7185' },
+  green: { bg: '#16A34A', dark: '#166534', pad: '#4ADE80' },
+  yellow: { bg: '#EAB308', dark: '#A16207', pad: '#FDE047' },
+  blue: { bg: '#2563EB', dark: '#1E40AF', pad: '#60A5FA' },
+};
+
+const HOME_ENTRY_ARROW: Record<number, { symbol: string; color: LudoColor }> = {
+  50: { symbol: '→', color: 'red' },
+  11: { symbol: '↓', color: 'green' },
+  24: { symbol: '←', color: 'yellow' },
+  37: { symbol: '↑', color: 'blue' },
+};
+
+function getStartColor(index: number): LudoColor | null {
+  if (index === START_OFFSET.red) return 'red';
+  if (index === START_OFFSET.green) return 'green';
+  if (index === START_OFFSET.yellow) return 'yellow';
+  if (index === START_OFFSET.blue) return 'blue';
+  return null;
 }
 
-function StarMark({ cx, cy }: { cx: number; cy: number }) {
+function StarOutline({ cx, cy, stroke }: { cx: number; cy: number; stroke: string }) {
+  // 5-point star centered at (cx, cy), outer radius 3.3, inner radius 1.45
+  const points: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? 3.4 : 1.45;
+    const angle = (Math.PI / 5) * i - Math.PI / 2;
+    points.push(`${(cx + r * Math.cos(angle)).toFixed(2)},${(cy + r * Math.sin(angle)).toFixed(2)}`);
+  }
   return (
-    <text
-      x={cx}
-      y={cy + 1.8}
-      textAnchor="middle"
-      fontSize="5.4"
-      fill="#F8FAFC"
-      opacity={0.75}
-      className="select-none pointer-events-none"
-    >
-      ★
-    </text>
+    <polygon
+      points={points.join(' ')}
+      fill="none"
+      stroke={stroke}
+      strokeWidth={0.75}
+      strokeLinejoin="round"
+      className="pointer-events-none"
+    />
   );
 }
 
 const STACK_OFFSETS: Array<{ dx: number; dy: number }> = [
-  { dx: -1.7, dy: -1.7 },
-  { dx: 1.7, dy: -1.7 },
-  { dx: -1.7, dy: 1.7 },
-  { dx: 1.7, dy: 1.7 },
+  { dx: -1.8, dy: -1.3 },
+  { dx: 1.8, dy: -1.3 },
+  { dx: -1.8, dy: 1.6 },
+  { dx: 1.8, dy: 1.6 },
 ];
 
 export function LudoBoard({
@@ -55,6 +73,7 @@ export function LudoBoard({
   myPlayerId: string;
   onMoveToken: (tokenId: number) => void;
 }) {
+  const [hoveredTokenId, setHoveredTokenId] = useState<number | null>(null);
   const isMyTurnToMove =
     state.phase === 'moving' && state.activePlayerId === myPlayerId;
 
@@ -97,14 +116,27 @@ export function LudoBoard({
     }
   }
 
-  const renderYard = (
-    color: LudoColor,
-    x: number,
-    y: number
-  ) => {
-    const theme = COLOR_THEME[color];
+  // Optional target preview coordinate when hovering a movable token
+  let previewCoord: { x: number; y: number; color: LudoColor } | null = null;
+  if (isMyTurnToMove && hoveredTokenId !== null && state.diceValue !== null) {
+    const me = state.players.find((p) => p.playerId === myPlayerId);
+    const tok = me?.tokens.find((t) => t.id === hoveredTokenId);
+    if (me && tok && state.movableTokenIds.includes(tok.id)) {
+      const targetProgress = tok.progress === -1 ? 0 : tok.progress + state.diceValue;
+      const coord = getTokenBoardCoord(me.color, tok.id, targetProgress);
+      previewCoord = {
+        x: coord.col * CELL + CELL / 2,
+        y: coord.row * CELL + CELL / 2,
+        color: me.color,
+      };
+    }
+  }
+
+  const renderYard = (color: LudoColor, x: number, y: number) => {
+    const palette = LUDO_KING_COLORS[color];
     const owner = state.players.find((p) => p.color === color);
-    const isActiveTurn = owner?.playerId === state.activePlayerId && state.phase !== 'finished';
+    const isActiveTurn =
+      owner?.playerId === state.activePlayerId && state.phase !== 'finished';
 
     return (
       <g key={`yard-${color}`}>
@@ -113,55 +145,53 @@ export function LudoBoard({
           y={y}
           width={60}
           height={60}
-          rx={3}
-          fill={theme.fill}
-          fillOpacity={0.9}
-          stroke={isActiveTurn ? '#FFFFFF' : '#0F172A'}
-          strokeWidth={isActiveTurn ? 1.4 : 0.8}
+          fill={palette.bg}
+          stroke="#0F172A"
+          strokeWidth={0.6}
         />
+        {isActiveTurn && (
+          <rect
+            x={x + 1}
+            y={y + 1}
+            width={58}
+            height={58}
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth={1.6}
+            strokeDasharray="4 2"
+          />
+        )}
+        {/* Bright white inner square like Ludo King */}
         <rect
-          x={x + 9}
-          y={y + 9}
-          width={42}
-          height={42}
-          rx={5}
-          fill="#0F172A"
-          fillOpacity={0.82}
+          x={x + 10}
+          y={y + 10}
+          width={40}
+          height={40}
+          rx={3.5}
+          fill="#FFFFFF"
+          stroke={palette.dark}
+          strokeWidth={0.6}
         />
         {YARD_TOKEN_SLOTS[color].map((slot, idx) => (
           <circle
             key={`slot-${color}-${idx}`}
             cx={slot.col * CELL + CELL / 2}
             cy={slot.row * CELL + CELL / 2}
-            r={4.2}
-            fill={theme.fill}
-            fillOpacity={0.28}
-            stroke={theme.fill}
-            strokeWidth={0.6}
+            r={4.6}
+            fill={palette.bg}
+            stroke={palette.dark}
+            strokeWidth={0.5}
           />
         ))}
-        {owner && (
-          <text
-            x={x + 30}
-            y={y + 56.5}
-            textAnchor="middle"
-            fontSize="4.1"
-            fontWeight="700"
-            fill="#FFFFFF"
-            className="select-none pointer-events-none"
-          >
-            {owner.nickname.slice(0, 12)}
-          </text>
-        )}
       </g>
     );
   };
 
   return (
-    <div className="w-full max-w-[540px] mx-auto aspect-square rounded-2xl overflow-hidden border-2 border-white/15 bg-slate-950 shadow-2xl">
+    <div className="w-full max-w-[660px] mx-auto aspect-square rounded-2xl overflow-hidden border-[3px] border-amber-400/70 bg-white shadow-[0_16px_50px_rgba(0,0,0,0.55)]">
       <svg viewBox="0 0 150 150" className="w-full h-full block">
-        {/* Background */}
-        <rect x={0} y={0} width={150} height={150} fill="#0F172A" />
+        {/* Crisp white board base */}
+        <rect x={0} y={0} width={150} height={150} fill="#FFFFFF" />
 
         {/* 4 Corner Yards */}
         {renderYard('red', 0, 0)}
@@ -173,13 +203,9 @@ export function LudoBoard({
         {MAIN_TRACK_COORDS.map((coord, idx) => {
           const x = coord.col * CELL;
           const y = coord.row * CELL;
-          const fill = getTrackSquareColor(idx);
-          const isStart =
-            idx === START_OFFSET.red ||
-            idx === START_OFFSET.green ||
-            idx === START_OFFSET.yellow ||
-            idx === START_OFFSET.blue;
+          const startColor = getStartColor(idx);
           const isStar = STAR_TRACK_INDICES.has(idx);
+          const arrow = HOME_ENTRY_ARROW[idx];
 
           return (
             <g key={`track-${idx}`}>
@@ -188,12 +214,29 @@ export function LudoBoard({
                 y={y}
                 width={CELL}
                 height={CELL}
-                fill={fill}
-                fillOpacity={isStart ? 0.85 : 1}
-                stroke="#0F172A"
-                strokeWidth={0.55}
+                fill={startColor ? LUDO_KING_COLORS[startColor].bg : '#FFFFFF'}
+                stroke="#94A3B8"
+                strokeWidth={0.4}
               />
-              {(isStar || isStart) && <StarMark cx={x + CELL / 2} cy={y + CELL / 2} />}
+              {startColor && (
+                <StarOutline cx={x + CELL / 2} cy={y + CELL / 2} stroke="#FFFFFF" />
+              )}
+              {isStar && (
+                <StarOutline cx={x + CELL / 2} cy={y + CELL / 2} stroke="#64748B" />
+              )}
+              {arrow && (
+                <text
+                  x={x + CELL / 2}
+                  y={y + CELL / 2 + 1.9}
+                  textAnchor="middle"
+                  fontSize="5.6"
+                  fontWeight="800"
+                  fill={LUDO_KING_COLORS[arrow.color].bg}
+                  className="select-none pointer-events-none"
+                >
+                  {arrow.symbol}
+                </text>
+              )}
             </g>
           );
         })}
@@ -207,40 +250,72 @@ export function LudoBoard({
               y={coord.row * CELL}
               width={CELL}
               height={CELL}
-              fill={COLOR_THEME[color].fill}
-              fillOpacity={0.78}
-              stroke="#0F172A"
-              strokeWidth={0.55}
+              fill={LUDO_KING_COLORS[color].bg}
+              stroke="#FFFFFF"
+              strokeWidth={0.45}
             />
           ))
         )}
 
         {/* Center 3x3 Finish Triangles */}
         <g>
-          <polygon points="60,60 75,75 60,90" fill={COLOR_THEME.red.fill} stroke="#0F172A" strokeWidth={0.6} />
-          <polygon points="60,60 90,60 75,75" fill={COLOR_THEME.green.fill} stroke="#0F172A" strokeWidth={0.6} />
-          <polygon points="90,60 90,90 75,75" fill={COLOR_THEME.yellow.fill} stroke="#0F172A" strokeWidth={0.6} />
-          <polygon points="60,90 90,90 75,75" fill={COLOR_THEME.blue.fill} stroke="#0F172A" strokeWidth={0.6} />
-          <circle cx={75} cy={75} r={5.2} fill="#0F172A" stroke="#FFFFFF" strokeWidth={0.6} />
-          <text
-            x={75}
-            y={76.8}
-            textAnchor="middle"
-            fontSize="4.8"
-            fill="#FACC15"
-            className="select-none pointer-events-none"
-          >
-            👑
-          </text>
+          <polygon
+            points="60,60 75,75 60,90"
+            fill={LUDO_KING_COLORS.red.bg}
+            stroke="#FFFFFF"
+            strokeWidth={0.6}
+          />
+          <polygon
+            points="60,60 90,60 75,75"
+            fill={LUDO_KING_COLORS.green.bg}
+            stroke="#FFFFFF"
+            strokeWidth={0.6}
+          />
+          <polygon
+            points="90,60 90,90 75,75"
+            fill={LUDO_KING_COLORS.yellow.bg}
+            stroke="#FFFFFF"
+            strokeWidth={0.6}
+          />
+          <polygon
+            points="60,90 90,90 75,75"
+            fill={LUDO_KING_COLORS.blue.bg}
+            stroke="#FFFFFF"
+            strokeWidth={0.6}
+          />
+          <rect
+            x={60}
+            y={60}
+            width={30}
+            height={30}
+            fill="none"
+            stroke="#0F172A"
+            strokeWidth={0.6}
+          />
         </g>
 
-        {/* Tokens */}
+        {/* Target Landing Preview */}
+        {previewCoord && (
+          <circle
+            cx={previewCoord.x}
+            cy={previewCoord.y}
+            r={4}
+            fill={COLOR_THEME[previewCoord.color].fill}
+            fillOpacity={0.25}
+            stroke={COLOR_THEME[previewCoord.color].border}
+            strokeWidth={0.9}
+            strokeDasharray="1.8 1.2"
+            className="pointer-events-none"
+          />
+        )}
+
+        {/* Pawn Pin Tokens */}
         {Array.from(tokenGroups.values()).flatMap((group) =>
           group.map((item, idx) => {
-            const theme = COLOR_THEME[item.color];
+            const palette = LUDO_KING_COLORS[item.color];
             const isStacked = group.length > 1;
             const offset = isStacked ? STACK_OFFSETS[idx % 4]! : { dx: 0, dy: 0 };
-            const radius = isStacked ? 2.75 : 3.55;
+            const tokenScale = isStacked ? 0.78 : 1;
             const cx = item.x + offset.dx;
             const cy = item.y + offset.dy;
 
@@ -248,40 +323,77 @@ export function LudoBoard({
               <motion.g
                 key={`token-${item.playerId}-${item.tokenId}`}
                 initial={false}
-                animate={{ x: cx, y: cy, scale: item.isMovable ? 1.12 : 1 }}
-                transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+                animate={{
+                  x: cx,
+                  y: item.isMovable ? [cy, cy - 1.1, cy] : cy,
+                  scale: item.isMovable ? tokenScale * 1.12 : tokenScale,
+                }}
+                transition={
+                  item.isMovable
+                    ? {
+                        x: { type: 'spring', stiffness: 320, damping: 24 },
+                        y: { repeat: Infinity, duration: 0.9, ease: 'easeInOut' },
+                      }
+                    : { type: 'spring', stiffness: 320, damping: 24 }
+                }
                 onClick={() => {
                   if (item.isMovable) {
+                    setHoveredTokenId(null);
                     onMoveToken(item.tokenId);
                   }
                 }}
+                onMouseEnter={() => {
+                  if (item.isMovable) setHoveredTokenId(item.tokenId);
+                }}
+                onMouseLeave={() => {
+                  if (hoveredTokenId === item.tokenId) setHoveredTokenId(null);
+                }}
                 style={{ cursor: item.isMovable ? 'pointer' : 'default' }}
               >
+                {/* Movable Halo Ring */}
                 {item.isMovable && (
                   <circle
                     cx={0}
-                    cy={0}
-                    r={radius + 1.5}
+                    cy={-1.5}
+                    r={5.4}
                     fill="none"
-                    stroke="#FFFFFF"
+                    stroke="#0F172A"
                     strokeWidth={0.9}
-                    strokeDasharray="2 1.2"
+                    strokeDasharray="2.2 1.4"
                   />
                 )}
-                <circle
+                {/* Ground Shadow */}
+                <ellipse
                   cx={0}
-                  cy={0}
-                  r={radius}
-                  fill={theme.fill}
-                  stroke="#FFFFFF"
-                  strokeWidth={item.isMovable ? 1.1 : 0.75}
+                  cy={3.2}
+                  rx={2.5}
+                  ry={0.95}
+                  fill="#0F172A"
+                  fillOpacity={0.32}
                 />
+                {/* Outer White Teardrop Pin Body */}
+                <path
+                  d="M 0 3.1 C -2.8 0.3 -3.7 -1.6 -3.7 -3.1 A 3.7 3.7 0 1 1 3.7 -3.1 C 3.7 -1.6 2.8 0.3 0 3.1 Z"
+                  fill="#FFFFFF"
+                  stroke="#0F172A"
+                  strokeWidth={0.65}
+                />
+                {/* Colored Inner Pin Gem */}
                 <circle
                   cx={0}
-                  cy={0}
-                  r={radius * 0.45}
+                  cy={-3.1}
+                  r={2.25}
+                  fill={palette.bg}
+                  stroke={palette.dark}
+                  strokeWidth={0.4}
+                />
+                {/* Specular Gloss Highlight */}
+                <circle
+                  cx={-0.7}
+                  cy={-3.85}
+                  r={0.65}
                   fill="#FFFFFF"
-                  fillOpacity={0.85}
+                  fillOpacity={0.75}
                 />
               </motion.g>
             );

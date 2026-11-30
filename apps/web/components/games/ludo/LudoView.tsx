@@ -1,13 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Crown, Dices, ShieldCheck, Swords, Trophy } from 'lucide-react';
-import type { LudoState, RoomState } from '@chaos/shared';
+import { Crown, Dices, ShieldCheck, SkipForward, Swords, Trophy } from 'lucide-react';
+import type { LudoColor, LudoPlayerState, LudoState, RoomState } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
 import { chaosSound } from '@/lib/sound';
+import { AvatarBadge } from '@/components/shared/AvatarBadge';
 import { LudoBoard } from './LudoBoard';
-import { COLOR_THEME } from './ludoGeometry';
 
 const DICE_PIPS: Record<number, number[]> = {
   1: [4],
@@ -18,18 +18,179 @@ const DICE_PIPS: Record<number, number[]> = {
   6: [0, 2, 3, 5, 6, 8],
 };
 
-function DiceFace({ value }: { value: number | null }) {
+const POD_THEME: Record<
+  LudoColor,
+  { border: string; bg: string; diceBg: string; diceBorder: string; badge: string }
+> = {
+  red: {
+    border: 'border-rose-500/60',
+    bg: 'from-rose-950/80 to-slate-900/90',
+    diceBg: 'bg-rose-500',
+    diceBorder: 'border-rose-300',
+    badge: 'bg-rose-500',
+  },
+  green: {
+    border: 'border-emerald-500/60',
+    bg: 'from-emerald-950/80 to-slate-900/90',
+    diceBg: 'bg-emerald-500',
+    diceBorder: 'border-emerald-300',
+    badge: 'bg-emerald-500',
+  },
+  yellow: {
+    border: 'border-amber-400/60',
+    bg: 'from-amber-950/80 to-slate-900/90',
+    diceBg: 'bg-amber-400',
+    diceBorder: 'border-amber-200',
+    badge: 'bg-amber-400',
+  },
+  blue: {
+    border: 'border-blue-500/60',
+    bg: 'from-blue-950/80 to-slate-900/90',
+    diceBg: 'bg-blue-500',
+    diceBorder: 'border-blue-300',
+    badge: 'bg-blue-500',
+  },
+};
+
+function DiceBox({
+  value,
+  color,
+  tumbling,
+  canRoll,
+  onRoll,
+}: {
+  value: number | null;
+  color: LudoColor;
+  tumbling: boolean;
+  canRoll: boolean;
+  onRoll: () => void;
+}) {
+  const theme = POD_THEME[color];
   const pips = value ? (DICE_PIPS[value] ?? []) : [];
+
   return (
-    <div className="w-14 h-14 rounded-xl bg-white text-slate-900 shadow-lg border-2 border-slate-200 p-2 grid grid-cols-3 grid-rows-3 place-items-center">
-      {Array.from({ length: 9 }).map((_, idx) => (
-        <span
-          key={idx}
-          className={`w-2.5 h-2.5 rounded-full transition-opacity ${
-            pips.includes(idx) ? 'bg-slate-900 opacity-100' : 'opacity-0'
+    <motion.button
+      type="button"
+      disabled={!canRoll}
+      onClick={onRoll}
+      animate={
+        tumbling
+          ? { rotate: [0, 90, 180, 270, 360], scale: [1, 1.16, 0.94, 1.12, 1] }
+          : canRoll
+          ? { scale: [1, 1.06, 1] }
+          : { rotate: 0, scale: 1 }
+      }
+      transition={
+        tumbling
+          ? { duration: 0.36, ease: 'easeInOut' }
+          : canRoll
+          ? { repeat: Infinity, duration: 1.1, ease: 'easeInOut' }
+          : { duration: 0.15 }
+      }
+      className={`relative w-12 h-12 sm:w-14 sm:h-14 rounded-xl border-2 ${theme.diceBg} ${theme.diceBorder} shadow-lg p-2 grid grid-cols-3 grid-rows-3 place-items-center shrink-0 transition-shadow ${
+        canRoll
+          ? 'cursor-pointer ring-2 ring-white shadow-[0_0_20px_rgba(255,255,255,0.45)]'
+          : 'cursor-default opacity-95'
+      }`}
+      title={canRoll ? 'Tap to Roll Dice' : undefined}
+    >
+      {value ? (
+        Array.from({ length: 9 }).map((_, idx) => (
+          <span
+            key={idx}
+            className={`w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full transition-opacity ${
+              pips.includes(idx)
+                ? color === 'yellow'
+                  ? 'bg-slate-900 opacity-100'
+                  : 'bg-white opacity-100'
+                : 'opacity-0'
+            }`}
+          />
+        ))
+      ) : (
+        <Dices
+          className={`col-span-3 row-span-3 w-6 h-6 ${
+            color === 'yellow' ? 'text-slate-900' : 'text-white'
           }`}
         />
-      ))}
+      )}
+    </motion.button>
+  );
+}
+
+function PlayerPod({
+  player,
+  color,
+  align,
+  isActive,
+  isMe,
+  canRoll,
+  diceValue,
+  tumbling,
+  onRoll,
+}: {
+  player: LudoPlayerState | undefined;
+  color: LudoColor;
+  align: 'left' | 'right';
+  isActive: boolean;
+  isMe: boolean;
+  canRoll: boolean;
+  diceValue: number | null;
+  tumbling: boolean;
+  onRoll: () => void;
+}) {
+  const theme = POD_THEME[color];
+
+  if (!player) {
+    return (
+      <div className="rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2 flex items-center justify-center text-[11px] text-white/25 min-h-[60px]">
+        Empty Seat
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`rounded-2xl border-2 bg-gradient-to-br ${theme.bg} ${
+        isActive ? 'border-white shadow-[0_0_18px_rgba(255,255,255,0.22)]' : theme.border
+      } px-2.5 py-2 sm:px-3.5 sm:py-2.5 flex items-center gap-2.5 min-h-[64px] transition-all ${
+        align === 'right' ? 'flex-row-reverse text-right' : ''
+      }`}
+    >
+      <AvatarBadge avatarId={player.avatarId} size="sm" />
+
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5 justify-start">
+          <p className="text-xs sm:text-sm font-bold text-white truncate w-full">
+            {player.nickname}
+            {isMe ? ' (You)' : ''}
+          </p>
+        </div>
+        <div
+          className={`flex items-center gap-2.5 text-[11px] text-white/75 mt-0.5 ${
+            align === 'right' ? 'justify-end' : 'justify-start'
+          }`}
+        >
+          <span className="inline-flex items-center gap-1" title="Tokens Home">
+            <ShieldCheck className="w-3 h-3 text-emerald-400" />
+            {player.finishedCount}/4
+          </span>
+          <span className="inline-flex items-center gap-1" title="Captures">
+            <Swords className="w-3 h-3 text-amber-400" />
+            {player.captures}
+          </span>
+        </div>
+      </div>
+
+      {isActive && (
+        <DiceBox
+          value={diceValue}
+          color={color}
+          tumbling={tumbling}
+          canRoll={canRoll}
+          onRoll={onRoll}
+        />
+      )}
     </div>
   );
 }
@@ -50,8 +211,50 @@ export function LudoView({
   const isMyTurn = state.activePlayerId === playerId;
   const winner = state.players.find((p) => p.playerId === state.winnerId);
 
-  const [isRolling, setIsRolling] = useState(false);
+  const [tumbling, setTumbling] = useState(false);
+  const [displayDice, setDisplayDice] = useState<number | null>(state.diceValue);
   const [actionError, setActionError] = useState<string | null>(null);
+  const prevRollRef = useRef(state.rollCount);
+  const prevEventRef = useRef(state.lastEvent);
+
+  // Tumble animation & dice sound whenever ANY player rolls
+  useEffect(() => {
+    if (state.rollCount > prevRollRef.current) {
+      prevRollRef.current = state.rollCount;
+      chaosSound.diceRoll();
+      setTumbling(true);
+
+      let ticks = 0;
+      const interval = setInterval(() => {
+        ticks += 1;
+        setDisplayDice(((ticks * 2 + Math.floor(Math.random() * 5)) % 6) + 1);
+        if (ticks >= 5) {
+          clearInterval(interval);
+          setDisplayDice(state.diceValue);
+          setTumbling(false);
+        }
+      }, 65);
+
+      return () => clearInterval(interval);
+    }
+    setDisplayDice(state.diceValue);
+  }, [state.rollCount, state.diceValue]);
+
+  // Play capture / home / victory / hop sound on state events
+  useEffect(() => {
+    if (state.lastEvent && state.lastEvent !== prevEventRef.current) {
+      prevEventRef.current = state.lastEvent;
+      if (state.phase === 'finished') {
+        chaosSound.victory();
+      } else if (state.lastEvent.includes('captured')) {
+        chaosSound.capture();
+      } else if (state.lastEvent.includes('got a token home')) {
+        chaosSound.crown();
+      } else if (state.lastEvent.includes('moved') || state.lastEvent.includes('deployed')) {
+        chaosSound.tokenHop();
+      }
+    }
+  }, [state.lastEvent, state.phase]);
 
   const emitAction = (action: string, data?: unknown) => {
     setActionError(null);
@@ -63,198 +266,162 @@ export function LudoView({
   };
 
   const handleRoll = () => {
-    if (!isMyTurn || state.phase !== 'rolling' || isRolling) return;
-    setIsRolling(true);
-    chaosSound.click();
+    if (!isMyTurn || state.phase !== 'rolling' || tumbling) return;
     emitAction('roll');
-    setTimeout(() => setIsRolling(false), 350);
   };
 
   const handleMoveToken = (tokenId: number) => {
     if (!isMyTurn || state.phase !== 'moving') return;
-    chaosSound.reveal();
     emitAction('move', { tokenId });
   };
 
-  return (
-    <div className="space-y-4">
-      <div className="arcade-card p-4 sm:p-6 space-y-5">
-        {/* Header & Turn Status */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-arcade-lime/15 text-arcade-lime">
-              Ludo • {state.players.length} Players
-            </span>
-            {!myLudoPlayer && (
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-white/10 text-arcade-text-secondary">
-                Spectating
-              </span>
-            )}
-          </div>
+  const byColor = (color: LudoColor) => state.players.find((p) => p.color === color);
+  const canIRoll = isMyTurn && state.phase === 'rolling' && !tumbling;
 
-          {activePlayer && state.phase !== 'finished' && (
-            <div className="flex items-center gap-2 text-sm font-semibold">
-              <span
-                className="w-3 h-3 rounded-full inline-block ring-2 ring-white/40"
-                style={{ backgroundColor: COLOR_THEME[activePlayer.color].fill }}
-              />
-              <span>
-                {isMyTurn ? (
-                  <span className="text-arcade-lime">Your Turn!</span>
-                ) : (
-                  <span>{activePlayer.nickname}&apos;s Turn</span>
-                )}
-              </span>
-            </div>
+  return (
+    <div className="max-w-[700px] mx-auto space-y-2.5 sm:space-y-3">
+      {/* Compact Event & Turn Strip */}
+      <div className="rounded-xl bg-white/5 border border-white/10 px-3 py-2 flex items-center justify-between gap-2 text-xs sm:text-sm">
+        <span className="font-medium text-arcade-text-primary truncate">
+          {state.lastEvent ?? 'Match in progress'}
+        </span>
+        <div className="flex items-center gap-2 shrink-0">
+          {!myLudoPlayer && (
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-arcade-text-secondary">
+              Spectating
+            </span>
+          )}
+          {state.consecutiveSixes > 0 && (
+            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">
+              {state.consecutiveSixes}×6
+            </span>
           )}
         </div>
+      </div>
 
-        {/* Last Event Banner */}
-        {state.lastEvent && (
-          <div className="rounded-xl bg-white/5 border border-white/10 px-4 py-2.5 text-sm text-center font-medium text-arcade-text-primary">
-            {state.lastEvent}
-          </div>
-        )}
+      {actionError && (
+        <div className="rounded-xl bg-red-500/15 border border-red-500/30 px-3 py-1.5 text-xs text-red-300 text-center">
+          {actionError}
+        </div>
+      )}
 
-        {actionError && (
-          <div className="rounded-xl bg-red-500/15 border border-red-500/30 px-4 py-2 text-xs text-red-300 text-center">
-            {actionError}
-          </div>
-        )}
+      {/* Top 2 Player Pods: Red (Top-Left) & Green (Top-Right) */}
+      <div className="grid grid-cols-2 gap-2 sm:gap-3">
+        <PlayerPod
+          player={byColor('red')}
+          color="red"
+          align="left"
+          isActive={byColor('red')?.playerId === state.activePlayerId && state.phase !== 'finished'}
+          isMe={byColor('red')?.playerId === playerId}
+          canRoll={canIRoll && byColor('red')?.playerId === playerId}
+          diceValue={displayDice}
+          tumbling={tumbling}
+          onRoll={handleRoll}
+        />
+        <PlayerPod
+          player={byColor('green')}
+          color="green"
+          align="right"
+          isActive={byColor('green')?.playerId === state.activePlayerId && state.phase !== 'finished'}
+          isMe={byColor('green')?.playerId === playerId}
+          canRoll={canIRoll && byColor('green')?.playerId === playerId}
+          diceValue={displayDice}
+          tumbling={tumbling}
+          onRoll={handleRoll}
+        />
+      </div>
 
-        {/* Main Grid: Board + Controls */}
-        <div className="grid lg:grid-cols-[1fr_280px] gap-6 items-start">
-          <LudoBoard
-            state={state}
-            myPlayerId={playerId}
-            onMoveToken={handleMoveToken}
-          />
+      {/* Big Centerpiece Board */}
+      <LudoBoard
+        state={state}
+        myPlayerId={playerId}
+        onMoveToken={handleMoveToken}
+      />
 
-          <div className="space-y-4">
-            {/* Dice & Action Panel */}
-            {state.phase !== 'finished' ? (
-              <div className="rounded-2xl bg-white/5 border border-white/10 p-4 space-y-4 text-center">
-                <div className="flex items-center justify-center gap-4">
-                  <motion.div
-                    key={state.rollCount}
-                    initial={{ rotate: -20, scale: 0.85 }}
-                    animate={{ rotate: 0, scale: 1 }}
-                    transition={{ type: 'spring', stiffness: 300, damping: 18 }}
-                  >
-                    <DiceFace value={state.diceValue} />
-                  </motion.div>
-                </div>
+      {/* Bottom 2 Player Pods: Blue (Bottom-Left) & Yellow (Bottom-Right) */}
+      <div className="grid grid-cols-2 gap-2 sm:gap-3">
+        <PlayerPod
+          player={byColor('blue')}
+          color="blue"
+          align="left"
+          isActive={byColor('blue')?.playerId === state.activePlayerId && state.phase !== 'finished'}
+          isMe={byColor('blue')?.playerId === playerId}
+          canRoll={canIRoll && byColor('blue')?.playerId === playerId}
+          diceValue={displayDice}
+          tumbling={tumbling}
+          onRoll={handleRoll}
+        />
+        <PlayerPod
+          player={byColor('yellow')}
+          color="yellow"
+          align="right"
+          isActive={byColor('yellow')?.playerId === state.activePlayerId && state.phase !== 'finished'}
+          isMe={byColor('yellow')?.playerId === playerId}
+          canRoll={canIRoll && byColor('yellow')?.playerId === playerId}
+          diceValue={displayDice}
+          tumbling={tumbling}
+          onRoll={handleRoll}
+        />
+      </div>
 
-                {isMyTurn && state.phase === 'rolling' && (
-                  <button
-                    type="button"
-                    onClick={handleRoll}
-                    disabled={isRolling}
-                    className="btn-arcade btn-arcade-primary w-full justify-center gap-2 min-h-[48px]"
-                  >
-                    <Dices className="w-5 h-5" />
-                    <span>{isRolling ? 'Rolling...' : 'Roll Dice'}</span>
-                  </button>
-                )}
+      {/* Bottom Action Bar (Roll prompt / Move prompt / Host Skip / Winner) */}
+      {state.phase !== 'finished' ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          {canIRoll ? (
+            <button
+              type="button"
+              onClick={handleRoll}
+              className="btn-arcade btn-arcade-primary flex-1 justify-center gap-2 min-h-[46px]"
+            >
+              <Dices className="w-5 h-5" />
+              <span>Roll Dice</span>
+            </button>
+          ) : isMyTurn && state.phase === 'moving' ? (
+            <div className="flex-1 text-center py-2.5 px-4 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-sm font-bold text-emerald-300 animate-pulse">
+              Tap a bouncing pawn on the board to move {state.diceValue}!
+            </div>
+          ) : (
+            <div className="flex-1 text-center py-2 px-3 rounded-xl bg-white/5 text-xs sm:text-sm text-arcade-text-secondary">
+              Waiting for <span className="font-semibold text-white">{activePlayer?.nickname}</span>...
+            </div>
+          )}
 
-                {isMyTurn && state.phase === 'moving' && (
-                  <p className="text-xs font-semibold text-arcade-lime animate-pulse">
-                    Tap a glowing token on the board to move {state.diceValue}!
-                  </p>
-                )}
-
-                {!isMyTurn && activePlayer && (
-                  <div className="space-y-2.5">
-                    <p className="text-xs text-arcade-text-secondary">
-                      Waiting for {activePlayer.nickname} to{' '}
-                      {state.phase === 'rolling' ? 'roll the dice' : 'move a token'}...
-                    </p>
-                    {isHost && (
-                      <button
-                        type="button"
-                        onClick={() => emitAction('skip-turn')}
-                        className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-arcade-text-secondary hover:text-white transition-colors"
-                      >
-                        Skip Turn (Host)
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {state.consecutiveSixes > 0 && (
-                  <p className="text-[11px] text-amber-300 font-medium">
-                    🔥 {state.consecutiveSixes}× six{state.consecutiveSixes > 1 ? 'es' : ''} in a row (3 forfeits turn)
-                  </p>
-                )}
-              </div>
-            ) : (
-              <div className="rounded-2xl bg-gradient-to-br from-amber-500/20 to-arcade-purple/20 border border-amber-400/30 p-5 text-center space-y-3">
-                <Trophy className="w-10 h-10 text-amber-400 mx-auto" />
-                <div>
-                  <p className="text-xs uppercase tracking-wider text-amber-300 font-bold">
-                    Winner
-                  </p>
-                  <h3 className="text-xl font-extrabold text-white">
-                    {winner?.nickname ?? 'Champion'}
-                  </h3>
-                </div>
-                {isHost && (
-                  <button
-                    type="button"
-                    onClick={() => emitAction('finish')}
-                    className="btn-arcade btn-arcade-primary w-full justify-center gap-2"
-                  >
-                    <Crown className="w-4 h-4" />
-                    <span>View Final Results</span>
-                  </button>
-                )}
-              </div>
-            )}
-
-            {/* Player Standings */}
-            <div className="space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-arcade-text-secondary px-1">
-                Players
+          {isHost && !isMyTurn && (
+            <button
+              type="button"
+              onClick={() => emitAction('skip-turn')}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-arcade-text-secondary hover:text-white transition-colors"
+            >
+              <SkipForward className="w-3.5 h-3.5" />
+              <span>Skip Turn</span>
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="rounded-2xl bg-gradient-to-br from-amber-500/20 to-arcade-purple/20 border border-amber-400/40 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Trophy className="w-8 h-8 text-amber-400 shrink-0" />
+            <div>
+              <p className="text-[11px] uppercase tracking-wider text-amber-300 font-bold">
+                Ludo Winner
               </p>
-              {state.players.map((p) => {
-                const theme = COLOR_THEME[p.color];
-                const isTurn = p.playerId === state.activePlayerId && state.phase !== 'finished';
-                return (
-                  <div
-                    key={p.playerId}
-                    className={`rounded-xl px-3.5 py-2.5 border transition-colors flex items-center justify-between gap-2 ${
-                      isTurn
-                        ? 'bg-white/10 border-white/30'
-                        : 'bg-white/5 border-white/10'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className="w-3.5 h-3.5 rounded-full shrink-0"
-                        style={{ backgroundColor: theme.fill }}
-                      />
-                      <span className="text-sm font-semibold truncate">
-                        {p.nickname}
-                        {p.playerId === playerId ? ' (You)' : ''}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-3 text-xs text-arcade-text-secondary shrink-0">
-                      <span title="Tokens Home" className="inline-flex items-center gap-1">
-                        <ShieldCheck className="w-3.5 h-3.5 text-arcade-lime" />
-                        {p.finishedCount}/4
-                      </span>
-                      <span title="Captures" className="inline-flex items-center gap-1">
-                        <Swords className="w-3.5 h-3.5 text-arcade-orange" />
-                        {p.captures}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
+              <h3 className="text-lg font-extrabold text-white">
+                {winner?.nickname ?? 'Champion'}
+              </h3>
             </div>
           </div>
+          {isHost && (
+            <button
+              type="button"
+              onClick={() => emitAction('finish')}
+              className="btn-arcade btn-arcade-primary gap-2"
+            >
+              <Crown className="w-4 h-4" />
+              <span>View Final Results</span>
+            </button>
+          )}
         </div>
-      </div>
+      )}
     </div>
   );
 }
