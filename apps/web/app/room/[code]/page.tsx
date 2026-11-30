@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
@@ -42,20 +43,51 @@ import { useVoiceStore } from '@/stores/useVoiceStore';
 import { useToastStore } from '@/components/shared/Toast';
 import { ConfirmationDialog } from '@/components/shared/ConfirmationDialog';
 import { GameArtwork } from '@/components/shared/GameArtwork';
-import { AvatarBadge } from '@/components/shared/AvatarBadge';
+import { VoiceAvatarBadge } from '@/components/shared/AvatarBadge';
 import { RoomChat } from '@/components/room/RoomChat';
 import { FloatingReactions } from '@/components/room/FloatingReactions';
-import { LaunchCountdownOverlay } from '@/components/room/LaunchCountdownOverlay';
-import { QrInviteModal } from '@/components/room/QrInviteModal';
-import { ResultsView } from '@/components/room/ResultsView';
-import { TruthDareView } from '@/components/games/TruthDareView';
-import { KingsGameView } from '@/components/games/KingsGameView';
-import { WhoSaidThatView } from '@/components/games/WhoSaidThatView';
-import { PartyGameView } from '@/components/games/PartyGameView';
-import { ImposterView } from '@/components/games/imposter/ImposterView';
-import { ImposterLobbySettings } from '@/components/games/imposter/ImposterLobbySettings';
 import { VoiceProvider, useVoice } from '@/components/voice/VoiceProvider';
 import { VoiceFloatingBar } from '@/components/voice/VoiceFloatingBar';
+
+const LaunchCountdownOverlay = dynamic(
+  () => import('@/components/room/LaunchCountdownOverlay').then((m) => m.LaunchCountdownOverlay),
+  { ssr: false }
+);
+const QrInviteModal = dynamic(
+  () => import('@/components/room/QrInviteModal').then((m) => m.QrInviteModal),
+  { ssr: false }
+);
+const ResultsView = dynamic(
+  () => import('@/components/room/ResultsView').then((m) => m.ResultsView),
+  { ssr: false }
+);
+const TruthDareView = dynamic(
+  () => import('@/components/games/TruthDareView').then((m) => m.TruthDareView),
+  { ssr: false }
+);
+const KingsGameView = dynamic(
+  () => import('@/components/games/KingsGameView').then((m) => m.KingsGameView),
+  { ssr: false }
+);
+const WhoSaidThatView = dynamic(
+  () => import('@/components/games/WhoSaidThatView').then((m) => m.WhoSaidThatView),
+  { ssr: false }
+);
+const PartyGameView = dynamic(
+  () => import('@/components/games/PartyGameView').then((m) => m.PartyGameView),
+  { ssr: false }
+);
+const ImposterView = dynamic(
+  () => import('@/components/games/imposter/ImposterView').then((m) => m.ImposterView),
+  { ssr: false }
+);
+const ImposterLobbySettings = dynamic(
+  () =>
+    import('@/components/games/imposter/ImposterLobbySettings').then(
+      (m) => m.ImposterLobbySettings
+    ),
+  { ssr: false }
+);
 
 function RoomVoiceButton() {
   const { joinVoice, leaveVoice } = useVoice();
@@ -104,28 +136,25 @@ export default function RoomPage() {
   const router = useRouter();
   const code = (params.code || '').toUpperCase();
   const toast = useToastStore((s) => s.push);
-  const voiceParticipants = useVoiceStore((s) => s.participants);
-  const voiceStatus = useVoiceStore((s) => s.status);
+  const voiceActive = useVoiceStore((s) => s.status !== 'disconnected');
 
-  const {
-    room,
-    playerId,
-    gameState,
-    kingsPrivate,
-    imposterPrivate,
-    results,
-    soundEnabled,
-    setSession,
-    setRoom,
-    setGameState,
-    setKingsPrivate,
-    setImposterPrivate,
-    setResults,
-    addChatMessage,
-    addReaction,
-    toggleSound,
-    clearRoom,
-  } = useChaosStore();
+  const room = useChaosStore((s) => s.room);
+  const playerId = useChaosStore((s) => s.playerId);
+  const gameState = useChaosStore((s) => s.gameState);
+  const kingsPrivate = useChaosStore((s) => s.kingsPrivate);
+  const imposterPrivate = useChaosStore((s) => s.imposterPrivate);
+  const results = useChaosStore((s) => s.results);
+  const soundEnabled = useChaosStore((s) => s.soundEnabled);
+  const setSession = useChaosStore((s) => s.setSession);
+  const setRoom = useChaosStore((s) => s.setRoom);
+  const setGameState = useChaosStore((s) => s.setGameState);
+  const setKingsPrivate = useChaosStore((s) => s.setKingsPrivate);
+  const setImposterPrivate = useChaosStore((s) => s.setImposterPrivate);
+  const setResults = useChaosStore((s) => s.setResults);
+  const addChatMessage = useChaosStore((s) => s.addChatMessage);
+  const addReaction = useChaosStore((s) => s.addReaction);
+  const toggleSound = useChaosStore((s) => s.toggleSound);
+  const clearRoom = useChaosStore((s) => s.clearRoom);
 
   const [copied, setCopied] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
@@ -137,11 +166,8 @@ export default function RoomPage() {
   const [unreadChat, setUnreadChat] = useState(0);
   const [launchSplash, setLaunchSplash] = useState(false);
   const [avatarBubbles, setAvatarBubbles] = useState<Record<string, { id: string; text: string }>>({});
-  const chatMessages = useChaosStore((s) => s.chatMessages);
-  const reactions = useChaosStore((s) => s.reactions);
-  const chatCount = chatMessages.length;
-  const prevChatCountRef = useRef(chatCount);
-  const prevReactionCountRef = useRef(reactions.length);
+  const mobileTabRef = useRef(mobileTab);
+  mobileTabRef.current = mobileTab;
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
     description: string;
@@ -152,51 +178,59 @@ export default function RoomPage() {
   useEffect(() => {
     if (mobileTab === 'chat') {
       setUnreadChat(0);
-    } else if (chatCount > prevChatCountRef.current) {
-      setUnreadChat((c) => c + (chatCount - prevChatCountRef.current));
     }
-    if (chatCount > prevChatCountRef.current) {
-      const latest = chatMessages[chatCount - 1];
-      if (latest?.type === 'user' && latest.senderId) {
-        const sid = latest.senderId;
-        setAvatarBubbles((prev) => ({
-          ...prev,
-          [sid]: { id: latest.id, text: latest.content },
-        }));
-        setTimeout(() => {
-          setAvatarBubbles((prev) => {
-            if (prev[sid]?.id !== latest.id) return prev;
-            const copy = { ...prev };
-            delete copy[sid];
-            return copy;
-          });
-        }, 4200);
-      }
-    }
-    prevChatCountRef.current = chatCount;
-  }, [chatCount, chatMessages, mobileTab]);
+  }, [mobileTab]);
 
+  // Subscribe to chat/reactions without re-rendering RoomPage on every state slice change
   useEffect(() => {
-    if (reactions.length > prevReactionCountRef.current) {
-      const latest = reactions[reactions.length - 1];
-      if (latest?.playerId) {
-        const pid = latest.playerId;
-        setAvatarBubbles((prev) => ({
-          ...prev,
-          [pid]: { id: latest.id, text: latest.emoji },
-        }));
-        setTimeout(() => {
-          setAvatarBubbles((prev) => {
-            if (prev[pid]?.id !== latest.id) return prev;
-            const copy = { ...prev };
-            delete copy[pid];
-            return copy;
-          });
-        }, 3200);
+    let prevChatLen = useChaosStore.getState().chatMessages.length;
+    let prevRxLen = useChaosStore.getState().reactions.length;
+    return useChaosStore.subscribe((state) => {
+      if (state.chatMessages.length > prevChatLen) {
+        const delta = state.chatMessages.length - prevChatLen;
+        if (mobileTabRef.current !== 'chat') {
+          setUnreadChat((c) => c + delta);
+        }
+        const latest = state.chatMessages[state.chatMessages.length - 1];
+        if (latest?.type === 'user' && latest.senderId) {
+          const sid = latest.senderId;
+          setAvatarBubbles((prev) => ({
+            ...prev,
+            [sid]: { id: latest.id, text: latest.content },
+          }));
+          setTimeout(() => {
+            setAvatarBubbles((prev) => {
+              if (prev[sid]?.id !== latest.id) return prev;
+              const copy = { ...prev };
+              delete copy[sid];
+              return copy;
+            });
+          }, 4200);
+        }
       }
-    }
-    prevReactionCountRef.current = reactions.length;
-  }, [reactions]);
+      prevChatLen = state.chatMessages.length;
+
+      if (state.reactions.length > prevRxLen) {
+        const latest = state.reactions[state.reactions.length - 1];
+        if (latest?.playerId) {
+          const pid = latest.playerId;
+          setAvatarBubbles((prev) => ({
+            ...prev,
+            [pid]: { id: latest.id, text: latest.emoji },
+          }));
+          setTimeout(() => {
+            setAvatarBubbles((prev) => {
+              if (prev[pid]?.id !== latest.id) return prev;
+              const copy = { ...prev };
+              delete copy[pid];
+              return copy;
+            });
+          }, 3200);
+        }
+      }
+      prevRxLen = state.reactions.length;
+    });
+  }, []);
 
   useEffect(() => {
     if (!soundEnabled) clearAnnouncer();
@@ -378,8 +412,9 @@ export default function RoomPage() {
   return (
     <VoiceProvider>
       <div
-        className={`max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6 ${voiceStatus !== 'disconnected' ? 'pb-28' : ''
-          }`}
+        className={`max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6 ${
+          voiceActive ? 'pb-28' : ''
+        }`}
       >
         {/* Zone 1: Room Header */}
         <div className="arcade-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
@@ -630,7 +665,6 @@ export default function RoomPage() {
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 pt-2">
                     {room.players.map((p) => {
-                      const vp = voiceParticipants.find((v) => v.playerId === p.id);
                       const bubble = avatarBubbles[p.id];
                       return (
                         <motion.div
@@ -655,12 +689,11 @@ export default function RoomPage() {
                               {bubble.text}
                             </motion.div>
                           )}
-                          <AvatarBadge
+                          <VoiceAvatarBadge
+                            playerId={p.id}
                             avatarId={p.avatarId}
                             size="lg"
                             presence={p.presence}
-                            isSpeaking={Boolean(vp?.isSpeaking && !vp?.isMuted)}
-                            isVoiceMuted={Boolean(vp && vp.isMuted)}
                           />
                           <div className="min-w-0 w-full">
                             <p className="font-display font-bold text-sm text-arcade-text truncate">
@@ -964,19 +997,17 @@ export default function RoomPage() {
 
               <div className="space-y-2 max-h-72 lg:max-h-none lg:flex-1 lg:min-h-0 overflow-y-auto">
                 {room.players.map((p) => {
-                  const vp = voiceParticipants.find((v) => v.playerId === p.id);
                   return (
                     <div
                       key={p.id}
                       className="flex items-center justify-between gap-2 p-2 rounded-btn bg-arcade-bg-secondary border border-arcade-divider"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <AvatarBadge
+                        <VoiceAvatarBadge
+                          playerId={p.id}
                           avatarId={p.avatarId}
                           size="sm"
                           presence={p.presence}
-                          isSpeaking={Boolean(vp?.isSpeaking && !vp?.isMuted)}
-                          isVoiceMuted={Boolean(vp && vp.isMuted)}
                         />
                         <div className="min-w-0">
                           <p className="text-sm font-semibold text-arcade-text truncate flex items-center gap-1">

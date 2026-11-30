@@ -1,9 +1,11 @@
 'use client';
 
+import { memo } from 'react';
 import { MicOff } from 'lucide-react';
 import { AVATAR_PRESETS, type PlayerPresence } from '@chaos/shared';
+import { useVoiceStore } from '@/stores/useVoiceStore';
 
-export function AvatarBadge({
+export const AvatarBadge = memo(function AvatarBadge({
   avatarId,
   size = 'md',
   presence,
@@ -68,4 +70,36 @@ export function AvatarBadge({
       )}
     </div>
   );
-}
+});
+
+/** Subscribes only to a single player's voice state so parent lists don't re-render on speaking ticks. */
+export const VoiceAvatarBadge = memo(function VoiceAvatarBadge({
+  playerId,
+  avatarId,
+  size = 'md',
+  presence,
+}: {
+  playerId: string;
+  avatarId: string;
+  size?: 'sm' | 'md' | 'lg';
+  presence?: PlayerPresence;
+}) {
+  const isSpeaking = useVoiceStore((s) => {
+    const vp = s.participants.find((v) => v.playerId === playerId);
+    return Boolean(vp?.isSpeaking && !vp?.isMuted);
+  });
+  const isVoiceMuted = useVoiceStore((s) => {
+    const vp = s.participants.find((v) => v.playerId === playerId);
+    return Boolean(vp && vp.isMuted);
+  });
+
+  return (
+    <AvatarBadge
+      avatarId={avatarId}
+      size={size}
+      presence={presence}
+      isSpeaking={isSpeaking}
+      isVoiceMuted={isVoiceMuted}
+    />
+  );
+});

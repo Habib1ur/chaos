@@ -26,6 +26,21 @@ export function useVoice() {
   return ctx;
 }
 
+function tuneVoiceSdp(desc: RTCSessionDescriptionInit): RTCSessionDescriptionInit {
+  if (!desc.sdp) return desc;
+  // Enable Opus DTX (silence suppression) and 24kbps voice-optimized bitrate
+  const sdp = desc.sdp.replace(
+    /a=fmtp:111 ([^\r\n]+)/g,
+    (_m, params: string) => {
+      let next = params;
+      if (!next.includes('usedtx=')) next += ';usedtx=1';
+      if (!next.includes('maxaveragebitrate=')) next += ';maxaveragebitrate=24000';
+      return `a=fmtp:111 ${next}`;
+    }
+  );
+  return { ...desc, sdp };
+}
+
 export function VoiceProvider({ children }: { children: React.ReactNode }) {
   const playerId = useChaosStore((s) => s.playerId);
   const toast = useToastStore((s) => s.push);
@@ -286,7 +301,8 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
         for (const peer of res.data.participants) {
           if (peer.playerId === meId) continue;
           const pc = createPeerConnection(peer.playerId);
-          const offer = await pc.createOffer();
+          const rawOffer = await pc.createOffer();
+          const offer = tuneVoiceSdp(rawOffer);
           await pc.setLocalDescription(offer);
           socket.emit('voice:offer', { targetPlayerId: peer.playerId, sdp: offer });
         }
@@ -425,7 +441,8 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
 
       await pc.setRemoteDescription(new RTCSessionDescription(sdp as RTCSessionDescriptionInit));
       await flushPendingIce(fromPlayerId, pc);
-      const answer = await pc.createAnswer();
+      const rawAnswer = await pc.createAnswer();
+      const answer = tuneVoiceSdp(rawAnswer);
       await pc.setLocalDescription(answer);
       socket.emit('voice:answer', { targetPlayerId: fromPlayerId, sdp: answer });
     };
