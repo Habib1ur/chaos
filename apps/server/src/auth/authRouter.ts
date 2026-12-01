@@ -290,3 +290,73 @@ authRouter.get('/me', (req, res) => {
     },
   });
 });
+
+authRouter.patch('/profile', (req, res) => {
+  const authHeader = req.headers.authorization;
+  const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  if (!token) {
+    res.status(401).json({ ok: false, error: 'Not authenticated' });
+    return;
+  }
+  const payload = verifyToken<{
+    type: string;
+    userId?: string;
+    email?: string;
+    username?: string;
+    displayName?: string;
+    avatarId?: string;
+  }>(token);
+  if (!payload || payload.type !== 'user' || !payload.email || !payload.userId) {
+    res.status(401).json({ ok: false, error: 'Invalid session token' });
+    return;
+  }
+
+  const email = payload.email.toLowerCase();
+  let record = usersByEmail.get(email);
+  if (!record) {
+    record = {
+      id: payload.userId,
+      email,
+      username: payload.username || email.split('@')[0] || 'player',
+      displayName: payload.displayName || payload.username || 'Player',
+      avatarId: payload.avatarId || 'fox',
+      passwordHash: '',
+      role: 'user',
+      gamesPlayed: 0,
+      gamesWon: 0,
+      totalScore: 0,
+      createdAt: Date.now(),
+    };
+    usersByEmail.set(email, record);
+  }
+
+  if (typeof req.body?.displayName === 'string') {
+    const parsedName = nicknameSchema.safeParse(req.body.displayName);
+    if (!parsedName.success) {
+      res.status(400).json({ ok: false, error: parsedName.error.issues[0]?.message ?? 'Invalid name.' });
+      return;
+    }
+    record.displayName = parsedName.data;
+  }
+
+  if (typeof req.body?.avatarId === 'string' && req.body.avatarId.trim()) {
+    record.avatarId = req.body.avatarId.trim().slice(0, 32);
+  }
+
+  const freshToken = signUserToken(record);
+  res.json({
+    ok: true,
+    user: {
+      id: record.id,
+      email: record.email,
+      username: record.username,
+      displayName: record.displayName,
+      avatarId: record.avatarId,
+      isGuest: false,
+      gamesPlayed: record.gamesPlayed,
+      gamesWon: record.gamesWon,
+      totalScore: record.totalScore,
+    },
+    token: freshToken,
+  });
+});

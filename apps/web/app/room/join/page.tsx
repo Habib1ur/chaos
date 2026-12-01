@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { DoorOpen, Shuffle } from 'lucide-react';
 import { AVATAR_PRESETS } from '@chaos/shared';
@@ -10,9 +10,11 @@ import { useChaosStore } from '@/stores/useChaosStore';
 function JoinRoomForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const user = useChaosStore((s) => s.user);
   const setSession = useChaosStore((s) => s.setSession);
 
-  const [code, setCode] = useState((searchParams.get('code') || '').toUpperCase());
+  const inviteCode = (searchParams.get('code') || '').trim().toUpperCase();
+  const [code, setCode] = useState(inviteCode);
   const [nickname, setNickname] = useState('');
   const [avatarId, setAvatarId] = useState<string>(
     () => AVATAR_PRESETS[Math.floor(Math.random() * AVATAR_PRESETS.length)]?.id ?? 'ghost'
@@ -20,6 +22,39 @@ function JoinRoomForm() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const autoJoinedRef = useRef(false);
+
+  useEffect(() => {
+    if (!user) return;
+    const profileName = (user.displayName || user.nickname || '').trim().slice(0, 24);
+    const profileAvatar = user.avatarId || avatarId;
+    if (profileName && !nickname) setNickname(profileName);
+    if (user.avatarId) setAvatarId(user.avatarId);
+
+    // Auto-join when opened via invite link (?code=...) and user profile is available
+    if (inviteCode.length >= 4 && profileName.length >= 2 && !autoJoinedRef.current) {
+      autoJoinedRef.current = true;
+      setLoading(true);
+      const socket = getChaosSocket();
+      socket.emit(
+        'room:join',
+        {
+          code: inviteCode,
+          nickname: profileName,
+          avatarId: profileAvatar,
+        },
+        (res) => {
+          setLoading(false);
+          if (!res.ok || !res.data) {
+            setError(res.error || "Couldn't auto-join. Check code or enter password.");
+            return;
+          }
+          setSession(res.data);
+          router.push(`/room/${res.data.room.code}`);
+        }
+      );
+    }
+  }, [user, inviteCode, router, setSession]);
 
   const randomizeAvatar = () => {
     const pick = AVATAR_PRESETS[Math.floor(Math.random() * AVATAR_PRESETS.length)];

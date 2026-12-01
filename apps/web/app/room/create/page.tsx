@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ChevronDown, Shuffle, Sparkles, Users } from 'lucide-react';
 import {
@@ -22,10 +22,19 @@ function CreateRoomPanel() {
   const initialGame = (searchParams.get('game') as GameId) || 'truth-dare';
   const validInitialGame = GAME_IDS.includes(initialGame) ? initialGame : 'truth-dare';
 
+  const user = useChaosStore((s) => s.user);
   const setSession = useChaosStore((s) => s.setSession);
 
   const [nickname, setNickname] = useState('');
   const [avatarId, setAvatarId] = useState<string>('fox');
+
+  useEffect(() => {
+    if (user) {
+      const profileName = (user.displayName || user.nickname || '').trim().slice(0, 24);
+      if (profileName && !nickname) setNickname(profileName);
+      if (user.avatarId) setAvatarId(user.avatarId);
+    }
+  }, [user]);
   const [roomName, setRoomName] = useState('Chaos Party');
   const [selectedGame, setSelectedGame] = useState<GameId>(validInitialGame);
   const [visibility, setVisibility] = useState<RoomVisibility>('private');

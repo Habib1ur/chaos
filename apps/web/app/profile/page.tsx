@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Script from 'next/script';
-import { LogOut, ShieldCheck, UserPlus } from 'lucide-react';
+import { Check, LogOut, Pencil, ShieldCheck, UserPlus } from 'lucide-react';
 import { AVATAR_PRESETS } from '@chaos/shared';
 import { apiFetch } from '@/lib/api';
 import { useChaosStore, type AuthUser } from '@/stores/useChaosStore';
@@ -41,7 +41,46 @@ export default function ProfilePage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editAvatarId, setEditAvatarId] = useState('fox');
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (user) {
+      setEditName(user.displayName || user.nickname || '');
+      setEditAvatarId(user.avatarId || 'fox');
+    }
+  }, [user]);
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || user.isGuest) return;
+    setProfileSaving(true);
+    setProfileSavedMsg(null);
+    setError(null);
+    try {
+      const token = localStorage.getItem('chaos_auth_token');
+      const res = await apiFetch<{ ok: boolean; user: AuthUser; token: string }>(
+        '/api/auth/profile',
+        {
+          method: 'PATCH',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          body: JSON.stringify({ displayName: editName.trim(), avatarId: editAvatarId }),
+        }
+      );
+      localStorage.setItem('chaos_auth_token', res.token);
+      localStorage.setItem('chaos_auth_user', JSON.stringify(res.user));
+      setUser(res.user);
+      setProfileSavedMsg('Profile updated!');
+      setTimeout(() => setProfileSavedMsg(null), 2000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update profile.');
+    } finally {
+      setProfileSaving(false);
+    }
+  };
 
   const handleGoogleCredential = useCallback(
     async (credential: string) => {
@@ -175,6 +214,79 @@ export default function ProfilePage() {
             <p className="text-xs text-arcade-text-secondary mt-1">Total Score</p>
           </div>
         </div>
+
+        {!user.isGuest && (
+          <form onSubmit={handleSaveProfile} className="arcade-card p-6 sm:p-8 space-y-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Pencil className="w-5 h-5 text-arcade-orange" />
+                <h2 className="font-display text-xl font-bold text-arcade-text">
+                  Customize Name &amp; Avatar
+                </h2>
+              </div>
+              {profileSavedMsg && (
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-arcade-lime">
+                  <Check className="w-4 h-4" />
+                  {profileSavedMsg}
+                </span>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="profile-display-name" className="block text-sm font-semibold mb-1.5">
+                Display Name (used in rooms)
+              </label>
+              <input
+                id="profile-display-name"
+                type="text"
+                required
+                minLength={2}
+                maxLength={24}
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                className="arcade-input w-full"
+              />
+            </div>
+
+            <div>
+              <span className="block text-sm font-semibold mb-2">Choose Avatar</span>
+              <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                {AVATAR_PRESETS.map((av) => {
+                  const selected = editAvatarId === av.id;
+                  return (
+                    <button
+                      key={av.id}
+                      type="button"
+                      onClick={() => setEditAvatarId(av.id)}
+                      title={av.label}
+                      className={`p-2 rounded-btn border flex flex-col items-center justify-center transition-all ${
+                        selected
+                          ? 'border-arcade-orange bg-arcade-orange/15 scale-105'
+                          : 'border-arcade-border bg-arcade-bg-secondary hover:border-white/25'
+                      }`}
+                    >
+                      <span className="text-2xl leading-none">{av.emoji}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {error && (
+              <p className="text-xs text-arcade-error bg-arcade-error/15 px-3 py-2 rounded-btn">
+                {error}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={profileSaving}
+              className="arcade-btn-primary px-5 py-2.5 text-sm"
+            >
+              {profileSaving ? 'Saving...' : 'Save Name & Avatar'}
+            </button>
+          </form>
+        )}
 
         {!user.isGuest && <FriendsSection myUsername={user.username} />}
       </div>
