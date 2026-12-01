@@ -7,6 +7,7 @@ import { AVATAR_PRESETS } from '@chaos/shared';
 import { apiFetch } from '@/lib/api';
 import { useChaosStore, type AuthUser } from '@/stores/useChaosStore';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
+import { FriendsSection } from '@/components/profile/FriendsSection';
 
 const GOOGLE_CLIENT_ID =
   process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ||
@@ -174,6 +175,8 @@ export default function ProfilePage() {
             <p className="text-xs text-arcade-text-secondary mt-1">Total Score</p>
           </div>
         </div>
+
+        {!user.isGuest && <FriendsSection myUsername={user.username} />}
       </div>
     );
   }

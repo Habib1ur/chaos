@@ -6,6 +6,7 @@ import { Server } from 'socket.io';
 import { GAME_CATALOG, type ClientToServerEvents, type ServerToClientEvents } from '@chaos/shared';
 import { env } from './config/env';
 import { authRouter } from './auth/authRouter';
+import { friendsRouter } from './auth/friendsRouter';
 import { RoomManager } from './rooms/roomManager';
 import { registerSocketHandlers } from './sockets/socketHandler';
 
@@ -44,6 +45,7 @@ export function createChaosServer() {
   });
 
   app.use('/api/auth', authRouter);
+  app.use('/api/friends', friendsRouter);
 
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(server, {
     cors: {

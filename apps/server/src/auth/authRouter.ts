@@ -20,7 +20,25 @@ export interface AuthUserRecord {
 
 // In-memory store for dev/test when PostgreSQL is not yet connected.
 // When DATABASE_URL is configured and Prisma is available, routes can persist to Supabase PostgreSQL.
-const usersByEmail = new Map<string, AuthUserRecord>();
+export const usersByEmail = new Map<string, AuthUserRecord>();
+
+export function findUserById(userId: string): AuthUserRecord | undefined {
+  for (const u of usersByEmail.values()) {
+    if (u.id === userId) return u;
+  }
+  return undefined;
+}
+
+export function findUserByUsernameOrEmail(query: string): AuthUserRecord | undefined {
+  const clean = query.trim().toLowerCase().replace(/^@/, '');
+  if (!clean) return undefined;
+  const byEmail = usersByEmail.get(clean);
+  if (byEmail) return byEmail;
+  for (const u of usersByEmail.values()) {
+    if (u.username.toLowerCase() === clean) return u;
+  }
+  return undefined;
+}
 
 function signUserToken(record: AuthUserRecord): string {
   return signToken({

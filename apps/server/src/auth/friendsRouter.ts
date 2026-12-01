@@ -1,0 +1,218 @@
+import { Router, type Request, type Response, type NextFunction } from 'express';
+import { verifyToken } from '../utils/crypto';
+import {
+  findUserById,
+  findUserByUsernameOrEmail,
+  usersByEmail,
+  type AuthUserRecord,
+} from './authRouter';
+
+export interface PublicFriendSummary {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarId: string;
+}
+
+/** userId -> Set of friend userIds */
+const friendsMap = new Map<string, Set<string>>();
+/** targetUserId -> Set of requester userIds */
+const incomingRequestsMap = new Map<string, Set<string>>();
+
+function getOrCreateSet(map: Map<string, Set<string>>, key: string): Set<string> {
+  let set = map.get(key);
+  if (!set) {
+    set = new Set<string>();
+    map.set(key, set);
+  }
+  return set;
+}
+
+function toSummary(u: AuthUserRecord): PublicFriendSummary {
+  return {
+    id: u.id,
+    username: u.username,
+    displayName: u.displayName,
+    avatarId: u.avatarId,
+  };
+}
+
+interface AuthedRequest extends Request {
+  authUser?: AuthUserRecord;
+}
+
+function requireAuthUser(req: AuthedRequest, res: Response, next: NextFunction): void {
+  const authHeader = req.headers.authorization;
+  const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  if (!token) {
+    res.status(401).json({ ok: false, error: 'Sign in to use Friends.' });
+    return;
+  }
+
+  const payload = verifyToken<{
+    type: string;
+    userId?: string;
+    email?: string;
+    username?: string;
+    displayName?: string;
+    avatarId?: string;
+  }>(token);
+
+  if (!payload || payload.type !== 'user' || !payload.email || !payload.userId) {
+    res.status(401).json({ ok: false, error: 'Registered account required for Friends.' });
+    return;
+  }
+
+  const email = payload.email.toLowerCase();
+  let record = usersByEmail.get(email);
+  if (!record) {
+    record = {
+      id: payload.userId,
+      email,
+      username: payload.username || email.split('@')[0] || 'player',
+      displayName: payload.displayName || payload.username || 'Player',
+      avatarId: payload.avatarId || 'fox',
+      passwordHash: '',
+      role: 'user',
+      gamesPlayed: 0,
+      gamesWon: 0,
+      totalScore: 0,
+      createdAt: Date.now(),
+    };
+    usersByEmail.set(email, record);
+  }
+
+  req.authUser = record;
+  next();
+}
+
+export const friendsRouter = Router();
+
+friendsRouter.use(requireAuthUser);
+
+friendsRouter.get('/', (req: AuthedRequest, res) => {
+  const me = req.authUser!;
+  const myFriends = Array.from(getOrCreateSet(friendsMap, me.id))
+    .map((id) => findUserById(id))
+    .filter((u): u is AuthUserRecord => Boolean(u))
+    .map(toSummary);
+
+  const incoming = Array.from(getOrCreateSet(incomingRequestsMap, me.id))
+    .map((id) => findUserById(id))
+    .filter((u): u is AuthUserRecord => Boolean(u))
+    .map(toSummary);
+
+  const outgoing: PublicFriendSummary[] = [];
+  for (const [targetId, requesters] of incomingRequestsMap.entries()) {
+    if (requesters.has(me.id)) {
+      const target = findUserById(targetId);
+      if (target) outgoing.push(toSummary(target));
+    }
+  }
+
+  res.json({
+    ok: true,
+    friends: myFriends,
+    incomingRequests: incoming,
+    outgoingRequests: outgoing,
+  });
+});
+
+friendsRouter.get('/search', (req: AuthedRequest, res) => {
+  const me = req.authUser!;
+  const q = String(req.query.q ?? '').trim().toLowerCase().replace(/^@/, '');
+  if (q.length < 2) {
+    res.json({ ok: true, results: [] });
+    return;
+  }
+
+  const myFriends = getOrCreateSet(friendsMap, me.id);
+  const myIncoming = getOrCreateSet(incomingRequestsMap, me.id);
+
+  const results = Array.from(usersByEmail.values())
+    .filter(
+      (u) =>
+        u.id !== me.id &&
+        (u.username.toLowerCase().includes(q) ||
+          u.displayName.toLowerCase().includes(q) ||
+          u.email.toLowerCase().includes(q))
+    )
+    .slice(0, 12)
+    .map((u) => {
+      const targetIncoming = getOrCreateSet(incomingRequestsMap, u.id);
+      const relation = myFriends.has(u.id)
+        ? 'friend'
+        : myIncoming.has(u.id)
+        ? 'incoming'
+        : targetIncoming.has(me.id)
+        ? 'outgoing'
+        : 'none';
+      return { ...toSummary(u), relation };
+    });
+
+  res.json({ ok: true, results });
+});
+
+friendsRouter.post('/request', (req: AuthedRequest, res) => {
+  const me = req.authUser!;
+  const targetUserId = typeof req.body?.targetUserId === 'string' ? req.body.targetUserId : '';
+  const query = typeof req.body?.query === 'string' ? req.body.query : '';
+
+  const target = targetUserId ? findUserById(targetUserId) : findUserByUsernameOrEmail(query);
+  if (!target) {
+    res.status(404).json({ ok: false, error: 'Player not found. Make sure they signed in at least once.' });
+    return;
+  }
+  if (target.id === me.id) {
+    res.status(400).json({ ok: false, error: 'You cannot add yourself.' });
+    return;
+  }
+
+  const myFriends = getOrCreateSet(friendsMap, me.id);
+  if (myFriends.has(target.id)) {
+    res.status(400).json({ ok: false, error: 'You are already friends.' });
+    return;
+  }
+
+  // If they already sent us a request, accept it automatically
+  const myIncoming = getOrCreateSet(incomingRequestsMap, me.id);
+  if (myIncoming.has(target.id)) {
+    myIncoming.delete(target.id);
+    myFriends.add(target.id);
+    getOrCreateSet(friendsMap, target.id).add(me.id);
+    res.json({ ok: true, status: 'accepted', friend: toSummary(target) });
+    return;
+  }
+
+  getOrCreateSet(incomingRequestsMap, target.id).add(me.id);
+  res.json({ ok: true, status: 'sent', target: toSummary(target) });
+});
+
+friendsRouter.post('/accept', (req: AuthedRequest, res) => {
+  const me = req.authUser!;
+  const fromUserId = typeof req.body?.fromUserId === 'string' ? req.body.fromUserId : '';
+  const myIncoming = getOrCreateSet(incomingRequestsMap, me.id);
+  if (!myIncoming.has(fromUserId)) {
+    res.status(404).json({ ok: false, error: 'Friend request not found.' });
+    return;
+  }
+  myIncoming.delete(fromUserId);
+  getOrCreateSet(friendsMap, me.id).add(fromUserId);
+  getOrCreateSet(friendsMap, fromUserId).add(me.id);
+  res.json({ ok: true });
+});
+
+friendsRouter.post('/decline', (req: AuthedRequest, res) => {
+  const me = req.authUser!;
+  const fromUserId = typeof req.body?.fromUserId === 'string' ? req.body.fromUserId : '';
+  getOrCreateSet(incomingRequestsMap, me.id).delete(fromUserId);
+  res.json({ ok: true });
+});
+
+friendsRouter.delete('/:friendId', (req: AuthedRequest, res) => {
+  const me = req.authUser!;
+  const friendId = String(req.params.friendId ?? '');
+  getOrCreateSet(friendsMap, me.id).delete(friendId);
+  getOrCreateSet(friendsMap, friendId).delete(me.id);
+  res.json({ ok: true });
+});
