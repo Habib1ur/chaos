@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { RoomInvitePayload } from '@chaos/shared';
 import { env } from '../config/env';
 
-const INVITE_TTL_MS = 15 * 60 * 1000;
+const MAX_FALLBACK_TTL_MS = 24 * 60 * 60 * 1000;
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const INVITES_FILE = path.join(DATA_DIR, 'invites-store.json');
 
@@ -49,9 +49,10 @@ export function setInviteRoomChecker(checker: (roomCode: string) => boolean): vo
 }
 
 function isInviteValid(invite: RoomInvitePayload, now = Date.now()): boolean {
-  if (now - invite.createdAt > INVITE_TTL_MS) return false;
-  if (roomActiveChecker && !roomActiveChecker(invite.roomCode)) return false;
-  return true;
+  if (roomActiveChecker) {
+    return roomActiveChecker(invite.roomCode);
+  }
+  return now - invite.createdAt <= MAX_FALLBACK_TTL_MS;
 }
 
 export function addRoomInvite(targetUserId: string, invite: RoomInvitePayload): void {

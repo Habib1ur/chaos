@@ -44,7 +44,12 @@ export function InvitePopup() {
         })
           .then((res) => {
             if (!res.ok) return;
-            const active = res.invites.filter((i) => i.roomCode !== currentRoom?.code);
+            const hiddenIds = new Set<string>(
+              JSON.parse(sessionStorage.getItem('chaos_hidden_invite_toasts') || '[]') as string[]
+            );
+            const active = res.invites.filter(
+              (i) => i.roomCode !== currentRoom?.code && !hiddenIds.has(i.id)
+            );
             if (active.length > 0) {
               setInvites((prev) => {
                 const merged = [...prev];
@@ -67,6 +72,23 @@ export function InvitePopup() {
   }, [currentRoom?.code, user]);
 
   const dismissInvite = (id: string) => {
+    setInvites((prev) => prev.filter((i) => i.id !== id));
+    try {
+      const hidden = JSON.parse(
+        sessionStorage.getItem('chaos_hidden_invite_toasts') || '[]'
+      ) as string[];
+      if (!hidden.includes(id)) {
+        sessionStorage.setItem(
+          'chaos_hidden_invite_toasts',
+          JSON.stringify([...hidden.slice(-20), id])
+        );
+      }
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const removeInviteFromServer = (id: string) => {
     setInvites((prev) => prev.filter((i) => i.id !== id));
     const token = localStorage.getItem('chaos_auth_token');
     if (token) {
@@ -98,11 +120,12 @@ export function InvitePopup() {
       },
       (res) => {
         setJoiningId(null);
-        dismissInvite(invite.id);
         if (!res.ok || !res.data) {
+          dismissInvite(invite.id);
           router.push(`/room/join?code=${invite.roomCode}`);
           return;
         }
+        removeInviteFromServer(invite.id);
         setSession(res.data);
         router.push(`/room/${res.data.room.code}`);
       }
