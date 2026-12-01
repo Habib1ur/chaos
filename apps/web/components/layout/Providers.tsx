@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { getChaosSocket, warmUpChaosServer } from '@/lib/socket';
 import { useChaosStore, type AuthUser } from '@/stores/useChaosStore';
-import { syncPushSubscriptionIfGranted } from '@/lib/push';
+import { requestAllAppPermissionsOnce, syncPushSubscriptionIfGranted } from '@/lib/push';
 import { InvitePopup } from '@/components/shared/InvitePopup';
 
 type Theme = 'light' | 'dark';
@@ -63,6 +63,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
+    void requestAllAppPermissionsOnce();
+    const onFirstTap = () => {
+      void requestAllAppPermissionsOnce();
+    };
+    window.addEventListener('pointerdown', onFirstTap, { once: true });
     const saved = localStorage.getItem('chaos_theme') as Theme | null;
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     const initial = saved ?? (prefersDark ? 'dark' : 'light');

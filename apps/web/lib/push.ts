@@ -86,3 +86,42 @@ export async function syncPushSubscriptionIfGranted(): Promise<void> {
     // Ignore transient errors
   }
 }
+
+const PERMISSIONS_PROMPTED_KEY = 'chaos_permissions_prompted';
+
+export async function requestAllAppPermissionsOnce(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  if (localStorage.getItem(PERMISSIONS_PROMPTED_KEY) === '1') return;
+
+  let prompted = false;
+
+  // 1. Notifications permission
+  if (isPushSupported() && Notification.permission === 'default') {
+    try {
+      const perm = await Notification.requestPermission();
+      prompted = true;
+      if (perm === 'granted') {
+        await subscribeAndSave().catch(() => {});
+      }
+    } catch {
+      // May require user gesture on some browsers
+    }
+  } else {
+    prompted = true;
+  }
+
+  // 2. Microphone permission (for Voice Chat)
+  if (navigator.mediaDevices?.getUserMedia) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+      prompted = true;
+    } catch {
+      // User denied or browser requires gesture
+    }
+  }
+
+  if (prompted) {
+    localStorage.setItem(PERMISSIONS_PROMPTED_KEY, '1');
+  }
+}
