@@ -19,6 +19,7 @@ export interface PlayerInfo {
   isHost: boolean;
   isReady: boolean;
   isGuest: boolean;
+  isBot?: boolean;
   presence: PlayerPresence;
   score: number;
   joinedAt: number;

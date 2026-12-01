@@ -20,6 +20,7 @@ import { KingsGameEngine } from '../games/kings-game/kingsGameEngine';
 import { ImposterEngine } from '../games/imposter/imposterEngine';
 import { isContentSafe, sanitizeText } from '../utils/moderation';
 import { VoiceManager } from '../voice/voiceManager';
+import { clearBotTimers, scheduleBotTurn } from '../games/botRunner';
 
 type TypedIO = Server<ClientToServerEvents, ServerToClientEvents>;
 type TypedSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
@@ -295,6 +296,38 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       cb?.({ ok: true });
     });
 
+    socket.on('room:bot:add', (cb) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx) {
+        cb?.({ ok: false, error: 'Not in a room.' });
+        return;
+      }
+      const res = roomManager.addBot(ctx.internal.state.code, ctx.playerId);
+      if (!res.ok) {
+        cb?.({ ok: false, error: res.error });
+        return;
+      }
+      io.to(ctx.internal.state.code).emit('room:updated', res.internal.state);
+      emitSystemChat(res.internal, `${res.player.nickname} (Bot) joined the room.`);
+      cb?.({ ok: true, data: { player: res.player } });
+    });
+
+    socket.on('room:bot:remove', (payload, cb) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx) {
+        cb?.({ ok: false, error: 'Not in a room.' });
+        return;
+      }
+      const res = roomManager.removeBot(ctx.internal.state.code, ctx.playerId, payload.botId);
+      if (!res.ok) {
+        cb?.({ ok: false, error: res.error });
+        return;
+      }
+      io.to(ctx.internal.state.code).emit('room:updated', res.internal.state);
+      emitSystemChat(res.internal, `${res.removedName} (Bot) was removed.`);
+      cb?.({ ok: true });
+    });
+
     socket.on('room:leave', (cb) => {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx) {
@@ -394,6 +427,9 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       io.to(ctx.internal.state.code).emit('room:updated', ctx.internal.state);
       io.to(ctx.internal.state.code).emit('game:started', initialState);
       emitSystemChat(ctx.internal, `Started ${gameMeta?.name ?? ctx.internal.state.selectedGame}!`);
+      scheduleBotTurn(ctx.internal, initialState, () =>
+        roomManager.buildGameContext(ctx.internal, emitters)
+      );
       cb?.({ ok: true });
     });
 
@@ -404,6 +440,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         cb?.({ ok: false, error: 'Only the host can end the game.' });
         return;
       }
+      clearBotTimers(ctx.internal.state.code);
       ctx.internal.state.status = 'lobby';
       ctx.internal.engine?.cleanup?.();
       ctx.internal.engine = null;
@@ -421,6 +458,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         cb?.({ ok: false, error: 'Only the host can return the room to lobby.' });
         return;
       }
+      clearBotTimers(ctx.internal.state.code);
       ctx.internal.state.status = 'lobby';
       ctx.internal.engine?.cleanup?.();
       ctx.internal.engine = null;

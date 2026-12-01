@@ -37,6 +37,8 @@ export interface ClientToServerEvents {
   'room:settings:update': (payload: unknown, cb?: (res: AckResponse) => void) => void;
   'room:host:transfer': (payload: { targetPlayerId: string }, cb?: (res: AckResponse) => void) => void;
   'room:kick': (payload: { targetPlayerId: string }, cb?: (res: AckResponse) => void) => void;
+  'room:bot:add': (cb?: (res: AckResponse<{ player: PlayerInfo }>) => void) => void;
+  'room:bot:remove': (payload: { botId: string }, cb?: (res: AckResponse) => void) => void;
   'player:reconnect': (
     payload: { roomCode: string; sessionToken: string },
     cb: (

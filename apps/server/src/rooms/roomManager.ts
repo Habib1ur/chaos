@@ -16,6 +16,7 @@ import { WhoSaidThatEngine } from '../games/who-said-that/whoSaidThatEngine';
 import { PartyGamesEngine } from '../games/party-games/partyGamesEngine';
 import { ImposterEngine } from '../games/imposter/imposterEngine';
 import { LudoEngine } from '../games/ludo/ludoEngine';
+import { clearBotTimers, scheduleBotTurn } from '../games/botRunner';
 import { hashPassword, signToken, verifyPassword, verifyToken } from '../utils/crypto';
 import { SlidingWindowLimiter } from '../utils/moderation';
 import { prisma } from '../db/prisma';
@@ -412,7 +413,8 @@ export class RoomManager {
 
     internal.state.players = internal.state.players.filter((p) => p.id !== playerId);
 
-    if (internal.state.players.length === 0) {
+    const remainingHumans = internal.state.players.filter((p) => !p.isBot);
+    if (remainingHumans.length === 0) {
       internal.engine?.cleanup?.();
       this.roomsByCode.delete(internal.state.code);
       if (prisma) {
@@ -431,8 +433,8 @@ export class RoomManager {
 
     if (internal.state.hostId === playerId) {
       const nextHost =
-        internal.state.players.find((p) => p.presence !== 'disconnected') ??
-        internal.state.players[0];
+        remainingHumans.find((p) => p.presence !== 'disconnected') ??
+        remainingHumans[0];
       if (nextHost) {
         nextHost.isHost = true;
         internal.state.hostId = nextHost.id;
@@ -440,6 +442,67 @@ export class RoomManager {
     }
 
     return { internal, deletedRoom: false };
+  }
+
+  addBot(
+    code: string,
+    hostPlayerId: string
+  ): { ok: true; player: PlayerInfo; internal: InternalRoom } | { ok: false; error: string } {
+    const internal = this.roomsByCode.get(code.toUpperCase());
+    if (!internal) return { ok: false, error: 'Room not found.' };
+    if (internal.state.hostId !== hostPlayerId) {
+      return { ok: false, error: 'Only the host can add bots.' };
+    }
+    if (internal.state.status !== 'lobby') {
+      return { ok: false, error: 'Bots can only be added in the lobby.' };
+    }
+    if (internal.state.players.length >= internal.state.settings.maxPlayers) {
+      return { ok: false, error: 'Room is already full.' };
+    }
+
+    const botNames = ['Bot Nova', 'Bot Pixel', 'Bot Rex', 'Bot Vega', 'Bot Echo', 'Bot Blaze', 'Bot Milo', 'Bot Zara'];
+    const botAvatars = ['robot', 'alien', 'ninja', 'wizard', 'dragon', 'cat'];
+    const usedNames = new Set(internal.state.players.map((p) => p.nickname));
+    const nickname =
+      botNames.find((n) => !usedNames.has(n)) ??
+      `Bot ${internal.state.players.filter((p) => p.isBot).length + 1}`;
+    const botCount = internal.state.players.filter((p) => p.isBot).length;
+    const avatarId = botAvatars[botCount % botAvatars.length] ?? 'robot';
+
+    const botPlayer: PlayerInfo = {
+      id: crypto.randomUUID(),
+      sessionId: `bot-${crypto.randomUUID()}`,
+      userId: null,
+      nickname,
+      avatarId,
+      isHost: false,
+      isReady: true,
+      isGuest: true,
+      isBot: true,
+      presence: 'online',
+      score: 0,
+      joinedAt: Date.now(),
+    };
+
+    internal.state.players.push(botPlayer);
+    return { ok: true, player: botPlayer, internal };
+  }
+
+  removeBot(
+    code: string,
+    hostPlayerId: string,
+    botId: string
+  ): { ok: true; internal: InternalRoom; removedName: string } | { ok: false; error: string } {
+    const internal = this.roomsByCode.get(code.toUpperCase());
+    if (!internal) return { ok: false, error: 'Room not found.' };
+    if (internal.state.hostId !== hostPlayerId) {
+      return { ok: false, error: 'Only the host can remove bots.' };
+    }
+    const bot = internal.state.players.find((p) => p.id === botId && p.isBot);
+    if (!bot) return { ok: false, error: 'Bot not found.' };
+
+    internal.state.players = internal.state.players.filter((p) => p.id !== botId);
+    return { ok: true, internal, removedName: bot.nickname };
   }
 
   listPublicRooms(): Array<{
@@ -503,8 +566,10 @@ export class RoomManager {
       },
       broadcastState: (state) => {
         emitters.broadcastToRoom(internal.state.code, 'game:updated', state);
+        scheduleBotTurn(internal, state, () => this.buildGameContext(internal, emitters));
       },
       finishGame: (summary) => {
+        clearBotTimers(internal.state.code);
         internal.state.status = 'results';
         internal.lastResults = summary;
         emitters.broadcastToRoom(internal.state.code, 'room:updated', internal.state);
