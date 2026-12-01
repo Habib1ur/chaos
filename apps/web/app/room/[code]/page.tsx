@@ -30,6 +30,7 @@ import {
   GAME_CATALOG,
   REACTION_EMOJIS,
   type ContentIntensity,
+  type DoodlPrivateState,
   type GameId,
 } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
@@ -85,6 +86,17 @@ const ImposterView = dynamic(
 );
 const LudoView = dynamic(
   () => import('@/components/games/ludo/LudoView').then((m) => m.LudoView),
+  { ssr: false }
+);
+const DoodlView = dynamic(
+  () => import('@/components/games/doodl/DoodlView').then((m) => m.DoodlView),
+  { ssr: false }
+);
+const DoodlLobbySettings = dynamic(
+  () =>
+    import('@/components/games/doodl/DoodlLobbySettings').then(
+      (m) => m.DoodlLobbySettings
+    ),
   { ssr: false }
 );
 const ImposterLobbySettings = dynamic(
@@ -163,6 +175,7 @@ export default function RoomPage() {
   const clearRoom = useChaosStore((s) => s.clearRoom);
 
   const [copied, setCopied] = useState(false);
+  const [doodlPrivate, setDoodlPrivate] = useState<DoodlPrivateState | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reconnecting, setReconnecting] = useState(false);
@@ -269,6 +282,7 @@ export default function RoomPage() {
               if (res.data.gameState) setGameState(res.data.gameState);
               if (res.data.kingsPrivate) setKingsPrivate(res.data.kingsPrivate);
               if (res.data.imposterPrivate) setImposterPrivate(res.data.imposterPrivate);
+              if (res.data.doodlPrivate) setDoodlPrivate(res.data.doodlPrivate);
             } else {
               sessionStorage.removeItem(`chaos_room_${code}`);
               clearRoom();
@@ -303,6 +317,9 @@ export default function RoomPage() {
     const onImposterPrivate = (priv: typeof imposterPrivate) => {
       setImposterPrivate(priv);
     };
+    const onDoodlPrivate = (priv: DoodlPrivateState) => {
+      setDoodlPrivate(priv);
+    };
     const onGameResults = (summary: typeof results) => {
       setResults(summary);
       if (summary) announceWinner(summary);
@@ -327,6 +344,7 @@ export default function RoomPage() {
     socket.on('game:updated', onGameUpdated);
     socket.on('game:kings:private', onKingsPrivate);
     socket.on('game:imposter:private', onImposterPrivate);
+    socket.on('game:doodl:private', onDoodlPrivate);
     socket.on('game:results', onGameResults);
     socket.on('chat:message', onChatMessage);
     socket.on('reaction:received', onReaction);
@@ -345,6 +363,7 @@ export default function RoomPage() {
       socket.off('game:updated', onGameUpdated);
       socket.off('game:kings:private', onKingsPrivate);
       socket.off('game:imposter:private', onImposterPrivate);
+      socket.off('game:doodl:private', onDoodlPrivate);
       socket.off('game:results', onGameResults);
       socket.off('chat:message', onChatMessage);
       socket.off('reaction:received', onReaction);
@@ -641,11 +660,20 @@ export default function RoomPage() {
                 {gameState.gameId === 'ludo' && 'turnOrder' in gameState && (
                   <LudoView room={room} state={gameState} playerId={playerId} />
                 )}
+                {gameState.gameId === 'doodl' && 'currentDrawerId' in gameState && (
+                  <DoodlView
+                    room={room}
+                    state={gameState}
+                    privateState={doodlPrivate}
+                    playerId={playerId}
+                  />
+                )}
                 {gameState.gameId !== 'truth-dare' &&
                   gameState.gameId !== 'kings-game' &&
                   gameState.gameId !== 'who-said-that' &&
                   gameState.gameId !== 'imposter' &&
-                  gameState.gameId !== 'ludo' && (
+                  gameState.gameId !== 'ludo' &&
+                  gameState.gameId !== 'doodl' && (
                     <PartyGameView room={room} state={gameState} playerId={playerId} />
                   )}
               </div>
@@ -903,6 +931,15 @@ export default function RoomPage() {
                       <ImposterLobbySettings
                         settings={room.settings.imposterSettings}
                         playerCount={room.players.length}
+                      />
+                    )}
+
+                    {room.selectedGame === 'doodl' && (
+                      <DoodlLobbySettings
+                        settings={room.settings.doodlSettings}
+                        onUpdate={(partial) =>
+                          socket.emit('room:settings:update', { doodlSettings: partial })
+                        }
                       />
                     )}
 

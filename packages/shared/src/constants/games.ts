@@ -1,5 +1,6 @@
 export const GAME_IDS = [
   'imposter',
+  'doodl',
   'truth-dare',
   'kings-game',
   'who-said-that',
@@ -151,6 +152,19 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     badge: 'Board Classic',
   },
   {
+    id: 'doodl',
+    name: 'Doodl',
+    tagline: 'Draw it. Guess it. Own it.',
+    description:
+      'Take turns sketching secret words on a live shared canvas while everyone races to guess in chat or the guess bar.',
+    categories: ['featured', 'party', 'social', 'quick'],
+    minPlayers: 2,
+    maxPlayers: 15,
+    estimatedMinutes: '8–20 min',
+    featured: true,
+    badge: 'Draw & Guess',
+  },
+  {
     id: 'most-likely-to',
     name: 'Most Likely To',
     tagline: 'Point fingers. Reveal the consensus.',
@@ -255,3 +269,56 @@ export const ROOM_DEFAULTS = {
   roundTimerSeconds: 45,
   maxSkips: 2,
 };
+
+export const DOODL_PALETTE = [
+  { name: 'Black', hex: '#172B25' },
+  { name: 'Dark Gray', hex: '#4B5563' },
+  { name: 'Gray', hex: '#95A49D' },
+  { name: 'Light Gray', hex: '#D1D5DB' },
+  { name: 'White', hex: '#FFFFFF' },
+  { name: 'Crimson', hex: '#B91C1C' },
+  { name: 'Red', hex: '#E65C68' },
+  { name: 'Coral', hex: '#FB7185' },
+  { name: 'Orange', hex: '#F97316' },
+  { name: 'Amber', hex: '#F59E0B' },
+  { name: 'Yellow', hex: '#F2A93B' },
+  { name: 'Lime', hex: '#84CC16' },
+  { name: 'Green', hex: '#16A36A' },
+  { name: 'Emerald', hex: '#059669' },
+  { name: 'Teal', hex: '#16B8A6' },
+  { name: 'Cyan', hex: '#06B6D4' },
+  { name: 'Sky', hex: '#38BDF8' },
+  { name: 'Blue', hex: '#3478F6' },
+  { name: 'Indigo', hex: '#4F46E5' },
+  { name: 'Purple', hex: '#8B5CF6' },
+  { name: 'Magenta', hex: '#D946EF' },
+  { name: 'Pink', hex: '#EC4899' },
+  { name: 'Brown', hex: '#8B5E3C' },
+  { name: 'Peach', hex: '#FDBA74' },
+] as const;
+
+export const DOODL_BRUSH_SIZES = [3, 6, 12, 20, 32] as const;
+
+export const DOODL_WORD_CATEGORIES = [
+  'random',
+  'easy',
+  'medium',
+  'hard',
+  'animals',
+  'food',
+  'objects',
+  'places',
+  'technology',
+  'entertainment',
+  'sports',
+  'nature',
+] as const;
+
+export type DoodlWordCategory = (typeof DOODL_WORD_CATEGORIES)[number];
+
+export const DOODL_LANGUAGES = [
+  { id: 'en', label: 'English' },
+  { id: 'bn-en', label: 'Bengali-English' },
+] as const;
+
+export type DoodlLanguage = (typeof DOODL_LANGUAGES)[number]['id'];

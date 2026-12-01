@@ -2,6 +2,8 @@ import { z } from 'zod';
 import {
   CONTENT_CATEGORIES,
   CONTENT_INTENSITIES,
+  DOODL_LANGUAGES,
+  DOODL_WORD_CATEGORIES,
   GAME_IDS,
   REACTION_EMOJIS,
 } from '../constants/games';
@@ -60,6 +62,17 @@ export const imposterSettingsSchema = z.object({
   customWords: z.array(z.string().trim().min(1).max(40)).max(100).default([]),
 });
 
+export const doodlSettingsSchema = z.object({
+  language: z.enum([DOODL_LANGUAGES[0].id, DOODL_LANGUAGES[1].id]).default('en'),
+  categories: z.array(z.enum(DOODL_WORD_CATEGORIES)).min(1).default(['random']),
+  rounds: z.number().int().min(1).max(10).default(3),
+  drawTime: z.number().int().min(0).max(180).default(80),
+  hintsCount: z.number().int().min(0).max(5).default(2),
+  customWords: z.array(z.string().trim().min(1).max(40)).max(200).default([]),
+  useCustomWordsOnly: z.boolean().default(false),
+  allowCustomPlayerWord: z.boolean().default(false),
+});
+
 export const updateRoomSettingsSchema = z.object({
   visibility: z.enum(['public', 'private', 'invite-only']).optional(),
   maxPlayers: z.number().int().min(2).max(16).optional(),
@@ -80,6 +93,7 @@ export const updateRoomSettingsSchema = z.object({
   revealAuthorsInAnonymous: z.boolean().optional(),
   noConsecutiveKing: z.boolean().optional(),
   imposterSettings: imposterSettingsSchema.partial().optional(),
+  doodlSettings: doodlSettingsSchema.partial().optional(),
 });
 
 export const truthDareSubmitSchema = z.object({

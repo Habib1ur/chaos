@@ -32,6 +32,13 @@ const ART_STYLES: Record<
     emoji: '🎲',
     tag: 'BOARD CLASSIC',
   },
+  doodl: {
+    bg: '#132421',
+    accent: '#10B981',
+    secondary: '#38BDF8',
+    emoji: '🎨',
+    tag: 'DRAW & GUESS',
+  },
   'truth-dare': {
     bg: '#26181A',
     accent: '#FF6548',

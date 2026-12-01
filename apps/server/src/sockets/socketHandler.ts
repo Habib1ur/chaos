@@ -11,6 +11,7 @@ import {
   updateRoomSettingsSchema,
   type ChatMessage,
   type ClientToServerEvents,
+  type DoodlSettings,
   type GameId,
   type ImposterSettings,
   type ServerToClientEvents,
@@ -18,6 +19,7 @@ import {
 import { createEngineForGame, type InternalRoom, type RoomManager } from '../rooms/roomManager';
 import { KingsGameEngine } from '../games/kings-game/kingsGameEngine';
 import { ImposterEngine } from '../games/imposter/imposterEngine';
+import { DoodlEngine } from '../games/doodl/doodlEngine';
 import { isContentSafe, sanitizeText } from '../utils/moderation';
 import { VoiceManager } from '../voice/voiceManager';
 import { clearBotTimers, scheduleBotTurn } from '../games/botRunner';
@@ -143,6 +145,11 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       if (res.room.engine instanceof ImposterEngine) {
         imposterPrivate = res.room.engine.getPrivateState(res.playerId);
       }
+      let doodlPrivate = null;
+      if (res.room.engine instanceof DoodlEngine) {
+        doodlPrivate = res.room.engine.getPrivateState(res.playerId);
+        socket.emit('doodl:drawing:sync', { strokes: res.room.engine.getStrokes() });
+      }
 
       cb({
         ok: true,
@@ -152,6 +159,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
           gameState: res.gameState,
           kingsPrivate,
           imposterPrivate,
+          doodlPrivate,
         },
       });
     });
@@ -230,10 +238,27 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
           } as ImposterSettings
         : ctx.internal.state.settings.imposterSettings;
 
+      const mergedDoodl = parsed.data.doodlSettings
+        ? {
+            ...(ctx.internal.state.settings.doodlSettings ?? {
+              language: 'en' as const,
+              categories: ['random' as const],
+              rounds: 3,
+              drawTime: 80,
+              hintsCount: 2,
+              customWords: [],
+              useCustomWordsOnly: false,
+              allowCustomPlayerWord: false,
+            }),
+            ...parsed.data.doodlSettings,
+          } as DoodlSettings
+        : ctx.internal.state.settings.doodlSettings;
+
       ctx.internal.state.settings = {
         ...ctx.internal.state.settings,
         ...parsed.data,
         imposterSettings: mergedImposter,
+        doodlSettings: mergedDoodl,
       };
       io.to(ctx.internal.state.code).emit('room:updated', ctx.internal.state);
       cb?.({ ok: true });
@@ -487,6 +512,44 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         return;
       }
       const gameCtx = roomManager.buildGameContext(ctx.internal, emitters);
+      if (ctx.internal.engine instanceof DoodlEngine) {
+        const text = String((payload as { guess?: unknown; text?: unknown })?.guess ?? (payload as { text?: unknown })?.text ?? '');
+        const guessRes = ctx.internal.engine.evaluateAndApplyGuess(gameCtx, ctx.playerId, text);
+        const player = ctx.internal.state.players.find((p) => p.id === ctx.playerId);
+        if (guessRes.status === 'exact') {
+          socket.emit('doodl:guess:feedback', {
+            status: 'correct',
+            message: `Correct! +${guessRes.points ?? 0} pts`,
+          });
+          if (player) {
+            emitSystemChat(ctx.internal, `🎉 ${player.nickname} guessed the word! (+${guessRes.points ?? 0} pts)`);
+          }
+          cb?.({ ok: true });
+          return;
+        }
+        if (guessRes.status === 'close') {
+          socket.emit('doodl:guess:feedback', {
+            status: 'close',
+            message: `"${text.trim()}" is very close!`,
+          });
+          cb?.({ ok: true });
+          return;
+        }
+        if (guessRes.status === 'drawer-blocked') {
+          cb?.({ ok: false, error: 'You are the drawer this turn.' });
+          return;
+        }
+        if (guessRes.status === 'already-guessed') {
+          cb?.({ ok: false, error: 'You already guessed this word!' });
+          return;
+        }
+        if (guessRes.status === 'inactive') {
+          cb?.({ ok: false, error: 'Guessing is not active right now.' });
+          return;
+        }
+        cb?.({ ok: true });
+        return;
+      }
       const res = ctx.internal.engine.handleSubmit(gameCtx, ctx.playerId, payload);
       cb?.(res);
     });
@@ -529,6 +592,41 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       const player = ctx.internal.state.players.find((p) => p.id === ctx.playerId);
       if (!player) return;
 
+      // Dual-guessing: check Room Chat messages as Doodl guesses during DRAWING
+      if (ctx.internal.engine instanceof DoodlEngine) {
+        const gameCtx = roomManager.buildGameContext(ctx.internal, emitters);
+        const guessRes = ctx.internal.engine.evaluateAndApplyGuess(
+          gameCtx,
+          ctx.playerId,
+          parsed.data.content
+        );
+        if (guessRes.status === 'exact') {
+          socket.emit('doodl:guess:feedback', {
+            status: 'correct',
+            message: `Correct! +${guessRes.points ?? 0} pts`,
+          });
+          emitSystemChat(ctx.internal, `🎉 ${player.nickname} guessed the word! (+${guessRes.points ?? 0} pts)`);
+          cb?.({ ok: true });
+          return;
+        }
+        if (guessRes.status === 'close') {
+          socket.emit('doodl:guess:feedback', {
+            status: 'close',
+            message: `"${parsed.data.content.trim()}" is very close!`,
+          });
+          cb?.({ ok: true });
+          return;
+        }
+        if (guessRes.status === 'drawer-blocked') {
+          socket.emit('doodl:guess:feedback', {
+            status: 'blocked',
+            message: "You can't send the secret word in chat!",
+          });
+          cb?.({ ok: false, error: "You can't send the secret word in chat!" });
+          return;
+        }
+      }
+
       const msg: ChatMessage = {
         id: `msg-${crypto.randomUUID().slice(0, 8)}`,
         roomId: ctx.internal.state.id,
@@ -568,6 +666,58 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         timestamp: Date.now(),
       });
       cb?.({ ok: true });
+    });
+
+    // Doodl Live Canvas Streaming
+    socket.on('doodl:drawing:start', (payload) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx || !(ctx.internal.engine instanceof DoodlEngine)) return;
+      const stroke = ctx.internal.engine.startStroke(ctx.playerId, payload);
+      if (stroke) {
+        socket.to(ctx.internal.state.code).emit('doodl:drawing:start', stroke);
+      }
+    });
+
+    socket.on('doodl:drawing:move', (payload) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx || !(ctx.internal.engine instanceof DoodlEngine)) return;
+      if (ctx.internal.engine.appendPoint(ctx.playerId, payload.strokeId, payload.point)) {
+        socket.to(ctx.internal.state.code).emit('doodl:drawing:move', payload);
+      }
+    });
+
+    socket.on('doodl:drawing:end', (payload) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx || !(ctx.internal.engine instanceof DoodlEngine)) return;
+      socket.to(ctx.internal.state.code).emit('doodl:drawing:end', payload);
+    });
+
+    socket.on('doodl:drawing:undo', () => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx || !(ctx.internal.engine instanceof DoodlEngine)) return;
+      if (ctx.internal.engine.undoStroke(ctx.playerId)) {
+        io.to(ctx.internal.state.code).emit('doodl:drawing:sync', {
+          strokes: ctx.internal.engine.getStrokes(),
+        });
+      }
+    });
+
+    socket.on('doodl:drawing:redo', () => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx || !(ctx.internal.engine instanceof DoodlEngine)) return;
+      if (ctx.internal.engine.redoStroke(ctx.playerId)) {
+        io.to(ctx.internal.state.code).emit('doodl:drawing:sync', {
+          strokes: ctx.internal.engine.getStrokes(),
+        });
+      }
+    });
+
+    socket.on('doodl:drawing:clear', () => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx || !(ctx.internal.engine instanceof DoodlEngine)) return;
+      if (ctx.internal.engine.clearStrokes(ctx.playerId)) {
+        io.to(ctx.internal.state.code).emit('doodl:drawing:clear');
+      }
     });
 
     socket.on('submission:report', (payload, cb) => {

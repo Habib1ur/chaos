@@ -1,6 +1,8 @@
 import type {
   ContentCategory,
   ContentIntensity,
+  DoodlLanguage,
+  DoodlWordCategory,
   GameId,
   ReactionEmoji,
 } from '../constants/games';
@@ -47,6 +49,7 @@ export interface RoomSettings {
   revealAuthorsInAnonymous: boolean;
   noConsecutiveKing: boolean;
   imposterSettings?: ImposterSettings;
+  doodlSettings?: DoodlSettings;
 }
 
 export interface ChatMessage {
@@ -401,13 +404,78 @@ export interface LudoState {
   lastEvent: string | null;
 }
 
+export type DoodlPhase =
+  | 'WORD_SELECTION'
+  | 'DRAWING'
+  | 'ROUND_END'
+  | 'GAME_END';
+
+export type DoodlTool =
+  | 'pencil'
+  | 'eraser'
+  | 'fill'
+  | 'line'
+  | 'rect'
+  | 'circle'
+  | 'spray';
+
+export interface DoodlPoint {
+  x: number;
+  y: number;
+}
+
+export interface DoodlStroke {
+  id: string;
+  playerId: string;
+  tool: DoodlTool;
+  color: string;
+  size: number;
+  points: DoodlPoint[];
+  filled?: boolean;
+  opacity?: number;
+}
+
+export interface DoodlSettings {
+  language: DoodlLanguage;
+  categories: DoodlWordCategory[];
+  rounds: number;
+  drawTime: number;
+  hintsCount: number;
+  customWords: string[];
+  useCustomWordsOnly: boolean;
+  allowCustomPlayerWord: boolean;
+}
+
+export interface DoodlState {
+  gameId: 'doodl';
+  phase: DoodlPhase;
+  round: number;
+  totalRounds: number;
+  turnOrder: string[];
+  currentDrawerId: string | null;
+  currentDrawerName: string | null;
+  wordHint: string;
+  wordLength: number;
+  guessedPlayerIds: string[];
+  roundScores: Record<string, number>;
+  revealedWord: string | null;
+  roundEndReason: 'all_guessed' | 'time_up' | 'drawer_left' | null;
+  endsAt: number | null;
+}
+
+export interface DoodlPrivateState {
+  wordOptions: string[];
+  secretWord: string | null;
+}
+
 export type ActiveGameState =
   | TruthDareState
   | KingsGameState
   | WhoSaidThatState
   | PartyGameState
   | ImposterState
-  | LudoState;
+  | LudoState
+  | DoodlState;
 
 export interface GameResultSummary {
   gameId: GameId;

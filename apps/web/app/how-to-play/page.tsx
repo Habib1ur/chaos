@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Crown, Dices, EyeOff, Flame, Shield } from 'lucide-react';
+import { Crown, Dices, EyeOff, Flame, Palette, Shield } from 'lucide-react';
 
 export default function HowToPlayPage() {
   const guides = [
@@ -45,6 +45,17 @@ export default function HowToPlayPage() {
         'Earn a bonus roll for rolling a 6, capturing a rival token, or reaching Home (3 sixes in a row forfeits the turn).',
         'Start squares and ★ star squares are safe zones where no captures can happen.',
         'First player to guide all 4 tokens around the board and into the center Home wins!',
+      ],
+    },
+    {
+      icon: Palette,
+      accent: 'text-sky-400',
+      title: 'Doodl (Draw & Guess)',
+      steps: [
+        'Each turn, one player picks from 3 secret words (or writes their own if enabled) and sketches it on the shared canvas.',
+        'Guessers can type guesses in the Guess Box below the canvas OR directly in Room Chat — close guesses give a private hint!',
+        'Faster guesses earn more points (100 / 80 / 60 / 40), and the artist earns +25 points per correct guess.',
+        'Download any funny drawing as PNG at the end of the round before the next artist starts!',
       ],
     },
   ];

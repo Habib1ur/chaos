@@ -2,6 +2,10 @@ import type { GameId, ReactionEmoji } from '../constants/games';
 import type {
   ActiveGameState,
   ChatMessage,
+  DoodlPoint,
+  DoodlPrivateState,
+  DoodlStroke,
+  DoodlTool,
   GameResultSummary,
   IceServerConfig,
   ImposterPrivateState,
@@ -48,6 +52,7 @@ export interface ClientToServerEvents {
         gameState: ActiveGameState | null;
         kingsPrivate?: KingsPrivateState | null;
         imposterPrivate?: ImposterPrivateState | null;
+        doodlPrivate?: DoodlPrivateState | null;
       }>
     ) => void
   ) => void;
@@ -71,6 +76,21 @@ export interface ClientToServerEvents {
   'voice:offer': (payload: { targetPlayerId: string; sdp: unknown }) => void;
   'voice:answer': (payload: { targetPlayerId: string; sdp: unknown }) => void;
   'voice:ice-candidate': (payload: { targetPlayerId: string; candidate: unknown }) => void;
+  // Doodl Live Canvas Events
+  'doodl:drawing:start': (payload: {
+    id: string;
+    tool: DoodlTool;
+    color: string;
+    size: number;
+    point: DoodlPoint;
+    filled?: boolean;
+    opacity?: number;
+  }) => void;
+  'doodl:drawing:move': (payload: { strokeId: string; point: DoodlPoint }) => void;
+  'doodl:drawing:end': (payload: { strokeId: string }) => void;
+  'doodl:drawing:undo': () => void;
+  'doodl:drawing:redo': () => void;
+  'doodl:drawing:clear': () => void;
 }
 
 export interface ServerToClientEvents {
@@ -83,6 +103,16 @@ export interface ServerToClientEvents {
   'game:updated': (state: ActiveGameState) => void;
   'game:kings:private': (state: KingsPrivateState) => void;
   'game:imposter:private': (state: ImposterPrivateState) => void;
+  'game:doodl:private': (state: DoodlPrivateState) => void;
+  'doodl:drawing:start': (stroke: DoodlStroke) => void;
+  'doodl:drawing:move': (payload: { strokeId: string; point: DoodlPoint }) => void;
+  'doodl:drawing:end': (payload: { strokeId: string }) => void;
+  'doodl:drawing:sync': (payload: { strokes: DoodlStroke[] }) => void;
+  'doodl:drawing:clear': () => void;
+  'doodl:guess:feedback': (payload: {
+    status: 'correct' | 'close' | 'blocked';
+    message: string;
+  }) => void;
   'game:results': (summary: GameResultSummary) => void;
   'chat:message': (message: ChatMessage) => void;
   'reaction:received': (reaction: ReactionPayload) => void;
