@@ -58,6 +58,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     warmUpChaosServer();
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
     const saved = localStorage.getItem('chaos_theme') as Theme | null;
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     const initial = saved ?? (prefersDark ? 'dark' : 'light');
