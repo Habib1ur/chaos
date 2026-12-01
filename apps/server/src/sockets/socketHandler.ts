@@ -42,6 +42,7 @@ import {
   syncUserToDb,
   usersByEmail,
 } from '../auth/socialStore';
+import { sendPushToUser } from '../auth/pushStore';
 
 type TypedIO = Server<ClientToServerEvents, ServerToClientEvents>;
 type TypedSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
@@ -849,6 +850,12 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       for (const sid of targetSockets) {
         io.to(sid).emit('room:invite:received', invite);
       }
+      sendPushToUser(payload.targetUserId, {
+        title: `${invite.hostName} invited you to ${invite.roomName}`,
+        body: `Join ${invite.gameName} · Room ${invite.roomCode}`,
+        url: `/room/join?code=${invite.roomCode}`,
+        tag: `room-invite-${invite.roomCode}`,
+      });
       cb?.({ ok: true });
     });
 

@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Script from 'next/script';
-import { Check, LogOut, Mail, Pencil, ShieldCheck, User, UserPlus, Users } from 'lucide-react';
+import { Bell, BellRing, Check, LogOut, Mail, Pencil, ShieldCheck, User, UserPlus, Users } from 'lucide-react';
 import { AVATAR_PRESETS, type RoomInvitePayload } from '@chaos/shared';
 import { apiFetch } from '@/lib/api';
+import { enablePushNotifications, isPushSupported } from '@/lib/push';
 import { useChaosStore, type AuthUser } from '@/stores/useChaosStore';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
 import { FriendsSection } from '@/components/profile/FriendsSection';
@@ -49,7 +50,14 @@ export default function ProfilePage() {
   const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'profile' | 'friends' | 'invites'>('profile');
   const [inviteCount, setInviteCount] = useState(0);
+  const [pushState, setPushState] = useState<'default' | 'granted' | 'denied' | 'unsupported'>('unsupported');
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (isPushSupported()) {
+      setPushState(Notification.permission);
+    }
+  }, []);
 
   useEffect(() => {
     const savedTab = sessionStorage.getItem('chaos_profile_tab');
@@ -224,10 +232,36 @@ export default function ProfilePage() {
               </p>
             </div>
           </div>
-          <button type="button" onClick={handleLogout} className="arcade-btn-secondary">
-            <LogOut className="w-4 h-4" />
-            <span>Sign Out</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {!user.isGuest && pushState !== 'unsupported' && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await enablePushNotifications();
+                  setPushState(res);
+                }}
+                className={`arcade-btn-secondary text-xs px-3 py-2 inline-flex items-center gap-1.5 ${
+                  pushState === 'granted' ? 'border-arcade-lime/50 text-arcade-lime' : ''
+                }`}
+              >
+                {pushState === 'granted' ? (
+                  <>
+                    <BellRing className="w-4 h-4" />
+                    <span>Notifications On</span>
+                  </>
+                ) : (
+                  <>
+                    <Bell className="w-4 h-4 text-arcade-orange" />
+                    <span>{pushState === 'denied' ? 'Notifications Blocked' : 'Enable Notifications'}</span>
+                  </>
+                )}
+              </button>
+            )}
+            <button type="button" onClick={handleLogout} className="arcade-btn-secondary">
+              <LogOut className="w-4 h-4" />
+              <span>Sign Out</span>
+            </button>
+          </div>
         </div>
 
         {/* Dedicated Profile / Friends / Invites Section Switcher */}

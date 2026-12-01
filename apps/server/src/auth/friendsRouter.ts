@@ -16,6 +16,12 @@ import {
   syncUserToDb,
 } from './socialStore';
 import { dismissRoomInvite, getActiveRoomInvites } from './invitesStore';
+import {
+  getVapidPublicKey,
+  removePushSubscription,
+  savePushSubscription,
+  sendPushToUser,
+} from './pushStore';
 
 export interface PublicFriendSummary {
   id: string;
@@ -129,6 +135,10 @@ function requireAuthUser(req: AuthedRequest, res: Response, next: NextFunction):
 
 export const friendsRouter = Router();
 
+friendsRouter.get('/push/vapid-key', (_req, res) => {
+  res.json({ ok: true, publicKey: getVapidPublicKey() });
+});
+
 friendsRouter.use(requireAuthUser);
 
 friendsRouter.get('/', (req: AuthedRequest, res) => {
@@ -230,6 +240,12 @@ friendsRouter.post('/request', (req: AuthedRequest, res) => {
   getOrCreateSet(incomingRequestsMap, target.id).add(me.id);
   persistSocialState();
   syncFriendStatusToDb(me.id, target.id, 'pending');
+  sendPushToUser(target.id, {
+    title: 'New Friend Request',
+    body: `${me.displayName} (@${me.username}) wants to be your friend on CHAOS!`,
+    url: '/profile',
+    tag: `friend-req-${me.id}`,
+  });
   res.json({ ok: true, status: 'sent', target: toSummary(target) });
 });
 
@@ -246,6 +262,12 @@ friendsRouter.post('/accept', (req: AuthedRequest, res) => {
   getOrCreateSet(friendsMap, fromUserId).add(me.id);
   persistSocialState();
   syncFriendStatusToDb(fromUserId, me.id, 'accepted');
+  sendPushToUser(fromUserId, {
+    title: 'Friend Request Accepted',
+    body: `${me.displayName} (@${me.username}) accepted your friend request!`,
+    url: '/profile',
+    tag: `friend-acc-${me.id}`,
+  });
   res.json({ ok: true });
 });
 
@@ -280,5 +302,23 @@ friendsRouter.delete('/invites/:inviteId', (req: AuthedRequest, res) => {
   const me = req.authUser!;
   const inviteId = String(req.params.inviteId ?? '');
   dismissRoomInvite(me.id, inviteId);
+  res.json({ ok: true });
+});
+
+friendsRouter.post('/push/subscribe', (req: AuthedRequest, res) => {
+  const me = req.authUser!;
+  const sub = req.body?.subscription;
+  if (!sub || typeof sub.endpoint !== 'string') {
+    res.status(400).json({ ok: false, error: 'Invalid push subscription.' });
+    return;
+  }
+  savePushSubscription(me.id, sub);
+  res.json({ ok: true });
+});
+
+friendsRouter.delete('/push/subscribe', (req: AuthedRequest, res) => {
+  const me = req.authUser!;
+  const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint : '';
+  if (endpoint) removePushSubscription(me.id, endpoint);
   res.json({ ok: true });
 });

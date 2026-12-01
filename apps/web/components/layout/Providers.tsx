@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { getChaosSocket, warmUpChaosServer } from '@/lib/socket';
 import { useChaosStore, type AuthUser } from '@/stores/useChaosStore';
+import { syncPushSubscriptionIfGranted } from '@/lib/push';
 import { InvitePopup } from '@/components/shared/InvitePopup';
 
 type Theme = 'light' | 'dark';
@@ -29,6 +30,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   // Identify socket globally for online friend status & instant room invites
   useEffect(() => {
     if (!user || user.isGuest) return;
+    void syncPushSubscriptionIfGranted();
     const token = localStorage.getItem('chaos_auth_token');
     if (!token) return;
 
