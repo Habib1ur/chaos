@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Script from 'next/script';
-import { Check, LogOut, Pencil, ShieldCheck, UserPlus } from 'lucide-react';
+import { Check, LogOut, Pencil, ShieldCheck, User, UserPlus, Users } from 'lucide-react';
 import { AVATAR_PRESETS } from '@chaos/shared';
 import { apiFetch } from '@/lib/api';
 import { useChaosStore, type AuthUser } from '@/stores/useChaosStore';
@@ -45,6 +45,7 @@ export default function ProfilePage() {
   const [editAvatarId, setEditAvatarId] = useState('fox');
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'profile' | 'friends'>('profile');
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -194,101 +195,137 @@ export default function ProfilePage() {
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-4">
-          <div className="arcade-card p-5 text-center">
-            <p className="font-mono text-2xl font-extrabold text-arcade-orange">
-              {user.gamesPlayed ?? 0}
-            </p>
-            <p className="text-xs text-arcade-text-secondary mt-1">Games Played</p>
-          </div>
-          <div className="arcade-card p-5 text-center">
-            <p className="font-mono text-2xl font-extrabold text-arcade-lime">
-              {user.gamesWon ?? 0}
-            </p>
-            <p className="text-xs text-arcade-text-secondary mt-1">Games Won</p>
-          </div>
-          <div className="arcade-card p-5 text-center">
-            <p className="font-mono text-2xl font-extrabold text-arcade-purple">
-              {user.totalScore ?? 0}
-            </p>
-            <p className="text-xs text-arcade-text-secondary mt-1">Total Score</p>
-          </div>
-        </div>
-
+        {/* Dedicated Profile / Friends Section Switcher */}
         {!user.isGuest && (
-          <form onSubmit={handleSaveProfile} className="arcade-card p-6 sm:p-8 space-y-5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Pencil className="w-5 h-5 text-arcade-orange" />
-                <h2 className="font-display text-xl font-bold text-arcade-text">
-                  Customize Name &amp; Avatar
-                </h2>
-              </div>
-              {profileSavedMsg && (
-                <span className="inline-flex items-center gap-1 text-xs font-bold text-arcade-lime">
-                  <Check className="w-4 h-4" />
-                  {profileSavedMsg}
-                </span>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="profile-display-name" className="block text-sm font-semibold mb-1.5">
-                Display Name (used in rooms)
-              </label>
-              <input
-                id="profile-display-name"
-                type="text"
-                required
-                minLength={2}
-                maxLength={24}
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                className="arcade-input w-full"
-              />
-            </div>
-
-            <div>
-              <span className="block text-sm font-semibold mb-2">Choose Avatar</span>
-              <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
-                {AVATAR_PRESETS.map((av) => {
-                  const selected = editAvatarId === av.id;
-                  return (
-                    <button
-                      key={av.id}
-                      type="button"
-                      onClick={() => setEditAvatarId(av.id)}
-                      title={av.label}
-                      className={`p-2 rounded-btn border flex flex-col items-center justify-center transition-all ${
-                        selected
-                          ? 'border-arcade-orange bg-arcade-orange/15 scale-105'
-                          : 'border-arcade-border bg-arcade-bg-secondary hover:border-white/25'
-                      }`}
-                    >
-                      <span className="text-2xl leading-none">{av.emoji}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {error && (
-              <p className="text-xs text-arcade-error bg-arcade-error/15 px-3 py-2 rounded-btn">
-                {error}
-              </p>
-            )}
-
+          <div className="grid grid-cols-2 gap-2 p-1.5 rounded-card bg-arcade-bg-secondary border border-arcade-border">
             <button
-              type="submit"
-              disabled={profileSaving}
-              className="arcade-btn-primary px-5 py-2.5 text-sm"
+              type="button"
+              onClick={() => setActiveTab('profile')}
+              className={`py-2.5 rounded-btn font-display font-bold text-sm flex items-center justify-center gap-2 transition-all ${
+                activeTab === 'profile'
+                  ? 'bg-arcade-orange text-arcade-bg shadow-sm'
+                  : 'text-arcade-text-secondary hover:text-arcade-text'
+              }`}
             >
-              {profileSaving ? 'Saving...' : 'Save Name & Avatar'}
+              <User className="w-4 h-4" />
+              <span>Profile &amp; Settings</span>
             </button>
-          </form>
+            <button
+              type="button"
+              onClick={() => setActiveTab('friends')}
+              className={`py-2.5 rounded-btn font-display font-bold text-sm flex items-center justify-center gap-2 transition-all ${
+                activeTab === 'friends'
+                  ? 'bg-arcade-orange text-arcade-bg shadow-sm'
+                  : 'text-arcade-text-secondary hover:text-arcade-text'
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              <span>Friends</span>
+            </button>
+          </div>
         )}
 
-        {!user.isGuest && <FriendsSection myUsername={user.username} />}
+        {(user.isGuest || activeTab === 'profile') && (
+          <>
+            <div className="grid grid-cols-3 gap-4">
+              <div className="arcade-card p-5 text-center">
+                <p className="font-mono text-2xl font-extrabold text-arcade-orange">
+                  {user.gamesPlayed ?? 0}
+                </p>
+                <p className="text-xs text-arcade-text-secondary mt-1">Games Played</p>
+              </div>
+              <div className="arcade-card p-5 text-center">
+                <p className="font-mono text-2xl font-extrabold text-arcade-lime">
+                  {user.gamesWon ?? 0}
+                </p>
+                <p className="text-xs text-arcade-text-secondary mt-1">Games Won</p>
+              </div>
+              <div className="arcade-card p-5 text-center">
+                <p className="font-mono text-2xl font-extrabold text-arcade-purple">
+                  {user.totalScore ?? 0}
+                </p>
+                <p className="text-xs text-arcade-text-secondary mt-1">Total Score</p>
+              </div>
+            </div>
+
+            {!user.isGuest && (
+              <form onSubmit={handleSaveProfile} className="arcade-card p-6 sm:p-8 space-y-5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Pencil className="w-5 h-5 text-arcade-orange" />
+                    <h2 className="font-display text-xl font-bold text-arcade-text">
+                      Customize Name &amp; Avatar
+                    </h2>
+                  </div>
+                  {profileSavedMsg && (
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-arcade-lime">
+                      <Check className="w-4 h-4" />
+                      {profileSavedMsg}
+                    </span>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="profile-display-name" className="block text-sm font-semibold mb-1.5">
+                    Display Name (used in rooms)
+                  </label>
+                  <input
+                    id="profile-display-name"
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={24}
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="arcade-input w-full"
+                  />
+                </div>
+
+                <div>
+                  <span className="block text-sm font-semibold mb-2">Choose Avatar</span>
+                  <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                    {AVATAR_PRESETS.map((av) => {
+                      const selected = editAvatarId === av.id;
+                      return (
+                        <button
+                          key={av.id}
+                          type="button"
+                          onClick={() => setEditAvatarId(av.id)}
+                          title={av.label}
+                          className={`p-2 rounded-btn border flex flex-col items-center justify-center transition-all ${
+                            selected
+                              ? 'border-arcade-orange bg-arcade-orange/15 scale-105'
+                              : 'border-arcade-border bg-arcade-bg-secondary hover:border-white/25'
+                          }`}
+                        >
+                          <span className="text-2xl leading-none">{av.emoji}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {error && (
+                  <p className="text-xs text-arcade-error bg-arcade-error/15 px-3 py-2 rounded-btn">
+                    {error}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={profileSaving}
+                  className="arcade-btn-primary px-5 py-2.5 text-sm"
+                >
+                  {profileSaving ? 'Saving...' : 'Save Name & Avatar'}
+                </button>
+              </form>
+            )}
+          </>
+        )}
+
+        {!user.isGuest && activeTab === 'friends' && (
+          <FriendsSection myUsername={user.username} />
+        )}
       </div>
     );
   }
