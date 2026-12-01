@@ -1,0 +1,189 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Check, Copy, Send, Users, X } from 'lucide-react';
+import { apiFetch } from '@/lib/api';
+import { getChaosSocket } from '@/lib/socket';
+import { AvatarBadge } from '@/components/shared/AvatarBadge';
+
+interface FriendSummary {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarId: string;
+  isOnline?: boolean;
+}
+
+export function InviteFriendsModal({
+  open,
+  roomCode,
+  onClose,
+}: {
+  open: boolean;
+  roomCode: string;
+  onClose: () => void;
+}) {
+  const [friends, setFriends] = useState<FriendSummary[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [sentIds, setSentIds] = useState<Record<string, boolean>>({});
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setErrorMsg(null);
+    const token = localStorage.getItem('chaos_auth_token');
+    if (!token) {
+      setFriends([]);
+      return;
+    }
+
+    setLoading(true);
+    apiFetch<{ ok: boolean; friends: FriendSummary[] }>('/api/friends', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => {
+        if (res.ok) {
+          // Sort online friends first
+          const sorted = [...res.friends].sort(
+            (a, b) => Number(Boolean(b.isOnline)) - Number(Boolean(a.isOnline))
+          );
+          setFriends(sorted);
+        }
+      })
+      .catch(() => {
+        setFriends([]);
+      })
+      .finally(() => setLoading(false));
+  }, [open]);
+
+  if (!open) return null;
+
+  const sendInvite = (friendId: string) => {
+    setErrorMsg(null);
+    const socket = getChaosSocket();
+    socket.emit('room:invite:send', { targetUserId: friendId }, (res) => {
+      if (!res?.ok) {
+        setErrorMsg(res?.error || 'Could not send invite.');
+        return;
+      }
+      setSentIds((prev) => ({ ...prev, [friendId]: true }));
+    });
+  };
+
+  const copyLink = async () => {
+    const url = `${window.location.origin}/room/join?code=${roomCode}`;
+    await navigator.clipboard.writeText(url);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="arcade-card w-full max-w-md p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Users className="w-5 h-5 text-arcade-orange" />
+            <h2 className="font-display text-lg font-bold text-arcade-text">
+              Invite Friends
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-arcade-text-muted hover:text-arcade-text"
+            aria-label="Close"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {errorMsg && (
+          <p className="text-xs font-semibold text-arcade-error bg-arcade-error/15 px-3 py-2 rounded-btn">
+            {errorMsg}
+          </p>
+        )}
+
+        {loading ? (
+          <p className="text-sm text-arcade-text-secondary text-center py-6">
+            Loading friends...
+          </p>
+        ) : friends.length === 0 ? (
+          <div className="text-center py-4 space-y-3">
+            <p className="text-sm text-arcade-text-secondary">
+              No friends found yet. Add friends in your Profile tab or share the invite link!
+            </p>
+            <button
+              type="button"
+              onClick={copyLink}
+              className="arcade-btn-secondary text-xs px-4 py-2 inline-flex items-center gap-1.5"
+            >
+              {copied ? (
+                <Check className="w-3.5 h-3.5 text-arcade-lime" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+              <span>{copied ? 'Link Copied!' : 'Copy Room Link'}</span>
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+            {friends.map((f) => {
+              const sent = Boolean(sentIds[f.id]);
+              return (
+                <div
+                  key={f.id}
+                  className="flex items-center justify-between gap-3 p-3 rounded-btn bg-arcade-bg-secondary border border-arcade-border"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <AvatarBadge
+                      avatarId={f.avatarId}
+                      size="sm"
+                      presence={f.isOnline ? 'online' : 'disconnected'}
+                    />
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-arcade-text truncate">
+                        {f.displayName}
+                      </p>
+                      <p className="text-xs text-arcade-text-muted truncate">
+                        @{f.username} ·{' '}
+                        <span className={f.isOnline ? 'text-arcade-lime' : ''}>
+                          {f.isOnline ? 'Online' : 'Offline'}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={sent || !f.isOnline}
+                    onClick={() => sendInvite(f.id)}
+                    className={`px-3 py-1.5 rounded-btn text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors ${
+                      sent
+                        ? 'bg-arcade-lime/20 text-arcade-lime'
+                        : f.isOnline
+                        ? 'bg-arcade-orange text-arcade-bg hover:opacity-90'
+                        : 'bg-white/5 text-arcade-text-muted cursor-not-allowed'
+                    }`}
+                  >
+                    {sent ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Sent</span>
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-3.5 h-3.5" />
+                        <span>Invite</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

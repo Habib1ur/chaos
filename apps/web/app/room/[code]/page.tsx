@@ -60,6 +60,10 @@ const QrInviteModal = dynamic(
   () => import('@/components/room/QrInviteModal').then((m) => m.QrInviteModal),
   { ssr: false }
 );
+const InviteFriendsModal = dynamic(
+  () => import('@/components/room/InviteFriendsModal').then((m) => m.InviteFriendsModal),
+  { ssr: false }
+);
 const ResultsView = dynamic(
   () => import('@/components/room/ResultsView').then((m) => m.ResultsView),
   { ssr: false }
@@ -177,6 +181,7 @@ export default function RoomPage() {
   const [copied, setCopied] = useState(false);
   const [doodlPrivate, setDoodlPrivate] = useState<DoodlPrivateState | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
+  const [inviteFriendsOpen, setInviteFriendsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reconnecting, setReconnecting] = useState(false);
   const [socketConnected, setSocketConnected] = useState(true);
@@ -492,6 +497,18 @@ export default function RoomPage() {
               {copied ? <Check className="w-4 h-4 text-arcade-lime" /> : <Copy className="w-4 h-4" />}
               <span className="hidden sm:inline">{copied ? 'Copied!' : 'Invite'}</span>
             </button>
+
+            {isHost && (
+              <button
+                type="button"
+                onClick={() => setInviteFriendsOpen(true)}
+                aria-label="Invite friends"
+                className="arcade-btn-secondary text-xs px-2.5 sm:px-3 py-2 border-arcade-orange/50 hover:border-arcade-orange"
+              >
+                <Users className="w-4 h-4 text-arcade-orange" />
+                <span className="hidden sm:inline">Friends</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -1194,6 +1211,11 @@ export default function RoomPage() {
           onDone={() => setLaunchSplash(false)}
         />
         <QrInviteModal code={room.code} open={qrOpen} onClose={() => setQrOpen(false)} />
+        <InviteFriendsModal
+          open={inviteFriendsOpen}
+          roomCode={room.code}
+          onClose={() => setInviteFriendsOpen(false)}
+        />
         <ConfirmationDialog
           open={Boolean(confirmAction)}
           title={confirmAction?.title ?? ''}

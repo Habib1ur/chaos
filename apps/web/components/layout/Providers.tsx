@@ -3,8 +3,9 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
-import { warmUpChaosServer } from '@/lib/socket';
+import { getChaosSocket, warmUpChaosServer } from '@/lib/socket';
 import { useChaosStore, type AuthUser } from '@/stores/useChaosStore';
+import { InvitePopup } from '@/components/shared/InvitePopup';
 
 type Theme = 'light' | 'dark';
 
@@ -23,6 +24,26 @@ export function useTheme() {
 export function Providers({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<Theme>('light');
   const [queryClient] = useState(() => new QueryClient());
+  const user = useChaosStore((s) => s.user);
+
+  // Identify socket globally for online friend status & instant room invites
+  useEffect(() => {
+    if (!user || user.isGuest) return;
+    const token = localStorage.getItem('chaos_auth_token');
+    if (!token) return;
+
+    const socket = getChaosSocket();
+    const identify = () => {
+      socket.emit('auth:identify', { token });
+    };
+    if (socket.connected) {
+      identify();
+    }
+    socket.on('connect', identify);
+    return () => {
+      socket.off('connect', identify);
+    };
+  }, [user]);
 
   useEffect(() => {
     warmUpChaosServer();
@@ -72,6 +93,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <ThemeContext.Provider value={{ theme, toggleTheme }}>
         {children}
+        <InvitePopup />
       </ThemeContext.Provider>
     </QueryClientProvider>
   );

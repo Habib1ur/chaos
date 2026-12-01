@@ -12,12 +12,49 @@ export interface PublicFriendSummary {
   username: string;
   displayName: string;
   avatarId: string;
+  isOnline?: boolean;
 }
 
 /** userId -> Set of friend userIds */
 const friendsMap = new Map<string, Set<string>>();
 /** targetUserId -> Set of requester userIds */
 const incomingRequestsMap = new Map<string, Set<string>>();
+/** userId -> Set of active socketIds across the website */
+const onlineUserSockets = new Map<string, Set<string>>();
+const socketToUserId = new Map<string, string>();
+
+export function registerUserSocket(userId: string, socketId: string): void {
+  const prevUser = socketToUserId.get(socketId);
+  if (prevUser && prevUser !== userId) {
+    onlineUserSockets.get(prevUser)?.delete(socketId);
+  }
+  socketToUserId.set(socketId, userId);
+  let set = onlineUserSockets.get(userId);
+  if (!set) {
+    set = new Set<string>();
+    onlineUserSockets.set(userId, set);
+  }
+  set.add(socketId);
+}
+
+export function unregisterUserSocket(socketId: string): void {
+  const userId = socketToUserId.get(socketId);
+  if (!userId) return;
+  socketToUserId.delete(socketId);
+  const set = onlineUserSockets.get(userId);
+  if (set) {
+    set.delete(socketId);
+    if (set.size === 0) onlineUserSockets.delete(userId);
+  }
+}
+
+export function getUserSocketIds(userId: string): string[] {
+  return Array.from(onlineUserSockets.get(userId) ?? []);
+}
+
+export function isUserOnline(userId: string): boolean {
+  return (onlineUserSockets.get(userId)?.size ?? 0) > 0;
+}
 
 function getOrCreateSet(map: Map<string, Set<string>>, key: string): Set<string> {
   let set = map.get(key);
@@ -34,6 +71,7 @@ function toSummary(u: AuthUserRecord): PublicFriendSummary {
     username: u.username,
     displayName: u.displayName,
     avatarId: u.avatarId,
+    isOnline: isUserOnline(u.id),
   };
 }
 

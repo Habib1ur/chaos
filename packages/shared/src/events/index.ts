@@ -12,6 +12,7 @@ import type {
   KingsPrivateState,
   PlayerInfo,
   ReactionPayload,
+  RoomInvitePayload,
   RoomSettings,
   RoomState,
   VoiceParticipant,
@@ -91,6 +92,12 @@ export interface ClientToServerEvents {
   'doodl:drawing:undo': () => void;
   'doodl:drawing:redo': () => void;
   'doodl:drawing:clear': () => void;
+  // Global Presence & Friend Invites
+  'auth:identify': (payload: { token: string }) => void;
+  'room:invite:send': (
+    payload: { targetUserId: string },
+    cb?: (res: AckResponse) => void
+  ) => void;
 }
 
 export interface ServerToClientEvents {
@@ -113,6 +120,7 @@ export interface ServerToClientEvents {
     status: 'correct' | 'close' | 'blocked';
     message: string;
   }) => void;
+  'room:invite:received': (invite: RoomInvitePayload) => void;
   'game:results': (summary: GameResultSummary) => void;
   'chat:message': (message: ChatMessage) => void;
   'reaction:received': (reaction: ReactionPayload) => void;

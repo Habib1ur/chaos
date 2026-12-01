@@ -468,6 +468,17 @@ export interface DoodlPrivateState {
   secretWord: string | null;
 }
 
+export interface RoomInvitePayload {
+  id: string;
+  roomCode: string;
+  roomName: string;
+  gameId: GameId;
+  gameName: string;
+  hostName: string;
+  hostAvatar: string;
+  createdAt: number;
+}
+
 export type ActiveGameState =
   | TruthDareState
   | KingsGameState

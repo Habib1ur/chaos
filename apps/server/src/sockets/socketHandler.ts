@@ -23,6 +23,12 @@ import { DoodlEngine } from '../games/doodl/doodlEngine';
 import { isContentSafe, sanitizeText } from '../utils/moderation';
 import { VoiceManager } from '../voice/voiceManager';
 import { clearBotTimers, scheduleBotTurn } from '../games/botRunner';
+import { verifyToken } from '../utils/crypto';
+import {
+  getUserSocketIds,
+  registerUserSocket,
+  unregisterUserSocket,
+} from '../auth/friendsRouter';
 
 type TypedIO = Server<ClientToServerEvents, ServerToClientEvents>;
 type TypedSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
@@ -747,6 +753,48 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       cb?.({ ok: true });
     });
 
+    // Global Presence & Friend Room Invitations
+    socket.on('auth:identify', (payload) => {
+      if (!payload?.token) return;
+      const parsed = verifyToken<{ type?: string; userId?: string }>(payload.token);
+      if (parsed?.type === 'user' && parsed.userId) {
+        registerUserSocket(parsed.userId, socket.id);
+      }
+    });
+
+    socket.on('room:invite:send', (payload, cb) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx) {
+        cb?.({ ok: false, error: 'You must be in a room to invite friends.' });
+        return;
+      }
+      if (ctx.internal.state.hostId !== ctx.playerId) {
+        cb?.({ ok: false, error: 'Only the host can send direct friend invites.' });
+        return;
+      }
+      const host = ctx.internal.state.players.find((p) => p.id === ctx.playerId);
+      const targetSockets = getUserSocketIds(payload.targetUserId);
+      if (targetSockets.length === 0) {
+        cb?.({ ok: false, error: 'Friend is offline right now (share the invite link instead).' });
+        return;
+      }
+      const gameMeta = GAME_CATALOG.find((g) => g.id === ctx.internal.state.selectedGame);
+      const invite = {
+        id: `inv-${crypto.randomUUID().slice(0, 8)}`,
+        roomCode: ctx.internal.state.code,
+        roomName: ctx.internal.state.name,
+        gameId: ctx.internal.state.selectedGame,
+        gameName: gameMeta?.name ?? ctx.internal.state.selectedGame,
+        hostName: host?.nickname ?? 'Host',
+        hostAvatar: host?.avatarId ?? 'fox',
+        createdAt: Date.now(),
+      };
+      for (const sid of targetSockets) {
+        io.to(sid).emit('room:invite:received', invite);
+      }
+      cb?.({ ok: true });
+    });
+
     // =========================================================================
     // Real-Time Voice Signaling & Participant Management
     // =========================================================================
@@ -886,6 +934,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
     });
 
     socket.on('disconnect', () => {
+      unregisterUserSocket(socket.id);
       const disconnected = roomManager.markDisconnected(socket.id);
       if (disconnected) {
         const code = disconnected.internal.state.code;
