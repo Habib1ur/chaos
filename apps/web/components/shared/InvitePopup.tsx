@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Gamepad2, X } from 'lucide-react';
 import type { RoomInvitePayload } from '@chaos/shared';
+import { apiFetch } from '@/lib/api';
 import { getChaosSocket } from '@/lib/socket';
 import { chaosSound } from '@/lib/sound';
 import { useChaosStore } from '@/stores/useChaosStore';
@@ -33,13 +34,47 @@ export function InvitePopup() {
     };
 
     socket.on('room:invite:received', onInvite);
+
+    // Also hydrate active invites on mount/refresh so invites stay visible after reload
+    if (user && !user.isGuest) {
+      const token = localStorage.getItem('chaos_auth_token');
+      if (token) {
+        apiFetch<{ ok: boolean; invites: RoomInvitePayload[] }>('/api/friends/invites', {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+          .then((res) => {
+            if (!res.ok) return;
+            const active = res.invites.filter((i) => i.roomCode !== currentRoom?.code);
+            if (active.length > 0) {
+              setInvites((prev) => {
+                const merged = [...prev];
+                for (const inv of active) {
+                  if (!merged.some((m) => m.roomCode === inv.roomCode)) {
+                    merged.push(inv);
+                  }
+                }
+                return merged.slice(0, 3);
+              });
+            }
+          })
+          .catch(() => {});
+      }
+    }
+
     return () => {
       socket.off('room:invite:received', onInvite);
     };
-  }, [currentRoom?.code]);
+  }, [currentRoom?.code, user]);
 
   const dismissInvite = (id: string) => {
     setInvites((prev) => prev.filter((i) => i.id !== id));
+    const token = localStorage.getItem('chaos_auth_token');
+    if (token) {
+      apiFetch(`/api/friends/invites/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {});
+    }
   };
 
   const handleJoin = (invite: RoomInvitePayload) => {

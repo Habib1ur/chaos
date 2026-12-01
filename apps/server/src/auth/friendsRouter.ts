@@ -15,6 +15,7 @@ import {
   syncFriendStatusToDb,
   syncUserToDb,
 } from './socialStore';
+import { dismissRoomInvite, getActiveRoomInvites } from './invitesStore';
 
 export interface PublicFriendSummary {
   id: string;
@@ -55,6 +56,10 @@ export function unregisterUserSocket(socketId: string): void {
 
 export function getUserSocketIds(userId: string): string[] {
   return Array.from(onlineUserSockets.get(userId) ?? []);
+}
+
+export function getUserIdBySocket(socketId: string): string | undefined {
+  return socketToUserId.get(socketId);
 }
 
 export function isUserOnline(userId: string): boolean {
@@ -260,5 +265,20 @@ friendsRouter.delete('/:friendId', (req: AuthedRequest, res) => {
   getOrCreateSet(friendsMap, friendId).delete(me.id);
   persistSocialState();
   syncDeleteFriendRelationToDb(me.id, friendId);
+  res.json({ ok: true });
+});
+
+friendsRouter.get('/invites', (req: AuthedRequest, res) => {
+  const me = req.authUser!;
+  res.json({
+    ok: true,
+    invites: getActiveRoomInvites(me.id),
+  });
+});
+
+friendsRouter.delete('/invites/:inviteId', (req: AuthedRequest, res) => {
+  const me = req.authUser!;
+  const inviteId = String(req.params.inviteId ?? '');
+  dismissRoomInvite(me.id, inviteId);
   res.json({ ok: true });
 });

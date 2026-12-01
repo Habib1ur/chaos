@@ -26,23 +26,28 @@ import { VoiceManager } from '../voice/voiceManager';
 import { clearBotTimers, scheduleBotTurn } from '../games/botRunner';
 import { verifyToken } from '../utils/crypto';
 import {
+  getUserIdBySocket,
   getUserSocketIds,
   registerUserSocket,
   unregisterUserSocket,
 } from '../auth/friendsRouter';
+import {
+  addRoomInvite,
+  clearRoomInviteByCode,
+  getActiveRoomInvites,
+  setInviteRoomChecker,
+} from '../auth/invitesStore';
 import {
   persistSocialState,
   syncUserToDb,
   usersByEmail,
 } from '../auth/socialStore';
 
-const INVITE_TTL_MS = 3 * 60 * 1000;
-const pendingInvitesByUserId = new Map<string, RoomInvitePayload[]>();
-
 type TypedIO = Server<ClientToServerEvents, ServerToClientEvents>;
 type TypedSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 
 export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
+  setInviteRoomChecker((code) => Boolean(roomManager.getByCode(code)));
   const voiceManager = new VoiceManager();
   const emitters = {
     sendPrivateToPlayer: (socketId: string, event: string, payload: unknown) => {
@@ -83,6 +88,10 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       });
 
       socket.join(result.room.code);
+      const joiningUserId = getUserIdBySocket(socket.id);
+      if (joiningUserId) {
+        clearRoomInviteByCode(joiningUserId, result.room.code);
+      }
       cb({ ok: true, data: result });
     });
 
@@ -106,6 +115,10 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       }
 
       socket.join(result.room.code);
+      const joiningUserId = getUserIdBySocket(socket.id);
+      if (joiningUserId) {
+        clearRoomInviteByCode(joiningUserId, result.room.code);
+      }
       const joinedPlayer = result.room.players.find((p) => p.id === result.playerId);
       if (joinedPlayer) {
         socket.to(result.room.code).emit('room:player:joined', joinedPlayer);
@@ -802,16 +815,10 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
 
       registerUserSocket(canonicalUserId, socket.id);
 
-      // Deliver any recent pending room invites if the friend just connected/reconnected
-      const queued = pendingInvitesByUserId.get(canonicalUserId);
-      if (queued && queued.length > 0) {
-        pendingInvitesByUserId.delete(canonicalUserId);
-        const now = Date.now();
-        for (const inv of queued) {
-          if (now - inv.createdAt <= INVITE_TTL_MS && roomManager.getByCode(inv.roomCode)) {
-            socket.emit('room:invite:received', inv);
-          }
-        }
+      // Re-deliver any active room invites so they persist across browser refreshes
+      const activeInvites = getActiveRoomInvites(canonicalUserId);
+      for (const inv of activeInvites) {
+        socket.emit('room:invite:received', inv);
       }
     });
 
@@ -837,18 +844,10 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         hostAvatar: host?.avatarId ?? 'fox',
         createdAt: Date.now(),
       };
+      addRoomInvite(payload.targetUserId, invite);
       const targetSockets = getUserSocketIds(payload.targetUserId);
-      if (targetSockets.length > 0) {
-        for (const sid of targetSockets) {
-          io.to(sid).emit('room:invite:received', invite);
-        }
-      } else {
-        const list = pendingInvitesByUserId.get(payload.targetUserId) ?? [];
-        const fresh = list.filter(
-          (i) => Date.now() - i.createdAt <= INVITE_TTL_MS && i.roomCode !== invite.roomCode
-        );
-        fresh.push(invite);
-        pendingInvitesByUserId.set(payload.targetUserId, fresh.slice(-5));
+      for (const sid of targetSockets) {
+        io.to(sid).emit('room:invite:received', invite);
       }
       cb?.({ ok: true });
     });

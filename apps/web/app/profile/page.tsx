@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Script from 'next/script';
-import { Check, LogOut, Pencil, ShieldCheck, User, UserPlus, Users } from 'lucide-react';
-import { AVATAR_PRESETS } from '@chaos/shared';
+import { Check, LogOut, Mail, Pencil, ShieldCheck, User, UserPlus, Users } from 'lucide-react';
+import { AVATAR_PRESETS, type RoomInvitePayload } from '@chaos/shared';
 import { apiFetch } from '@/lib/api';
 import { useChaosStore, type AuthUser } from '@/stores/useChaosStore';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
 import { FriendsSection } from '@/components/profile/FriendsSection';
+import { InvitesSection } from '@/components/profile/InvitesSection';
+import { getChaosSocket } from '@/lib/socket';
 
 const GOOGLE_CLIENT_ID =
   process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ||
@@ -45,17 +47,38 @@ export default function ProfilePage() {
   const [editAvatarId, setEditAvatarId] = useState('fox');
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'profile' | 'friends'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'friends' | 'invites'>('profile');
+  const [inviteCount, setInviteCount] = useState(0);
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const savedTab = sessionStorage.getItem('chaos_profile_tab');
-    if (savedTab === 'friends' || savedTab === 'profile') {
+    if (savedTab === 'friends' || savedTab === 'profile' || savedTab === 'invites') {
       setActiveTab(savedTab);
     }
   }, []);
 
-  const switchTab = (tab: 'profile' | 'friends') => {
+  useEffect(() => {
+    if (!user || user.isGuest) return;
+    const token = localStorage.getItem('chaos_auth_token');
+    if (token) {
+      apiFetch<{ ok: boolean; invites: RoomInvitePayload[] }>('/api/friends/invites', {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => {
+          if (res.ok) setInviteCount(res.invites.length);
+        })
+        .catch(() => {});
+    }
+    const socket = getChaosSocket();
+    const onInvite = () => setInviteCount((c) => c + 1);
+    socket.on('room:invite:received', onInvite);
+    return () => {
+      socket.off('room:invite:received', onInvite);
+    };
+  }, [user]);
+
+  const switchTab = (tab: 'profile' | 'friends' | 'invites') => {
     setActiveTab(tab);
     sessionStorage.setItem('chaos_profile_tab', tab);
   };
@@ -207,25 +230,25 @@ export default function ProfilePage() {
           </button>
         </div>
 
-        {/* Dedicated Profile / Friends Section Switcher */}
+        {/* Dedicated Profile / Friends / Invites Section Switcher */}
         {!user.isGuest && (
-          <div className="grid grid-cols-2 gap-2 p-1.5 rounded-card bg-arcade-bg-secondary border border-arcade-border">
+          <div className="grid grid-cols-3 gap-2 p-1.5 rounded-card bg-arcade-bg-secondary border border-arcade-border">
             <button
               type="button"
               onClick={() => switchTab('profile')}
-              className={`py-2.5 rounded-btn font-display font-bold text-sm flex items-center justify-center gap-2 transition-all ${
+              className={`py-2.5 rounded-btn font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all ${
                 activeTab === 'profile'
                   ? 'bg-arcade-orange text-arcade-bg shadow-sm'
                   : 'text-arcade-text-secondary hover:text-arcade-text'
               }`}
             >
               <User className="w-4 h-4" />
-              <span>Profile &amp; Settings</span>
+              <span>Profile</span>
             </button>
             <button
               type="button"
               onClick={() => switchTab('friends')}
-              className={`py-2.5 rounded-btn font-display font-bold text-sm flex items-center justify-center gap-2 transition-all ${
+              className={`py-2.5 rounded-btn font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all ${
                 activeTab === 'friends'
                   ? 'bg-arcade-orange text-arcade-bg shadow-sm'
                   : 'text-arcade-text-secondary hover:text-arcade-text'
@@ -233,6 +256,23 @@ export default function ProfilePage() {
             >
               <Users className="w-4 h-4" />
               <span>Friends</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => switchTab('invites')}
+              className={`py-2.5 rounded-btn font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all ${
+                activeTab === 'invites'
+                  ? 'bg-arcade-orange text-arcade-bg shadow-sm'
+                  : 'text-arcade-text-secondary hover:text-arcade-text'
+              }`}
+            >
+              <Mail className="w-4 h-4" />
+              <span>Invites</span>
+              {inviteCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-arcade-purple text-white">
+                  {inviteCount}
+                </span>
+              )}
             </button>
           </div>
         )}
@@ -337,6 +377,10 @@ export default function ProfilePage() {
 
         {!user.isGuest && activeTab === 'friends' && (
           <FriendsSection myUsername={user.username} />
+        )}
+
+        {!user.isGuest && activeTab === 'invites' && (
+          <InvitesSection onCountChange={setInviteCount} />
         )}
       </div>
     );
