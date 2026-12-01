@@ -20,6 +20,7 @@ import {
   Settings2,
   Shield,
   Trash2,
+  UserPlus,
   Users,
   Volume2,
   VolumeX,
@@ -730,21 +731,32 @@ export default function RoomPage() {
                       <Users className="w-5 h-5 text-arcade-orange" />
                       <span>Player Arena ({room.players.length}/{room.settings.maxPlayers})</span>
                     </h3>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       {isHost && room.players.length < room.settings.maxPlayers && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            socket.emit('room:bot:add', (res) => {
-                              if (!res?.ok && res?.error) setError(res.error);
-                            })
-                          }
-                          disabled={!socketConnected}
-                          className="arcade-btn-secondary text-xs px-3 py-1.5 inline-flex items-center gap-1.5 border-arcade-purple/50 hover:border-arcade-purple text-arcade-text"
-                        >
-                          <Bot className="w-3.5 h-3.5 text-arcade-purple" />
-                          <span>+ Add Bot</span>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setInviteFriendsOpen(true)}
+                            disabled={!socketConnected}
+                            className="arcade-btn-secondary text-xs px-3 py-1.5 inline-flex items-center gap-1.5 border-arcade-orange/50 hover:border-arcade-orange text-arcade-text"
+                          >
+                            <UserPlus className="w-3.5 h-3.5 text-arcade-orange" />
+                            <span>+ Invite Friend</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              socket.emit('room:bot:add', (res) => {
+                                if (!res?.ok && res?.error) setError(res.error);
+                              })
+                            }
+                            disabled={!socketConnected}
+                            className="arcade-btn-secondary text-xs px-3 py-1.5 inline-flex items-center gap-1.5 border-arcade-purple/50 hover:border-arcade-purple text-arcade-text"
+                          >
+                            <Bot className="w-3.5 h-3.5 text-arcade-purple" />
+                            <span>+ Add Bot</span>
+                          </button>
+                        </>
                       )}
                       <span className="font-mono text-xs text-arcade-text-muted hidden sm:inline">
                         Waiting for squad...
