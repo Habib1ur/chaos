@@ -77,22 +77,36 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || '/';
+  const rawUrl = event.notification.data?.url || '/';
+  const fullUrl = new URL(rawUrl, self.location.origin).href;
+
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsArr) => {
-      for (const client of clientsArr) {
-        if ('focus' in client) {
-          client.focus();
-          if ('navigate' in client) {
-            return client.navigate(targetUrl);
+    (async () => {
+      const clientsArr = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      });
+
+      // Prefer a visible/standalone app window matching our origin
+      const sameOrigin = clientsArr.filter((c) => c.url.startsWith(self.location.origin));
+      const preferred =
+        sameOrigin.find((c) => c.focused || c.visibilityState === 'visible') || sameOrigin[0];
+
+      if (preferred && 'focus' in preferred) {
+        await preferred.focus();
+        if ('navigate' in preferred && preferred.url !== fullUrl) {
+          try {
+            await preferred.navigate(fullUrl);
+          } catch {
+            // ignore navigation rejection
           }
-          return client;
         }
+        return;
       }
+
       if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
+        await self.clients.openWindow(fullUrl);
       }
-      return undefined;
-    })
+    })()
   );
 });
