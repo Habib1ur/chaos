@@ -14,6 +14,7 @@ import {
   type DoodlSettings,
   type GameId,
   type ImposterSettings,
+  type RoomInvitePayload,
   type ServerToClientEvents,
 } from '@chaos/shared';
 import { createEngineForGame, type InternalRoom, type RoomManager } from '../rooms/roomManager';
@@ -29,6 +30,14 @@ import {
   registerUserSocket,
   unregisterUserSocket,
 } from '../auth/friendsRouter';
+import {
+  persistSocialState,
+  syncUserToDb,
+  usersByEmail,
+} from '../auth/socialStore';
+
+const INVITE_TTL_MS = 3 * 60 * 1000;
+const pendingInvitesByUserId = new Map<string, RoomInvitePayload[]>();
 
 type TypedIO = Server<ClientToServerEvents, ServerToClientEvents>;
 type TypedSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
@@ -756,9 +765,53 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
     // Global Presence & Friend Room Invitations
     socket.on('auth:identify', (payload) => {
       if (!payload?.token) return;
-      const parsed = verifyToken<{ type?: string; userId?: string }>(payload.token);
-      if (parsed?.type === 'user' && parsed.userId) {
-        registerUserSocket(parsed.userId, socket.id);
+      const parsed = verifyToken<{
+        type?: string;
+        userId?: string;
+        email?: string;
+        username?: string;
+        displayName?: string;
+        avatarId?: string;
+      }>(payload.token);
+      if (parsed?.type !== 'user' || !parsed.userId) return;
+
+      let canonicalUserId = parsed.userId;
+      if (parsed.email) {
+        const email = parsed.email.toLowerCase();
+        let record = usersByEmail.get(email);
+        if (!record) {
+          record = {
+            id: parsed.userId,
+            email,
+            username: parsed.username || email.split('@')[0] || 'player',
+            displayName: parsed.displayName || parsed.username || 'Player',
+            avatarId: parsed.avatarId || 'fox',
+            passwordHash: '',
+            role: 'user',
+            gamesPlayed: 0,
+            gamesWon: 0,
+            totalScore: 0,
+            createdAt: Date.now(),
+          };
+          usersByEmail.set(email, record);
+          persistSocialState();
+          syncUserToDb(record);
+        }
+        canonicalUserId = record.id;
+      }
+
+      registerUserSocket(canonicalUserId, socket.id);
+
+      // Deliver any recent pending room invites if the friend just connected/reconnected
+      const queued = pendingInvitesByUserId.get(canonicalUserId);
+      if (queued && queued.length > 0) {
+        pendingInvitesByUserId.delete(canonicalUserId);
+        const now = Date.now();
+        for (const inv of queued) {
+          if (now - inv.createdAt <= INVITE_TTL_MS && roomManager.getByCode(inv.roomCode)) {
+            socket.emit('room:invite:received', inv);
+          }
+        }
       }
     });
 
@@ -773,13 +826,8 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         return;
       }
       const host = ctx.internal.state.players.find((p) => p.id === ctx.playerId);
-      const targetSockets = getUserSocketIds(payload.targetUserId);
-      if (targetSockets.length === 0) {
-        cb?.({ ok: false, error: 'Friend is offline right now (share the invite link instead).' });
-        return;
-      }
       const gameMeta = GAME_CATALOG.find((g) => g.id === ctx.internal.state.selectedGame);
-      const invite = {
+      const invite: RoomInvitePayload = {
         id: `inv-${crypto.randomUUID().slice(0, 8)}`,
         roomCode: ctx.internal.state.code,
         roomName: ctx.internal.state.name,
@@ -789,8 +837,18 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         hostAvatar: host?.avatarId ?? 'fox',
         createdAt: Date.now(),
       };
-      for (const sid of targetSockets) {
-        io.to(sid).emit('room:invite:received', invite);
+      const targetSockets = getUserSocketIds(payload.targetUserId);
+      if (targetSockets.length > 0) {
+        for (const sid of targetSockets) {
+          io.to(sid).emit('room:invite:received', invite);
+        }
+      } else {
+        const list = pendingInvitesByUserId.get(payload.targetUserId) ?? [];
+        const fresh = list.filter(
+          (i) => Date.now() - i.createdAt <= INVITE_TTL_MS && i.roomCode !== invite.roomCode
+        );
+        fresh.push(invite);
+        pendingInvitesByUserId.set(payload.targetUserId, fresh.slice(-5));
       }
       cb?.({ ok: true });
     });

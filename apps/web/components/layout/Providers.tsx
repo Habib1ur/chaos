@@ -34,14 +34,25 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
     const socket = getChaosSocket();
     const identify = () => {
-      socket.emit('auth:identify', { token });
+      const latestToken = localStorage.getItem('chaos_auth_token') || token;
+      socket.emit('auth:identify', { token: latestToken });
     };
     if (socket.connected) {
       identify();
+    } else {
+      socket.connect();
     }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        if (socket.connected) identify();
+        else socket.connect();
+      }
+    };
     socket.on('connect', identify);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       socket.off('connect', identify);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [user]);
 
