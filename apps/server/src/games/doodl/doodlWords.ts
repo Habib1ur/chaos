@@ -8,7 +8,7 @@ export interface DoodlWordEntry {
 }
 
 export const DOODL_BUILTIN_WORDS: DoodlWordEntry[] = [
-  // Animals
+  // Animals (en)
   { text: 'cat', language: 'en', category: 'animals' },
   { text: 'dog', language: 'en', category: 'animals' },
   { text: 'fish', language: 'en', category: 'animals' },
@@ -21,8 +21,16 @@ export const DOODL_BUILTIN_WORDS: DoodlWordEntry[] = [
   { text: 'octopus', language: 'en', category: 'animals' },
   { text: 'kangaroo', language: 'en', category: 'animals' },
   { text: 'turtle', language: 'en', category: 'animals' },
+  { text: 'dolphin', language: 'en', category: 'animals' },
+  { text: 'monkey', language: 'en', category: 'animals' },
+  { text: 'crocodile', language: 'en', category: 'animals' },
+  { text: 'flamingo', language: 'en', category: 'animals' },
+  { text: 'hedgehog', language: 'en', category: 'animals' },
+  { text: 'panda', language: 'en', category: 'animals' },
+  { text: 'shark', language: 'en', category: 'animals' },
+  { text: 'owl', language: 'en', category: 'animals' },
 
-  // Food
+  // Food (en)
   { text: 'pizza', language: 'en', category: 'food' },
   { text: 'burger', language: 'en', category: 'food' },
   { text: 'ice cream', language: 'en', category: 'food', aliases: ['icecream'] },
@@ -33,8 +41,18 @@ export const DOODL_BUILTIN_WORDS: DoodlWordEntry[] = [
   { text: 'sushi', language: 'en', category: 'food' },
   { text: 'mango', language: 'en', category: 'food' },
   { text: 'coffee', language: 'en', category: 'food' },
+  { text: 'donut', language: 'en', category: 'food', aliases: ['doughnut'] },
+  { text: 'taco', language: 'en', category: 'food' },
+  { text: 'spaghetti', language: 'en', category: 'food', aliases: ['pasta'] },
+  { text: 'french fries', language: 'en', category: 'food', aliases: ['fries'] },
+  { text: 'strawberry', language: 'en', category: 'food' },
+  { text: 'pineapple', language: 'en', category: 'food' },
+  { text: 'avocado', language: 'en', category: 'food' },
+  { text: 'sandwich', language: 'en', category: 'food' },
+  { text: 'cookie', language: 'en', category: 'food' },
+  { text: 'cheese', language: 'en', category: 'food' },
 
-  // Objects
+  // Objects (en)
   { text: 'umbrella', language: 'en', category: 'objects' },
   { text: 'bicycle', language: 'en', category: 'objects', aliases: ['bike'] },
   { text: 'backpack', language: 'en', category: 'objects' },
@@ -45,8 +63,18 @@ export const DOODL_BUILTIN_WORDS: DoodlWordEntry[] = [
   { text: 'lantern', language: 'en', category: 'objects' },
   { text: 'scissors', language: 'en', category: 'objects' },
   { text: 'telescope', language: 'en', category: 'objects' },
+  { text: 'toothbrush', language: 'en', category: 'objects' },
+  { text: 'candle', language: 'en', category: 'objects' },
+  { text: 'balloon', language: 'en', category: 'objects' },
+  { text: 'key', language: 'en', category: 'objects' },
+  { text: 'clock', language: 'en', category: 'objects' },
+  { text: 'mirror', language: 'en', category: 'objects' },
+  { text: 'pillow', language: 'en', category: 'objects' },
+  { text: 'ladder', language: 'en', category: 'objects' },
+  { text: 'hammer', language: 'en', category: 'objects' },
+  { text: 'trophy', language: 'en', category: 'objects' },
 
-  // Places
+  // Places (en)
   { text: 'beach', language: 'en', category: 'places' },
   { text: 'castle', language: 'en', category: 'places' },
   { text: 'airport', language: 'en', category: 'places' },
@@ -55,8 +83,14 @@ export const DOODL_BUILTIN_WORDS: DoodlWordEntry[] = [
   { text: 'library', language: 'en', category: 'places' },
   { text: 'pyramid', language: 'en', category: 'places' },
   { text: 'island', language: 'en', category: 'places' },
+  { text: 'stadium', language: 'en', category: 'places' },
+  { text: 'museum', language: 'en', category: 'places' },
+  { text: 'cinema', language: 'en', category: 'places', aliases: ['theater'] },
+  { text: 'bridge', language: 'en', category: 'places' },
+  { text: 'zoo', language: 'en', category: 'places' },
+  { text: 'carnival', language: 'en', category: 'places' },
 
-  // Technology
+  // Technology (en)
   { text: 'laptop', language: 'en', category: 'technology' },
   { text: 'headphones', language: 'en', category: 'technology' },
   { text: 'keyboard', language: 'en', category: 'technology' },
@@ -65,24 +99,42 @@ export const DOODL_BUILTIN_WORDS: DoodlWordEntry[] = [
   { text: 'satellite', language: 'en', category: 'technology' },
   { text: 'smartphone', language: 'en', category: 'technology', aliases: ['phone'] },
   { text: 'drone', language: 'en', category: 'technology' },
+  { text: 'vr headset', language: 'en', category: 'technology', aliases: ['vr'] },
+  { text: 'smartwatch', language: 'en', category: 'technology', aliases: ['watch'] },
+  { text: 'printer', language: 'en', category: 'technology' },
+  { text: 'usb drive', language: 'en', category: 'technology', aliases: ['pendrive'] },
+  { text: 'router', language: 'en', category: 'technology', aliases: ['wifi'] },
+  { text: 'battery', language: 'en', category: 'technology' },
 
-  // Entertainment
+  // Entertainment (en)
   { text: 'popcorn', language: 'en', category: 'entertainment' },
   { text: 'microphone', language: 'en', category: 'entertainment', aliases: ['mic'] },
   { text: 'wizard', language: 'en', category: 'entertainment' },
   { text: 'pirate', language: 'en', category: 'entertainment' },
   { text: 'superhero', language: 'en', category: 'entertainment' },
   { text: 'clown', language: 'en', category: 'entertainment' },
+  { text: 'ninja', language: 'en', category: 'entertainment' },
+  { text: 'vampire', language: 'en', category: 'entertainment' },
+  { text: 'astronaut', language: 'en', category: 'entertainment' },
+  { text: 'detective', language: 'en', category: 'entertainment' },
+  { text: 'magic hat', language: 'en', category: 'entertainment' },
+  { text: 'joystick', language: 'en', category: 'entertainment', aliases: ['controller'] },
 
-  // Sports
+  // Sports (en)
   { text: 'cricket', language: 'en', category: 'sports' },
   { text: 'football', language: 'en', category: 'sports', aliases: ['soccer'] },
   { text: 'basketball', language: 'en', category: 'sports' },
   { text: 'tennis', language: 'en', category: 'sports' },
   { text: 'swimming', language: 'en', category: 'sports' },
   { text: 'archery', language: 'en', category: 'sports' },
+  { text: 'badminton', language: 'en', category: 'sports' },
+  { text: 'bowling', language: 'en', category: 'sports' },
+  { text: 'boxing', language: 'en', category: 'sports' },
+  { text: 'cycling', language: 'en', category: 'sports' },
+  { text: 'chess', language: 'en', category: 'sports' },
+  { text: 'table tennis', language: 'en', category: 'sports', aliases: ['ping pong'] },
 
-  // Nature
+  // Nature (en)
   { text: 'rainbow', language: 'en', category: 'nature' },
   { text: 'volcano', language: 'en', category: 'nature' },
   { text: 'waterfall', language: 'en', category: 'nature' },
@@ -90,38 +142,89 @@ export const DOODL_BUILTIN_WORDS: DoodlWordEntry[] = [
   { text: 'tornado', language: 'en', category: 'nature' },
   { text: 'sunrise', language: 'en', category: 'nature' },
   { text: 'mountain', language: 'en', category: 'nature' },
+  { text: 'lightning', language: 'en', category: 'nature' },
+  { text: 'snowflake', language: 'en', category: 'nature' },
+  { text: 'palm tree', language: 'en', category: 'nature' },
+  { text: 'campfire', language: 'en', category: 'nature', aliases: ['bonfire'] },
+  { text: 'ocean', language: 'en', category: 'nature' },
 
-  // Difficulty tags
+  // Easy (en)
   { text: 'sun', language: 'en', category: 'easy' },
   { text: 'tree', language: 'en', category: 'easy' },
   { text: 'house', language: 'en', category: 'easy' },
   { text: 'star', language: 'en', category: 'easy' },
   { text: 'boat', language: 'en', category: 'easy' },
+  { text: 'moon', language: 'en', category: 'easy' },
+  { text: 'heart', language: 'en', category: 'easy' },
+  { text: 'apple', language: 'en', category: 'easy' },
+  { text: 'cloud', language: 'en', category: 'easy' },
+  { text: 'flower', language: 'en', category: 'easy' },
+  { text: 'car', language: 'en', category: 'easy' },
+  { text: 'hat', language: 'en', category: 'easy' },
+  { text: 'book', language: 'en', category: 'easy' },
+  { text: 'chair', language: 'en', category: 'easy' },
+  { text: 'cup', language: 'en', category: 'easy' },
+
+  // Medium (en)
   { text: 'treehouse', language: 'en', category: 'medium' },
   { text: 'skateboard', language: 'en', category: 'medium' },
+  { text: 'snowman', language: 'en', category: 'medium' },
+  { text: 'submarine', language: 'en', category: 'medium' },
+  { text: 'helicopter', language: 'en', category: 'medium' },
+  { text: 'windmill', language: 'en', category: 'medium' },
+  { text: 'scarecrow', language: 'en', category: 'medium' },
+  { text: 'parachute', language: 'en', category: 'medium' },
+  { text: 'rollercoaster', language: 'en', category: 'medium', aliases: ['roller coaster'] },
+  { text: 'treasure chest', language: 'en', category: 'medium' },
+  { text: 'traffic light', language: 'en', category: 'medium' },
+  { text: 'hot air balloon', language: 'en', category: 'medium' },
+
+  // Hard (en)
   { text: 'hourglass', language: 'en', category: 'hard' },
   { text: 'constellation', language: 'en', category: 'hard' },
   { text: 'chameleon', language: 'en', category: 'hard' },
+  { text: 'eclipse', language: 'en', category: 'hard' },
+  { text: 'aurora', language: 'en', category: 'hard', aliases: ['northern lights'] },
+  { text: 'labyrinth', language: 'en', category: 'hard', aliases: ['maze'] },
+  { text: 'silhouette', language: 'en', category: 'hard' },
+  { text: 'gravity', language: 'en', category: 'hard' },
+  { text: 'time travel', language: 'en', category: 'hard' },
+  { text: 'brainstorm', language: 'en', category: 'hard' },
+  { text: 'illusion', language: 'en', category: 'hard' },
+  { text: 'origami', language: 'en', category: 'hard' },
 
   // Bengali-English (Banglish / Cultural)
-  { text: 'biryani', language: 'bn-en', category: 'food', aliases: ['biriyani'] },
+  { text: 'biryani', language: 'bn-en', category: 'food', aliases: ['biriyani', 'kacchi'] },
   { text: 'fuchka', language: 'bn-en', category: 'food', aliases: ['phuchka', 'panipuri'] },
   { text: 'samosa', language: 'bn-en', category: 'food', aliases: ['singara'] },
   { text: 'jalebi', language: 'bn-en', category: 'food', aliases: ['jilapi'] },
-  { text: 'mishti', language: 'bn-en', category: 'food', aliases: ['roshogolla'] },
+  { text: 'mishti', language: 'bn-en', category: 'food', aliases: ['roshogolla', 'rasgulla'] },
   { text: 'chai', language: 'bn-en', category: 'food', aliases: ['cha', 'tea'] },
+  { text: 'pitha', language: 'bn-en', category: 'food' },
+  { text: 'khichuri', language: 'bn-en', category: 'food' },
+  { text: 'halim', language: 'bn-en', category: 'food', aliases: ['haleem'] },
+  { text: 'mango lassi', language: 'bn-en', category: 'food', aliases: ['lassi'] },
   { text: 'hilsa', language: 'bn-en', category: 'animals', aliases: ['ilish'] },
   { text: 'bengal tiger', language: 'bn-en', category: 'animals', aliases: ['tiger'] },
   { text: 'rickshaw', language: 'bn-en', category: 'objects', aliases: ['rikshaw'] },
+  { text: 'cng', language: 'bn-en', category: 'objects', aliases: ['auto'] },
   { text: 'nouka', language: 'bn-en', category: 'objects', aliases: ['boat'] },
   { text: 'ektara', language: 'bn-en', category: 'objects' },
   { text: 'tabla', language: 'bn-en', category: 'objects' },
+  { text: 'lungi', language: 'bn-en', category: 'objects' },
+  { text: 'panjabi', language: 'bn-en', category: 'objects' },
   { text: 'sundarbans', language: 'bn-en', category: 'places' },
   { text: 'shaheed minar', language: 'bn-en', category: 'places' },
+  { text: 'lalbagh fort', language: 'bn-en', category: 'places' },
+  { text: 'coxs bazar', language: 'bn-en', category: 'places' },
   { text: 'cricket', language: 'bn-en', category: 'sports' },
   { text: 'kabaddi', language: 'bn-en', category: 'sports' },
+  { text: 'ludo', language: 'bn-en', category: 'sports' },
+  { text: 'carrom', language: 'bn-en', category: 'sports' },
   { text: 'monsoon', language: 'bn-en', category: 'nature', aliases: ['borsha'] },
   { text: 'shapla', language: 'bn-en', category: 'nature', aliases: ['water lily'] },
+  { text: 'padma river', language: 'bn-en', category: 'nature', aliases: ['padma'] },
+  { text: 'pohela boishakh', language: 'bn-en', category: 'entertainment' },
 ];
 
 export function pickDoodlWordOptions(
@@ -244,7 +347,23 @@ export function evaluateGuess(guess: string, secretWord: string): GuessResult {
     return 'exact';
   }
 
-  if (normSecret.length >= 4 && levenshtein(normGuess, normSecret) === 1) {
+  // Smarter close-guess detection:
+  // 1) Up to 1 typo for 4–6 char words, up to 2 typos for 7+ char words
+  const dist = levenshtein(normGuess, normSecret);
+  if (normSecret.length >= 7 && dist <= 2) {
+    return 'close';
+  }
+  if (normSecret.length >= 4 && dist === 1) {
+    return 'close';
+  }
+
+  // 2) Multi-word partial match (e.g., guessing "minar" for "shaheed minar")
+  const secretTokens = normSecret.split(' ');
+  if (
+    secretTokens.length > 1 &&
+    normGuess.length >= 3 &&
+    secretTokens.some((tok) => tok === normGuess)
+  ) {
     return 'close';
   }
 

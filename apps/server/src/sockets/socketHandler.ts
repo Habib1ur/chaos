@@ -313,6 +313,10 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         io.sockets.sockets.get(targetSocketId)?.leave(ctx.internal.state.code);
       }
       if (removed && !removed.deletedRoom) {
+        if (removed.internal.engine instanceof DoodlEngine) {
+          const gameCtx = roomManager.buildGameContext(removed.internal, emitters);
+          removed.internal.engine.onPlayerLeave(gameCtx, payload.targetPlayerId);
+        }
         io.to(ctx.internal.state.code).emit('room:updated', removed.internal.state);
         if (targetPlayer) {
           emitSystemChat(removed.internal, `${targetPlayer.nickname} was removed from the room.`);
@@ -372,6 +376,10 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         );
       }
       if (removed && !removed.deletedRoom) {
+        if (removed.internal.engine instanceof DoodlEngine) {
+          const gameCtx = roomManager.buildGameContext(removed.internal, emitters);
+          removed.internal.engine.onPlayerLeave(gameCtx, ctx.playerId);
+        }
         io.to(ctx.internal.state.code).emit('room:player:left', {
           playerId: ctx.playerId,
           nickname: leavingPlayer?.nickname ?? 'Player',
@@ -617,12 +625,16 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
           cb?.({ ok: true });
           return;
         }
-        if (guessRes.status === 'drawer-blocked') {
+        if (guessRes.status === 'drawer-blocked' || guessRes.status === 'spoiler-blocked') {
+          const msg =
+            guessRes.status === 'drawer-blocked'
+              ? "You can't send the secret word in chat!"
+              : "Don't spoil the secret word in chat!";
           socket.emit('doodl:guess:feedback', {
             status: 'blocked',
-            message: "You can't send the secret word in chat!",
+            message: msg,
           });
-          cb?.({ ok: false, error: "You can't send the secret word in chat!" });
+          cb?.({ ok: false, error: msg });
           return;
         }
       }

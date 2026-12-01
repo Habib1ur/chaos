@@ -27,6 +27,7 @@ const DEFAULT_DOODL_SETTINGS: DoodlSettings = {
 };
 
 const GUESS_POINTS = [100, 80, 60, 40] as const;
+const MAX_STROKES_PER_TURN = 400;
 
 export class DoodlEngine implements GameEngine<DoodlState> {
   readonly gameId = 'doodl' as const;
@@ -37,6 +38,7 @@ export class DoodlEngine implements GameEngine<DoodlState> {
   private strokes: DoodlStroke[] = [];
   private undoneStrokes: DoodlStroke[] = [];
   private drawerIndex = 0;
+  private drawStartedAt = 0;
   private drawerPoints: Record<string, number> = {};
   private timers: NodeJS.Timeout[] = [];
   private hintTimers: NodeJS.Timeout[] = [];
@@ -104,6 +106,16 @@ export class DoodlEngine implements GameEngine<DoodlState> {
   onPlayerReconnect(ctx: GameRuntimeContext, playerId: string): void {
     ctx.sendPrivateToPlayer(playerId, 'game:doodl:private', this.getPrivateState(playerId));
     ctx.sendPrivateToPlayer(playerId, 'doodl:drawing:sync', { strokes: this.getStrokes() });
+  }
+
+  onPlayerLeave(ctx: GameRuntimeContext, playerId: string): void {
+    this.state.turnOrder = this.state.turnOrder.filter((id) => id !== playerId);
+    if (
+      playerId === this.state.currentDrawerId &&
+      (this.state.phase === 'WORD_SELECTION' || this.state.phase === 'DRAWING')
+    ) {
+      this.endDrawingTurn(ctx, 'drawer_left');
+    }
   }
 
   handleAction(
@@ -174,7 +186,14 @@ export class DoodlEngine implements GameEngine<DoodlState> {
     playerId: string,
     rawText: string
   ): {
-    status: 'exact' | 'close' | 'miss' | 'drawer-blocked' | 'already-guessed' | 'inactive';
+    status:
+      | 'exact'
+      | 'close'
+      | 'miss'
+      | 'drawer-blocked'
+      | 'spoiler-blocked'
+      | 'already-guessed'
+      | 'inactive';
     points?: number;
   } {
     if (this.state.phase !== 'DRAWING' || !this.secretWord) {
@@ -188,13 +207,31 @@ export class DoodlEngine implements GameEngine<DoodlState> {
       return { status: 'miss' };
     }
     if (this.state.guessedPlayerIds.includes(playerId)) {
+      const check = evaluateGuess(rawText, this.secretWord);
+      if (check === 'exact' || check === 'close') {
+        return { status: 'spoiler-blocked' };
+      }
       return { status: 'already-guessed' };
     }
 
     const result = evaluateGuess(rawText, this.secretWord);
     if (result === 'exact') {
       const guessRank = this.state.guessedPlayerIds.length;
-      const points = GUESS_POINTS[guessRank] ?? 40;
+      const basePoints = GUESS_POINTS[guessRank] ?? 40;
+      const settings = this.getSettings(ctx);
+
+      let remainingRatio = 0;
+      if (settings.drawTime === 0) {
+        const elapsedMs = this.drawStartedAt ? Math.max(0, Date.now() - this.drawStartedAt) : 60_000;
+        remainingRatio = Math.max(0, Math.min(1, 1 - elapsedMs / 60_000));
+      } else {
+        const totalMs = settings.drawTime * 1000;
+        const remainingMs = this.state.endsAt ? Math.max(0, this.state.endsAt - Date.now()) : 0;
+        remainingRatio = Math.max(0, Math.min(1, remainingMs / totalMs));
+      }
+      const speedMultiplier = 1 + 2 * remainingRatio * remainingRatio;
+      const points = Math.round(basePoints * speedMultiplier);
+
       this.state.guessedPlayerIds.push(playerId);
       this.state.roundScores[playerId] = (this.state.roundScores[playerId] ?? 0) + points;
       ctx.awardScore(playerId, points);
@@ -247,6 +284,9 @@ export class DoodlEngine implements GameEngine<DoodlState> {
     }
   ): DoodlStroke | null {
     if (this.state.phase !== 'DRAWING' || playerId !== this.state.currentDrawerId) {
+      return null;
+    }
+    if (this.strokes.length >= MAX_STROKES_PER_TURN) {
       return null;
     }
     const stroke: DoodlStroke = {
@@ -365,6 +405,7 @@ export class DoodlEngine implements GameEngine<DoodlState> {
     this.usedWords.add(word);
     this.strokes = [];
     this.undoneStrokes = [];
+    this.drawStartedAt = Date.now();
 
     this.state.phase = 'DRAWING';
     this.state.wordHint = createInitialHint(word);

@@ -134,14 +134,45 @@ describe('DoodlEngine', () => {
       expect(engine.evaluateAndApplyGuess(ctx, 'p2', closeWord).status).toBe('close');
     }
 
-    // Exact guess awards 100 to guesser + 25 + 25 (all-guessed) to drawer and ends turn
+    // Exact guess awards speed-multiplied points (100..300) to guesser + 25 + 25 to drawer
     const res = engine.evaluateAndApplyGuess(ctx, 'p2', chosen);
     expect(res.status).toBe('exact');
-    expect(res.points).toBe(100);
-    expect(players[1]!.score).toBe(100);
+    expect(res.points).toBeGreaterThanOrEqual(100);
+    expect(players[1]!.score).toBe(res.points);
     expect(players[0]!.score).toBe(50);
     expect(engine.getPublicState().phase).toBe('ROUND_END');
     expect(engine.getPublicState().revealedWord).toBe(chosen);
+    engine.cleanup();
+  });
+
+  it('blocks spoilers from already-guessed players and ends turn if drawer leaves', () => {
+    const { ctx, players } = makeContext();
+    players.push({
+      id: 'p3',
+      sessionId: 's3',
+      nickname: 'Charlie',
+      avatarId: 'ghost',
+      isHost: false,
+      isReady: true,
+      isGuest: true,
+      presence: 'playing',
+      score: 0,
+      joinedAt: Date.now(),
+    });
+    const engine = new DoodlEngine();
+    engine.start(ctx);
+
+    const chosen = engine.getPrivateState('p1').wordOptions[0]!;
+    engine.handleAction(ctx, 'p1', 'select-word', { word: chosen });
+
+    // p2 guesses, p3 hasn't yet -> p2 cannot spoil the word in chat
+    expect(engine.evaluateAndApplyGuess(ctx, 'p2', chosen).status).toBe('exact');
+    expect(engine.evaluateAndApplyGuess(ctx, 'p2', chosen).status).toBe('spoiler-blocked');
+
+    // If drawer leaves mid-turn, turn ends with drawer_left
+    engine.onPlayerLeave(ctx, 'p1');
+    expect(engine.getPublicState().phase).toBe('ROUND_END');
+    expect(engine.getPublicState().roundEndReason).toBe('drawer_left');
     engine.cleanup();
   });
 
