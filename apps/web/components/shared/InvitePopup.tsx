@@ -28,8 +28,8 @@ export function InvitePopup() {
       if (currentRoom?.code === invite.roomCode) return;
       chaosSound.chime();
       setInvites((prev) => {
-        if (prev.some((i) => i.roomCode === invite.roomCode)) return prev;
-        return [invite, ...prev].slice(0, 3);
+        const rest = prev.filter((i) => i.roomCode !== invite.roomCode);
+        return [invite, ...rest].slice(0, 3);
       });
     };
 

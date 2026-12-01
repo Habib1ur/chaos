@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Check, Copy, Send, Users, X } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Check, Copy, RefreshCw, Send, Users, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getChaosSocket } from '@/lib/socket';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
@@ -25,12 +25,13 @@ export function InviteFriendsModal({
 }) {
   const [friends, setFriends] = useState<FriendSummary[]>([]);
   const [loading, setLoading] = useState(false);
+  const [sendingId, setSendingId] = useState<string | null>(null);
   const [sentIds, setSentIds] = useState<Record<string, boolean>>({});
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
+  const loadFriends = useCallback(() => {
     setErrorMsg(null);
     const token = localStorage.getItem('chaos_auth_token');
     if (!token) {
@@ -44,7 +45,6 @@ export function InviteFriendsModal({
     })
       .then((res) => {
         if (res.ok) {
-          // Sort online friends first
           const sorted = [...res.friends].sort(
             (a, b) => Number(Boolean(b.isOnline)) - Number(Boolean(a.isOnline))
           );
@@ -55,19 +55,33 @@ export function InviteFriendsModal({
         setFriends([]);
       })
       .finally(() => setLoading(false));
-  }, [open]);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    setStatusMsg(null);
+    loadFriends();
+  }, [open, loadFriends]);
 
   if (!open) return null;
 
-  const sendInvite = (friendId: string) => {
+  const sendInvite = (friend: FriendSummary) => {
     setErrorMsg(null);
+    setStatusMsg(null);
+    setSendingId(friend.id);
     const socket = getChaosSocket();
-    socket.emit('room:invite:send', { targetUserId: friendId }, (res) => {
+    socket.emit('room:invite:send', { targetUserId: friend.id }, (res) => {
+      setSendingId(null);
       if (!res?.ok) {
         setErrorMsg(res?.error || 'Could not send invite.');
         return;
       }
-      setSentIds((prev) => ({ ...prev, [friendId]: true }));
+      setSentIds((prev) => ({ ...prev, [friend.id]: true }));
+      setStatusMsg(
+        friend.isOnline
+          ? `Invite sent to ${friend.displayName}!`
+          : `Invite queued for ${friend.displayName} — they'll see it when they open or refresh Chaos.`
+      );
     });
   };
 
@@ -88,16 +102,33 @@ export function InviteFriendsModal({
               Invite Friends
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-arcade-text-muted hover:text-arcade-text"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={loadFriends}
+              disabled={loading}
+              className="p-1.5 rounded-lg text-arcade-text-muted hover:text-arcade-text"
+              title="Refresh friends"
+              aria-label="Refresh friends"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-lg text-arcade-text-muted hover:text-arcade-text"
+              aria-label="Close"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
+        {statusMsg && (
+          <p className="text-xs font-semibold text-arcade-lime bg-arcade-lime/10 px-3 py-2 rounded-btn">
+            {statusMsg}
+          </p>
+        )}
         {errorMsg && (
           <p className="text-xs font-semibold text-arcade-error bg-arcade-error/15 px-3 py-2 rounded-btn">
             {errorMsg}
@@ -156,20 +187,20 @@ export function InviteFriendsModal({
 
                   <button
                     type="button"
-                    disabled={sent || !f.isOnline}
-                    onClick={() => sendInvite(f.id)}
+                    disabled={sendingId === f.id}
+                    onClick={() => sendInvite(f)}
                     className={`px-3 py-1.5 rounded-btn text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors ${
                       sent
-                        ? 'bg-arcade-lime/20 text-arcade-lime'
-                        : f.isOnline
-                        ? 'bg-arcade-orange text-arcade-bg hover:opacity-90'
-                        : 'bg-white/5 text-arcade-text-muted cursor-not-allowed'
+                        ? 'bg-arcade-lime/20 text-arcade-lime hover:bg-arcade-lime/30'
+                        : 'bg-arcade-orange text-arcade-bg hover:opacity-90'
                     }`}
                   >
-                    {sent ? (
+                    {sendingId === f.id ? (
+                      <span>Sending...</span>
+                    ) : sent ? (
                       <>
                         <Check className="w-3.5 h-3.5" />
-                        <span>Sent</span>
+                        <span>Send Again</span>
                       </>
                     ) : (
                       <>
