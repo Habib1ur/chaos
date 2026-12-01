@@ -153,42 +153,31 @@ export async function initSocialStoreFromDb(): Promise<void> {
   }
 }
 
-export function syncUserToDb(record: AuthUserRecord): void {
+function findCachedUserById(userId: string): AuthUserRecord | undefined {
+  for (const u of usersByEmail.values()) {
+    if (u.id === userId) return u;
+  }
+  return undefined;
+}
+
+async function ensureUserInDb(record: AuthUserRecord): Promise<void> {
   if (!prisma || env.NODE_ENV === 'test') return;
-  void (async () => {
-    try {
-      await prisma.user.upsert({
-        where: { email: record.email },
-        update: {
-          username: record.username,
-          passwordHash: record.passwordHash,
-          profile: {
-            upsert: {
-              create: {
-                displayName: record.displayName,
-                avatarId: record.avatarId,
-                gamesPlayed: record.gamesPlayed,
-                gamesWon: record.gamesWon,
-                totalScore: record.totalScore,
-              },
-              update: {
-                displayName: record.displayName,
-                avatarId: record.avatarId,
-                gamesPlayed: record.gamesPlayed,
-                gamesWon: record.gamesWon,
-                totalScore: record.totalScore,
-              },
-            },
-          },
-        },
-        create: {
-          id: record.id,
-          email: record.email,
-          username: record.username,
-          passwordHash: record.passwordHash,
-          role: record.role,
-          profile: {
+  try {
+    await prisma.user.upsert({
+      where: { email: record.email },
+      update: {
+        username: record.username,
+        passwordHash: record.passwordHash,
+        profile: {
+          upsert: {
             create: {
+              displayName: record.displayName,
+              avatarId: record.avatarId,
+              gamesPlayed: record.gamesPlayed,
+              gamesWon: record.gamesWon,
+              totalScore: record.totalScore,
+            },
+            update: {
               displayName: record.displayName,
               avatarId: record.avatarId,
               gamesPlayed: record.gamesPlayed,
@@ -197,11 +186,32 @@ export function syncUserToDb(record: AuthUserRecord): void {
             },
           },
         },
-      });
-    } catch {
-      // Ignore DB errors if schema isn't pushed on target environment
-    }
-  })();
+      },
+      create: {
+        id: record.id,
+        email: record.email,
+        username: record.username,
+        passwordHash: record.passwordHash,
+        role: record.role,
+        profile: {
+          create: {
+            displayName: record.displayName,
+            avatarId: record.avatarId,
+            gamesPlayed: record.gamesPlayed,
+            gamesWon: record.gamesWon,
+            totalScore: record.totalScore,
+          },
+        },
+      },
+    });
+  } catch (err) {
+    console.warn('[socialStore] Failed to sync user to DB:', err);
+  }
+}
+
+export function syncUserToDb(record: AuthUserRecord): void {
+  if (!prisma || env.NODE_ENV === 'test') return;
+  void ensureUserInDb(record);
 }
 
 export function syncFriendStatusToDb(
@@ -212,6 +222,11 @@ export function syncFriendStatusToDb(
   if (!prisma || env.NODE_ENV === 'test') return;
   void (async () => {
     try {
+      const requester = findCachedUserById(requesterId);
+      const addressee = findCachedUserById(addresseeId);
+      if (requester) await ensureUserInDb(requester);
+      if (addressee) await ensureUserInDb(addressee);
+
       await prisma.friend.upsert({
         where: {
           requesterId_addresseeId: { requesterId, addresseeId },
@@ -219,8 +234,8 @@ export function syncFriendStatusToDb(
         update: { status },
         create: { requesterId, addresseeId, status },
       });
-    } catch {
-      // Ignore DB errors if schema isn't pushed
+    } catch (err) {
+      console.warn('[socialStore] Failed to sync friend status to DB:', err);
     }
   })();
 }
@@ -237,8 +252,8 @@ export function syncDeleteFriendRelationToDb(userA: string, userB: string): void
           ],
         },
       });
-    } catch {
-      // Ignore DB errors
+    } catch (err) {
+      console.warn('[socialStore] Failed to delete friend relation from DB:', err);
     }
   })();
 }
