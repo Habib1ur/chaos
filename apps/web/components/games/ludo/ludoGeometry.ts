@@ -11,21 +11,21 @@ export interface Point2D {
 }
 
 /**
- * Widescreen rectangular 15x15 Ludo grid (210 x 150 SVG units):
- * - Left wing (cols 0..5): 6 columns x 15 units = 90 wide
- * - Center spine (cols 6..8): 3 columns x 10 units = 30 wide
- * - Right wing (cols 9..14): 6 columns x 15 units = 90 wide
- * - 15 rows x 10 units = 150 tall
- * Every token is rendered in isotropic SVG units centered in its cell.
+ * 16:10 Widescreen Rectangular 15x15 Ludo Grid (240 x 150 SVG units):
+ * - Left wing (cols 0..5): 6 x 17.5 = 105 wide
+ * - Center spine (cols 6..8): 3 x 10 = 30 wide
+ * - Right wing (cols 9..14): 6 x 17.5 = 105 wide
+ * - 15 rows x 10 = 150 tall
+ * Tokens use 1:1 isotropic SVG units centered in each cell.
  */
-export const BOARD_W = 210;
+export const BOARD_W = 240;
 export const BOARD_H = 150;
 export const ROW_H = 10;
 
 export const COL_WIDTHS = [
-  15, 15, 15, 15, 15, 15, // 0..5 (90)
-  10, 10, 10,             // 6..8 (30)
-  15, 15, 15, 15, 15, 15, // 9..14 (90)
+  17.5, 17.5, 17.5, 17.5, 17.5, 17.5, // 0..5 (105)
+  10, 10, 10,                         // 6..8 (30)
+  17.5, 17.5, 17.5, 17.5, 17.5, 17.5, // 9..14 (105)
 ] as const;
 
 export const COL_X: number[] = COL_WIDTHS.reduce<number[]>((acc, w, idx) => {
@@ -64,118 +64,66 @@ export const STAR_TRACK_INDICES = new Set([8, 21, 34, 47]);
 
 export const COLOR_THEME: Record<
   LudoColor,
-  {
-    name: string;
-    fill: string;
-    dark: string;
-    soft: string;
-    border: string;
-    badgeBg: string;
-    text: string;
-  }
+  { name: string; fill: string; dark: string; soft: string }
 > = {
-  red: {
-    name: 'Red',
-    fill: '#EF4444',
-    dark: '#B91C1C',
-    soft: '#FEE2E2',
-    border: '#DC2626',
-    badgeBg: 'bg-red-500/15',
-    text: 'text-red-400',
-  },
-  green: {
-    name: 'Green',
-    fill: '#22C55E',
-    dark: '#15803D',
-    soft: '#DCFCE7',
-    border: '#16A34A',
-    badgeBg: 'bg-emerald-500/15',
-    text: 'text-emerald-400',
-  },
-  yellow: {
-    name: 'Yellow',
-    fill: '#EAB308',
-    dark: '#A16207',
-    soft: '#FEF9C3',
-    border: '#CA8A04',
-    badgeBg: 'bg-amber-500/15',
-    text: 'text-amber-400',
-  },
-  blue: {
-    name: 'Blue',
-    fill: '#3B82F6',
-    dark: '#1D4ED8',
-    soft: '#DBEAFE',
-    border: '#2563EB',
-    badgeBg: 'bg-blue-500/15',
-    text: 'text-blue-400',
-  },
+  red: { name: 'Red', fill: '#E11D48', dark: '#9F1239', soft: 'rgba(225,29,72,0.16)' },
+  green: { name: 'Green', fill: '#16A34A', dark: '#166534', soft: 'rgba(22,163,74,0.16)' },
+  yellow: { name: 'Yellow', fill: '#EAB308', dark: '#A16207', soft: 'rgba(234,179,8,0.16)' },
+  blue: { name: 'Blue', fill: '#2563EB', dark: '#1E40AF', soft: 'rgba(37,99,235,0.16)' },
 };
 
 /** 52-square clockwise outer track (row 0..14, col 0..14) */
 export const MAIN_TRACK_COORDS: GridCoord[] = [
-  // 0..4: Red arm rightwards
   { row: 6, col: 1 },
   { row: 6, col: 2 },
   { row: 6, col: 3 },
   { row: 6, col: 4 },
   { row: 6, col: 5 },
-  // 5..10: Top arm upwards
   { row: 5, col: 6 },
   { row: 4, col: 6 },
   { row: 3, col: 6 },
   { row: 2, col: 6 },
   { row: 1, col: 6 },
   { row: 0, col: 6 },
-  // 11..12: Top edge
   { row: 0, col: 7 },
   { row: 0, col: 8 },
-  // 13..17: Top arm downwards (13 = Green start)
   { row: 1, col: 8 },
   { row: 2, col: 8 },
   { row: 3, col: 8 },
   { row: 4, col: 8 },
   { row: 5, col: 8 },
-  // 18..23: Right arm rightwards
   { row: 6, col: 9 },
   { row: 6, col: 10 },
   { row: 6, col: 11 },
   { row: 6, col: 12 },
   { row: 6, col: 13 },
   { row: 6, col: 14 },
-  // 24..25: Right edge
   { row: 7, col: 14 },
   { row: 8, col: 14 },
-  // 26..30: Right arm leftwards (26 = Yellow start)
   { row: 8, col: 13 },
   { row: 8, col: 12 },
   { row: 8, col: 11 },
   { row: 8, col: 10 },
   { row: 8, col: 9 },
-  // 31..36: Bottom arm downwards
   { row: 9, col: 8 },
   { row: 10, col: 8 },
   { row: 11, col: 8 },
   { row: 12, col: 8 },
   { row: 13, col: 8 },
   { row: 14, col: 8 },
-  // 37..38: Bottom edge
   { row: 14, col: 7 },
   { row: 14, col: 6 },
-  // 39..43: Bottom arm upwards (39 = Blue start)
   { row: 13, col: 6 },
   { row: 12, col: 6 },
   { row: 11, col: 6 },
   { row: 10, col: 6 },
   { row: 9, col: 6 },
-  // 44..49: Left arm leftwards
   { row: 8, col: 5 },
   { row: 8, col: 4 },
   { row: 8, col: 3 },
   { row: 8, col: 2 },
   { row: 8, col: 1 },
   { row: 8, col: 0 },
-  // 50..51: Left edge
   { row: 7, col: 0 },
   { row: 6, col: 0 },
 ];
@@ -211,40 +159,40 @@ export const HOME_STRETCH_COORDS: Record<LudoColor, GridCoord[]> = {
   ],
 };
 
-/** Exact SVG points inside each 90 x 60 rectangular corner home zone */
+/** Pawn slots positioned in the lower pit of each 105 x 60 yard (below the corner header bar) */
 export const YARD_TOKEN_POINTS: Record<LudoColor, Point2D[]> = {
   red: [
-    { x: 28, y: 19 },
-    { x: 62, y: 19 },
-    { x: 28, y: 41 },
-    { x: 62, y: 41 },
+    { x: 34, y: 28 },
+    { x: 71, y: 28 },
+    { x: 34, y: 46 },
+    { x: 71, y: 46 },
   ],
   green: [
-    { x: 148, y: 19 },
-    { x: 182, y: 19 },
-    { x: 148, y: 41 },
-    { x: 182, y: 41 },
+    { x: 169, y: 28 },
+    { x: 206, y: 28 },
+    { x: 169, y: 46 },
+    { x: 206, y: 46 },
   ],
   yellow: [
-    { x: 148, y: 109 },
-    { x: 182, y: 109 },
-    { x: 148, y: 131 },
-    { x: 182, y: 131 },
+    { x: 169, y: 118 },
+    { x: 206, y: 118 },
+    { x: 169, y: 136 },
+    { x: 206, y: 136 },
   ],
   blue: [
-    { x: 28, y: 109 },
-    { x: 62, y: 109 },
-    { x: 28, y: 131 },
-    { x: 62, y: 131 },
+    { x: 34, y: 118 },
+    { x: 71, y: 118 },
+    { x: 34, y: 136 },
+    { x: 71, y: 136 },
   ],
 };
 
-/** Center finish triangle centroids inside (90..120, 60..90) */
+/** Center finish triangle centroids inside (105..135, 60..90) */
 export const HOME_FINISH_POINTS: Record<LudoColor, Point2D> = {
-  red: { x: 96.5, y: 75 },
-  green: { x: 105, y: 66.5 },
-  yellow: { x: 113.5, y: 75 },
-  blue: { x: 105, y: 83.5 },
+  red: { x: 111.5, y: 75 },
+  green: { x: 120, y: 66.5 },
+  yellow: { x: 128.5, y: 75 },
+  blue: { x: 120, y: 83.5 },
 };
 
 export function getTokenPixelCoord(
