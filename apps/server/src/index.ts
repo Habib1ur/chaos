@@ -7,6 +7,7 @@ import { GAME_CATALOG, type ClientToServerEvents, type ServerToClientEvents } fr
 import { env } from './config/env';
 import { authRouter } from './auth/authRouter';
 import { friendsRouter } from './auth/friendsRouter';
+import { initSocialStoreFromDb } from './auth/socialStore';
 import { RoomManager } from './rooms/roomManager';
 import { registerSocketHandlers } from './sockets/socketHandler';
 
@@ -62,6 +63,7 @@ export function createChaosServer() {
 }
 
 if (require.main === module) {
+  void initSocialStoreFromDb();
   const { server } = createChaosServer();
   server.listen(env.PORT, () => {
     console.log(`[CHAOS Server] Listening on http://localhost:${env.PORT}`);

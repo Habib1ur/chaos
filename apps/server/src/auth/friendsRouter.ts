@@ -6,6 +6,15 @@ import {
   usersByEmail,
   type AuthUserRecord,
 } from './authRouter';
+import {
+  friendsMap,
+  getOrCreateSet,
+  incomingRequestsMap,
+  persistSocialState,
+  syncDeleteFriendRelationToDb,
+  syncFriendStatusToDb,
+  syncUserToDb,
+} from './socialStore';
 
 export interface PublicFriendSummary {
   id: string;
@@ -15,10 +24,6 @@ export interface PublicFriendSummary {
   isOnline?: boolean;
 }
 
-/** userId -> Set of friend userIds */
-const friendsMap = new Map<string, Set<string>>();
-/** targetUserId -> Set of requester userIds */
-const incomingRequestsMap = new Map<string, Set<string>>();
 /** userId -> Set of active socketIds across the website */
 const onlineUserSockets = new Map<string, Set<string>>();
 const socketToUserId = new Map<string, string>();
@@ -54,15 +59,6 @@ export function getUserSocketIds(userId: string): string[] {
 
 export function isUserOnline(userId: string): boolean {
   return (onlineUserSockets.get(userId)?.size ?? 0) > 0;
-}
-
-function getOrCreateSet(map: Map<string, Set<string>>, key: string): Set<string> {
-  let set = map.get(key);
-  if (!set) {
-    set = new Set<string>();
-    map.set(key, set);
-  }
-  return set;
 }
 
 function toSummary(u: AuthUserRecord): PublicFriendSummary {
@@ -118,6 +114,8 @@ function requireAuthUser(req: AuthedRequest, res: Response, next: NextFunction):
       createdAt: Date.now(),
     };
     usersByEmail.set(email, record);
+    persistSocialState();
+    syncUserToDb(record);
   }
 
   req.authUser = record;
@@ -218,11 +216,15 @@ friendsRouter.post('/request', (req: AuthedRequest, res) => {
     myIncoming.delete(target.id);
     myFriends.add(target.id);
     getOrCreateSet(friendsMap, target.id).add(me.id);
+    persistSocialState();
+    syncFriendStatusToDb(target.id, me.id, 'accepted');
     res.json({ ok: true, status: 'accepted', friend: toSummary(target) });
     return;
   }
 
   getOrCreateSet(incomingRequestsMap, target.id).add(me.id);
+  persistSocialState();
+  syncFriendStatusToDb(me.id, target.id, 'pending');
   res.json({ ok: true, status: 'sent', target: toSummary(target) });
 });
 
@@ -237,6 +239,8 @@ friendsRouter.post('/accept', (req: AuthedRequest, res) => {
   myIncoming.delete(fromUserId);
   getOrCreateSet(friendsMap, me.id).add(fromUserId);
   getOrCreateSet(friendsMap, fromUserId).add(me.id);
+  persistSocialState();
+  syncFriendStatusToDb(fromUserId, me.id, 'accepted');
   res.json({ ok: true });
 });
 
@@ -244,6 +248,8 @@ friendsRouter.post('/decline', (req: AuthedRequest, res) => {
   const me = req.authUser!;
   const fromUserId = typeof req.body?.fromUserId === 'string' ? req.body.fromUserId : '';
   getOrCreateSet(incomingRequestsMap, me.id).delete(fromUserId);
+  persistSocialState();
+  syncDeleteFriendRelationToDb(fromUserId, me.id);
   res.json({ ok: true });
 });
 
@@ -252,5 +258,7 @@ friendsRouter.delete('/:friendId', (req: AuthedRequest, res) => {
   const friendId = String(req.params.friendId ?? '');
   getOrCreateSet(friendsMap, me.id).delete(friendId);
   getOrCreateSet(friendsMap, friendId).delete(me.id);
+  persistSocialState();
+  syncDeleteFriendRelationToDb(me.id, friendId);
   res.json({ ok: true });
 });

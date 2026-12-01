@@ -3,24 +3,18 @@ import { Router } from 'express';
 import { authLoginSchema, authRegisterSchema, nicknameSchema } from '@chaos/shared';
 import { hashPassword, signToken, verifyPassword, verifyToken } from '../utils/crypto';
 import { env } from '../config/env';
+import {
+  type AuthUserRecord,
+  persistSocialState,
+  syncUserToDb,
+  usersByEmail,
+} from './socialStore';
 
-export interface AuthUserRecord {
-  id: string;
-  email: string;
-  username: string;
-  displayName: string;
-  avatarId: string;
-  passwordHash: string;
-  role: 'user' | 'admin';
-  gamesPlayed: number;
-  gamesWon: number;
-  totalScore: number;
-  createdAt: number;
+export { type AuthUserRecord, usersByEmail };
+
+function deterministicUserId(email: string): string {
+  return `usr-${crypto.createHash('sha256').update(email.toLowerCase()).digest('hex').slice(0, 12)}`;
 }
-
-// In-memory store for dev/test when PostgreSQL is not yet connected.
-// When DATABASE_URL is configured and Prisma is available, routes can persist to Supabase PostgreSQL.
-export const usersByEmail = new Map<string, AuthUserRecord>();
 
 export function findUserById(userId: string): AuthUserRecord | undefined {
   for (const u of usersByEmail.values()) {
@@ -79,7 +73,7 @@ authRouter.post('/register', (req, res) => {
   }
 
   const record: AuthUserRecord = {
-    id: `usr-${crypto.randomUUID().slice(0, 8)}`,
+    id: deterministicUserId(email),
     email,
     username: parsed.data.username,
     displayName: parsed.data.displayName,
@@ -92,6 +86,8 @@ authRouter.post('/register', (req, res) => {
     createdAt: Date.now(),
   };
   usersByEmail.set(email, record);
+  persistSocialState();
+  syncUserToDb(record);
 
   const token = signUserToken(record);
   res.status(201).json({
@@ -183,9 +179,9 @@ authRouter.post('/google', async (req, res) => {
         .slice(0, 16) || 'player';
       const displayName = (payload.name || baseName).slice(0, 24);
       record = {
-        id: `usr-${crypto.randomUUID().slice(0, 8)}`,
+        id: deterministicUserId(email),
         email,
-        username: `${baseName}_${crypto.randomUUID().slice(0, 4)}`,
+        username: `${baseName}_${crypto.createHash('sha256').update(email).digest('hex').slice(0, 4)}`,
         displayName,
         avatarId: 'fox',
         passwordHash: hashPassword(crypto.randomUUID()),
@@ -196,6 +192,8 @@ authRouter.post('/google', async (req, res) => {
         createdAt: Date.now(),
       };
       usersByEmail.set(email, record);
+      persistSocialState();
+      syncUserToDb(record);
     }
 
     const token = signUserToken(record);
@@ -270,6 +268,8 @@ authRouter.get('/me', (req, res) => {
       createdAt: Date.now(),
     };
     usersByEmail.set(email, record);
+    persistSocialState();
+    syncUserToDb(record);
   }
   if (!record) {
     res.status(404).json({ ok: false, error: 'User not found' });
@@ -328,6 +328,8 @@ authRouter.patch('/profile', (req, res) => {
       createdAt: Date.now(),
     };
     usersByEmail.set(email, record);
+    persistSocialState();
+    syncUserToDb(record);
   }
 
   if (typeof req.body?.displayName === 'string') {
@@ -342,6 +344,9 @@ authRouter.patch('/profile', (req, res) => {
   if (typeof req.body?.avatarId === 'string' && req.body.avatarId.trim()) {
     record.avatarId = req.body.avatarId.trim().slice(0, 32);
   }
+
+  persistSocialState();
+  syncUserToDb(record);
 
   const freshToken = signUserToken(record);
   res.json({

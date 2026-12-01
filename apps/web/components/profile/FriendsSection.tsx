@@ -31,7 +31,7 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
     return token ? { Authorization: `Bearer ${token}` } : {};
   };
 
-  const loadFriends = useCallback(async () => {
+  const loadFriends = useCallback(async (attempt = 0): Promise<void> => {
     try {
       const res = await apiFetch<{
         ok: boolean;
@@ -45,12 +45,19 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
         setOutgoing(res.outgoingRequests);
       }
     } catch {
-      // Ignore if server is waking up
+      if (attempt < 2) {
+        setTimeout(() => {
+          void loadFriends(attempt + 1);
+        }, 2000);
+      }
     }
   }, []);
 
   useEffect(() => {
     void loadFriends();
+    const onFocus = () => void loadFriends();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, [loadFriends]);
 
   useEffect(() => {

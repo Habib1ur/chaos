@@ -49,6 +49,18 @@ export default function ProfilePage() {
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    const savedTab = sessionStorage.getItem('chaos_profile_tab');
+    if (savedTab === 'friends' || savedTab === 'profile') {
+      setActiveTab(savedTab);
+    }
+  }, []);
+
+  const switchTab = (tab: 'profile' | 'friends') => {
+    setActiveTab(tab);
+    sessionStorage.setItem('chaos_profile_tab', tab);
+  };
+
+  useEffect(() => {
     if (user) {
       setEditName(user.displayName || user.nickname || '');
       setEditAvatarId(user.avatarId || 'fox');
@@ -200,7 +212,7 @@ export default function ProfilePage() {
           <div className="grid grid-cols-2 gap-2 p-1.5 rounded-card bg-arcade-bg-secondary border border-arcade-border">
             <button
               type="button"
-              onClick={() => setActiveTab('profile')}
+              onClick={() => switchTab('profile')}
               className={`py-2.5 rounded-btn font-display font-bold text-sm flex items-center justify-center gap-2 transition-all ${
                 activeTab === 'profile'
                   ? 'bg-arcade-orange text-arcade-bg shadow-sm'
@@ -212,7 +224,7 @@ export default function ProfilePage() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('friends')}
+              onClick={() => switchTab('friends')}
               className={`py-2.5 rounded-btn font-display font-bold text-sm flex items-center justify-center gap-2 transition-all ${
                 activeTab === 'friends'
                   ? 'bg-arcade-orange text-arcade-bg shadow-sm'
