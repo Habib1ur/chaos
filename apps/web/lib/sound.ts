@@ -33,26 +33,43 @@ function tone(freq: number, duration: number, type: OscillatorType = 'sine', del
   osc.stop(now + duration);
 }
 
+function vibrate(pattern: number | number[]) {
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+  if (!useChaosStore.getState().soundEnabled) return;
+  try {
+    navigator.vibrate(pattern);
+  } catch {
+    // Ignore on unsupported devices
+  }
+}
+
 export const chaosSound = {
-  click: () => tone(540, 0.06, 'triangle', 0, 0.05),
+  click: () => {
+    tone(540, 0.06, 'triangle', 0, 0.05);
+    vibrate(10);
+  },
   chime: () => {
     tone(523.25, 0.14, 'sine', 0, 0.07);
     tone(659.25, 0.18, 'sine', 0.08, 0.07);
+    vibrate([20, 40, 20]);
   },
   crown: () => {
     tone(440, 0.14, 'triangle', 0, 0.08);
     tone(554.37, 0.14, 'triangle', 0.1, 0.08);
     tone(659.25, 0.25, 'triangle', 0.2, 0.09);
+    vibrate([30, 50, 40]);
   },
   reveal: () => {
     tone(392, 0.1, 'sine', 0, 0.06);
     tone(783.99, 0.22, 'sine', 0.09, 0.08);
+    vibrate([25, 30, 35]);
   },
   victory: () => {
     tone(523.25, 0.12, 'triangle', 0, 0.08);
     tone(659.25, 0.12, 'triangle', 0.1, 0.08);
     tone(783.99, 0.12, 'triangle', 0.2, 0.08);
     tone(1046.5, 0.3, 'triangle', 0.3, 0.1);
+    vibrate([40, 60, 40, 60, 80]);
   },
   arenaEnter: () => {
     // Punchy arcade synth riser + hype chord

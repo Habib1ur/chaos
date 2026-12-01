@@ -42,6 +42,7 @@ import {
   primeAnnouncer,
 } from '@/lib/announcer';
 import { useChaosStore } from '@/stores/useChaosStore';
+import { useRoomWakeLock } from '@/lib/wakeLock';
 import { useVoiceStore } from '@/stores/useVoiceStore';
 import { useToastStore } from '@/components/shared/Toast';
 import { ConfirmationDialog } from '@/components/shared/ConfirmationDialog';
@@ -177,6 +178,8 @@ export default function RoomPage() {
   const addReaction = useChaosStore((s) => s.addReaction);
   const toggleSound = useChaosStore((s) => s.toggleSound);
   const clearRoom = useChaosStore((s) => s.clearRoom);
+
+  useRoomWakeLock(Boolean(room));
 
   const [copied, setCopied] = useState(false);
   const [doodlPrivate, setDoodlPrivate] = useState<DoodlPrivateState | null>(null);
