@@ -2,7 +2,9 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { apiFetch } from '@/lib/api';
 import { warmUpChaosServer } from '@/lib/socket';
+import { useChaosStore, type AuthUser } from '@/stores/useChaosStore';
 
 type Theme = 'light' | 'dark';
 
@@ -29,6 +31,32 @@ export function Providers({ children }: { children: React.ReactNode }) {
     const initial = saved ?? (prefersDark ? 'dark' : 'light');
     setTheme(initial);
     document.documentElement.classList.toggle('dark', initial === 'dark');
+
+    // Restore saved account session on this device
+    const cachedUser = localStorage.getItem('chaos_auth_user');
+    if (cachedUser) {
+      try {
+        useChaosStore.getState().setUser(JSON.parse(cachedUser) as AuthUser);
+      } catch {
+        localStorage.removeItem('chaos_auth_user');
+      }
+    }
+
+    const token = localStorage.getItem('chaos_auth_token');
+    if (token) {
+      apiFetch<{ ok: boolean; user: AuthUser }>('/api/auth/me', {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => {
+          if (res.ok && res.user) {
+            localStorage.setItem('chaos_auth_user', JSON.stringify(res.user));
+            useChaosStore.getState().setUser(res.user);
+          }
+        })
+        .catch(() => {
+          // Keep cached session if offline/waking up; clear only if explicitly invalid
+        });
+    }
   }, []);
 
   const toggleTheme = () => {

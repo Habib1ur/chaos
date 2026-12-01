@@ -22,6 +22,17 @@ export interface AuthUserRecord {
 // When DATABASE_URL is configured and Prisma is available, routes can persist to Supabase PostgreSQL.
 const usersByEmail = new Map<string, AuthUserRecord>();
 
+function signUserToken(record: AuthUserRecord): string {
+  return signToken({
+    type: 'user',
+    userId: record.id,
+    email: record.email,
+    username: record.username,
+    displayName: record.displayName,
+    avatarId: record.avatarId,
+  });
+}
+
 export const authRouter = Router();
 
 authRouter.post('/guest', (req, res) => {
@@ -64,7 +75,7 @@ authRouter.post('/register', (req, res) => {
   };
   usersByEmail.set(email, record);
 
-  const token = signToken({ type: 'user', userId: record.id, email: record.email });
+  const token = signUserToken(record);
   res.status(201).json({
     ok: true,
     user: {
@@ -91,7 +102,7 @@ authRouter.post('/login', (req, res) => {
     res.status(401).json({ ok: false, error: 'Invalid email or password.' });
     return;
   }
-  const token = signToken({ type: 'user', userId: record.id, email: record.email });
+  const token = signUserToken(record);
   res.json({
     ok: true,
     user: {
@@ -169,7 +180,7 @@ authRouter.post('/google', async (req, res) => {
       usersByEmail.set(email, record);
     }
 
-    const token = signToken({ type: 'user', userId: record.id, email: record.email });
+    const token = signUserToken(record);
     res.json({
       ok: true,
       user: {
@@ -197,9 +208,16 @@ authRouter.get('/me', (req, res) => {
     res.status(401).json({ ok: false, error: 'Not authenticated' });
     return;
   }
-  const payload = verifyToken<{ type: string; email?: string; guestId?: string; nickname?: string; avatarId?: string }>(
-    token
-  );
+  const payload = verifyToken<{
+    type: string;
+    userId?: string;
+    email?: string;
+    username?: string;
+    displayName?: string;
+    guestId?: string;
+    nickname?: string;
+    avatarId?: string;
+  }>(token);
   if (!payload) {
     res.status(401).json({ ok: false, error: 'Invalid session token' });
     return;
@@ -216,7 +234,25 @@ authRouter.get('/me', (req, res) => {
     });
     return;
   }
-  const record = payload.email ? usersByEmail.get(payload.email) : undefined;
+  const email = payload.email?.toLowerCase();
+  let record = email ? usersByEmail.get(email) : undefined;
+  if (!record && email && payload.userId) {
+    // Restore user session seamlessly if Render restarted
+    record = {
+      id: payload.userId,
+      email,
+      username: payload.username || email.split('@')[0] || 'player',
+      displayName: payload.displayName || payload.username || 'Player',
+      avatarId: payload.avatarId || 'fox',
+      passwordHash: '',
+      role: 'user',
+      gamesPlayed: 0,
+      gamesWon: 0,
+      totalScore: 0,
+      createdAt: Date.now(),
+    };
+    usersByEmail.set(email, record);
+  }
   if (!record) {
     res.status(404).json({ ok: false, error: 'User not found' });
     return;

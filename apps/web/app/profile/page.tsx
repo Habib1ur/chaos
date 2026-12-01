@@ -55,6 +55,7 @@ export default function ProfilePage() {
           }
         );
         localStorage.setItem('chaos_auth_token', res.token);
+        localStorage.setItem('chaos_auth_user', JSON.stringify(res.user));
         setUser(res.user);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Google sign-in failed');
@@ -102,6 +103,7 @@ export default function ProfilePage() {
           }
         );
         localStorage.setItem('chaos_auth_token', res.token);
+        localStorage.setItem('chaos_auth_user', JSON.stringify(res.user));
         setUser(res.user);
       } else {
         const res = await apiFetch<{ ok: boolean; user: AuthUser; token: string }>(
@@ -112,6 +114,7 @@ export default function ProfilePage() {
           }
         );
         localStorage.setItem('chaos_auth_token', res.token);
+        localStorage.setItem('chaos_auth_user', JSON.stringify(res.user));
         setUser(res.user);
       }
     } catch (err) {
@@ -123,6 +126,7 @@ export default function ProfilePage() {
 
   const handleLogout = () => {
     localStorage.removeItem('chaos_auth_token');
+    localStorage.removeItem('chaos_auth_user');
     setUser(null);
   };
 
