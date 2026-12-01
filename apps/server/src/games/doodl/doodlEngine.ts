@@ -23,7 +23,7 @@ const DEFAULT_DOODL_SETTINGS: DoodlSettings = {
   hintsCount: 2,
   customWords: [],
   useCustomWordsOnly: false,
-  allowCustomPlayerWord: false,
+  allowCustomPlayerWord: true,
 };
 
 const GUESS_POINTS = [100, 80, 60, 40] as const;

@@ -17,7 +17,7 @@ const DEFAULT_SETTINGS: DoodlSettings = {
   hintsCount: 2,
   customWords: [],
   useCustomWordsOnly: false,
-  allowCustomPlayerWord: false,
+  allowCustomPlayerWord: true,
 };
 
 export function DoodlLobbySettings({

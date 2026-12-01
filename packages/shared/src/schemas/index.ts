@@ -70,7 +70,7 @@ export const doodlSettingsSchema = z.object({
   hintsCount: z.number().int().min(0).max(5).default(2),
   customWords: z.array(z.string().trim().min(1).max(40)).max(200).default([]),
   useCustomWordsOnly: z.boolean().default(false),
-  allowCustomPlayerWord: z.boolean().default(false),
+  allowCustomPlayerWord: z.boolean().default(true),
 });
 
 export const updateRoomSettingsSchema = z.object({

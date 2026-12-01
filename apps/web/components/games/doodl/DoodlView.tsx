@@ -147,7 +147,7 @@ export function DoodlView({
   };
 
   const drawTime = room.settings.doodlSettings?.drawTime ?? 80;
-  const allowCustomWord = room.settings.doodlSettings?.allowCustomPlayerWord ?? false;
+  const allowCustomWord = room.settings.doodlSettings?.allowCustomPlayerWord ?? true;
 
   return (
     <div
@@ -250,11 +250,15 @@ export function DoodlView({
                     type="text"
                     value={ownWord}
                     onChange={(e) => setOwnWord(e.target.value)}
-                    placeholder="Or write your own word..."
+                    placeholder="Or type your own word (2–32 chars)..."
                     maxLength={32}
                     className="flex-1 px-3 py-2 rounded-btn bg-arcade-bg-secondary border border-arcade-border text-sm text-arcade-text"
                   />
-                  <button type="submit" className="arcade-btn-primary px-4 py-2 text-xs">
+                  <button
+                    type="submit"
+                    disabled={ownWord.trim().length < 2}
+                    className="arcade-btn-primary px-4 py-2 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
                     Draw
                   </button>
                 </form>

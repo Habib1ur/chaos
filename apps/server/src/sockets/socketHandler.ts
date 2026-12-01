@@ -254,7 +254,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
               hintsCount: 2,
               customWords: [],
               useCustomWordsOnly: false,
-              allowCustomPlayerWord: false,
+              allowCustomPlayerWord: true,
             }),
             ...parsed.data.doodlSettings,
           } as DoodlSettings
