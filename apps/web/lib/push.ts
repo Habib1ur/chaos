@@ -23,6 +23,16 @@ export function isPushSupported(): boolean {
   );
 }
 
+function keysEqual(a: ArrayBuffer | null | undefined, b: Uint8Array): boolean {
+  if (!a) return false;
+  const viewA = new Uint8Array(a);
+  if (viewA.length !== b.length) return false;
+  for (let i = 0; i < viewA.length; i++) {
+    if (viewA[i] !== b[i]) return false;
+  }
+  return true;
+}
+
 async function subscribeAndSave(): Promise<boolean> {
   const token = localStorage.getItem('chaos_auth_token');
   if (!token || !isPushSupported()) return false;
@@ -36,25 +46,17 @@ async function subscribeAndSave(): Promise<boolean> {
   let sub = await reg.pushManager.getSubscription();
   const appServerKey = urlBase64ToUint8Array(vapidRes.publicKey);
 
-  if (sub) {
-    // Re-subscribe cleanly if the server VAPID key changed
-    try {
-      await apiFetch('/api/friends/push/subscribe', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ subscription: sub.toJSON() }),
-      });
-      return true;
-    } catch {
-      await sub.unsubscribe().catch(() => {});
-      sub = null;
-    }
+  if (sub && !keysEqual(sub.options?.applicationServerKey, appServerKey)) {
+    await sub.unsubscribe().catch(() => {});
+    sub = null;
   }
 
-  sub = await reg.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: appServerKey,
-  });
+  if (!sub) {
+    sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: appServerKey,
+    });
+  }
 
   await apiFetch('/api/friends/push/subscribe', {
     method: 'POST',
@@ -99,7 +101,7 @@ export async function requestAllAppPermissionsOnce(): Promise<void> {
   if (isPushSupported() && Notification.permission === 'default') {
     try {
       const perm = await Notification.requestPermission();
-      prompted = true;
+      if (perm !== 'default') prompted = true;
       if (perm === 'granted') {
         await subscribeAndSave().catch(() => {});
       }

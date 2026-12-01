@@ -104,24 +104,34 @@ export interface ChaosPushPayload {
   tag?: string;
 }
 
-export function sendPushToUser(userId: string, payload: ChaosPushPayload): void {
-  if (env.NODE_ENV === 'test') return;
+export async function sendPushToUser(
+  userId: string,
+  payload: ChaosPushPayload
+): Promise<{ sent: number; failed: number }> {
+  if (env.NODE_ENV === 'test') return { sent: 0, failed: 0 };
   const list = subscriptionsByUserId.get(userId);
-  if (!list || list.length === 0) return;
+  if (!list || list.length === 0) return { sent: 0, failed: 0 };
 
   ensureVapidReady();
   const bodyStr = JSON.stringify(payload);
+  let sent = 0;
+  let failed = 0;
 
-  void Promise.all(
+  await Promise.all(
     list.map(async (sub) => {
       try {
         await webPush.sendNotification(sub, bodyStr);
+        sent += 1;
       } catch (err: unknown) {
+        failed += 1;
         const statusCode = (err as { statusCode?: number })?.statusCode;
-        if (statusCode === 404 || statusCode === 410) {
+        console.warn('[pushStore] sendNotification failed:', statusCode ?? err);
+        if (statusCode === 401 || statusCode === 403 || statusCode === 404 || statusCode === 410) {
           removePushSubscription(userId, sub.endpoint);
         }
       }
     })
   );
+
+  return { sent, failed };
 }

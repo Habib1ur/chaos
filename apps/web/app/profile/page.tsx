@@ -257,6 +257,25 @@ export default function ProfilePage() {
                 )}
               </button>
             )}
+            {!user.isGuest && pushState === 'granted' && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await enablePushNotifications();
+                  const token = localStorage.getItem('chaos_auth_token');
+                  if (token) {
+                    await apiFetch('/api/friends/push/test', {
+                      method: 'POST',
+                      headers: { Authorization: `Bearer ${token}` },
+                    }).catch(() => {});
+                  }
+                }}
+                className="arcade-btn-secondary text-xs px-2.5 py-2"
+                title="Send a test phone notification"
+              >
+                Test
+              </button>
+            )}
             <button type="button" onClick={handleLogout} className="arcade-btn-secondary">
               <LogOut className="w-4 h-4" />
               <span>Sign Out</span>

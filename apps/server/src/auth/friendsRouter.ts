@@ -322,3 +322,14 @@ friendsRouter.delete('/push/subscribe', (req: AuthedRequest, res) => {
   if (endpoint) removePushSubscription(me.id, endpoint);
   res.json({ ok: true });
 });
+
+friendsRouter.post('/push/test', async (req: AuthedRequest, res) => {
+  const me = req.authUser!;
+  const result = await sendPushToUser(me.id, {
+    title: 'CHAOS Notifications Active!',
+    body: 'You will receive friend requests and room invites here.',
+    url: '/profile',
+    tag: 'chaos-test',
+  });
+  res.json({ ok: true, ...result });
+});
