@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "ninja.habib.chaos.twa",
+      "sha256_cert_fingerprints": [
+        "C5:12:47:A7:42:E5:2B:ED:A8:1D:B1:A4:27:82:77:FE:E9:4E:9B:DF:22:9D:F5:9C:6F:2F:A1:D8:FA:ED:91:03"
+      ]
+    }
+  }
+]
