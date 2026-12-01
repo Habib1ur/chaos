@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import { authLoginSchema, authRegisterSchema, nicknameSchema } from '@chaos/shared';
 import { hashPassword, signToken, verifyPassword, verifyToken } from '../utils/crypto';
+import { env } from '../config/env';
 
 export interface AuthUserRecord {
   id: string;
@@ -106,6 +107,87 @@ authRouter.post('/login', (req, res) => {
     },
     token,
   });
+});
+
+authRouter.post('/google', async (req, res) => {
+  const credential = typeof req.body?.credential === 'string' ? req.body.credential.trim() : '';
+  if (!credential) {
+    res.status(400).json({ ok: false, error: 'Missing Google credential.' });
+    return;
+  }
+
+  try {
+    const verifyRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`
+    );
+    if (!verifyRes.ok) {
+      res.status(401).json({ ok: false, error: 'Invalid Google token.' });
+      return;
+    }
+
+    const payload = (await verifyRes.json()) as {
+      aud?: string;
+      email?: string;
+      email_verified?: string | boolean;
+      name?: string;
+      given_name?: string;
+    };
+
+    if (env.GOOGLE_CLIENT_ID && payload.aud !== env.GOOGLE_CLIENT_ID) {
+      res.status(401).json({ ok: false, error: 'Google token audience mismatch.' });
+      return;
+    }
+
+    const emailVerified =
+      payload.email_verified === true || payload.email_verified === 'true';
+    if (!payload.email || !emailVerified) {
+      res.status(401).json({ ok: false, error: 'Google email is not verified.' });
+      return;
+    }
+
+    const email = payload.email.toLowerCase();
+    let record = usersByEmail.get(email);
+
+    if (!record) {
+      const baseName = (payload.given_name || payload.name || email.split('@')[0] || 'player')
+        .replace(/[^a-zA-Z0-9_-]/g, '')
+        .slice(0, 16) || 'player';
+      const displayName = (payload.name || baseName).slice(0, 24);
+      record = {
+        id: `usr-${crypto.randomUUID().slice(0, 8)}`,
+        email,
+        username: `${baseName}_${crypto.randomUUID().slice(0, 4)}`,
+        displayName,
+        avatarId: 'fox',
+        passwordHash: hashPassword(crypto.randomUUID()),
+        role: 'user',
+        gamesPlayed: 0,
+        gamesWon: 0,
+        totalScore: 0,
+        createdAt: Date.now(),
+      };
+      usersByEmail.set(email, record);
+    }
+
+    const token = signToken({ type: 'user', userId: record.id, email: record.email });
+    res.json({
+      ok: true,
+      user: {
+        id: record.id,
+        email: record.email,
+        username: record.username,
+        displayName: record.displayName,
+        avatarId: record.avatarId,
+        isGuest: false,
+        gamesPlayed: record.gamesPlayed,
+        gamesWon: record.gamesWon,
+        totalScore: record.totalScore,
+      },
+      token,
+    });
+  } catch {
+    res.status(500).json({ ok: false, error: 'Failed to verify Google login.' });
+  }
 });
 
 authRouter.get('/me', (req, res) => {

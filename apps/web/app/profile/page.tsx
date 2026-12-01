@@ -1,11 +1,35 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Script from 'next/script';
 import { LogOut, ShieldCheck, UserPlus } from 'lucide-react';
 import { AVATAR_PRESETS } from '@chaos/shared';
 import { apiFetch } from '@/lib/api';
 import { useChaosStore, type AuthUser } from '@/stores/useChaosStore';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
+
+const GOOGLE_CLIENT_ID =
+  process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ||
+  '562248930551-g3kb71fb1ld26rgfn1ddocet6349h0ij.apps.googleusercontent.com';
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: {
+          initialize: (cfg: {
+            client_id: string;
+            callback: (res: { credential?: string }) => void;
+          }) => void;
+          renderButton: (
+            el: HTMLElement,
+            opts: { theme?: string; size?: string; width?: number; text?: string }
+          ) => void;
+        };
+      };
+    };
+  }
+}
 
 export default function ProfilePage() {
   const { user, setUser } = useChaosStore();
@@ -16,6 +40,53 @@ export default function ProfilePage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const googleBtnRef = useRef<HTMLDivElement | null>(null);
+
+  const handleGoogleCredential = useCallback(
+    async (credential: string) => {
+      setError(null);
+      setLoading(true);
+      try {
+        const res = await apiFetch<{ ok: boolean; user: AuthUser; token: string }>(
+          '/api/auth/google',
+          {
+            method: 'POST',
+            body: JSON.stringify({ credential }),
+          }
+        );
+        localStorage.setItem('chaos_auth_token', res.token);
+        setUser(res.user);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Google sign-in failed');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [setUser]
+  );
+
+  const initGoogleButton = useCallback(() => {
+    if (user || !googleBtnRef.current || !window.google?.accounts?.id) return;
+    window.google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      callback: (res) => {
+        if (res.credential) {
+          void handleGoogleCredential(res.credential);
+        }
+      },
+    });
+    googleBtnRef.current.innerHTML = '';
+    window.google.accounts.id.renderButton(googleBtnRef.current, {
+      theme: 'outline',
+      size: 'large',
+      width: 340,
+      text: 'continue_with',
+    });
+  }, [user, handleGoogleCredential]);
+
+  useEffect(() => {
+    initGoogleButton();
+  }, [initGoogleButton]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,6 +176,11 @@ export default function ProfilePage() {
 
   return (
     <div className="max-w-md mx-auto px-4 sm:px-6 py-10">
+      <Script
+        src="https://accounts.google.com/gsi/client"
+        strategy="afterInteractive"
+        onLoad={initGoogleButton}
+      />
       <div className="arcade-card p-6 sm:p-8 space-y-5">
         <div className="text-center space-y-1">
           <span className="font-mono text-xs font-bold uppercase tracking-wider text-arcade-purple">
@@ -116,6 +192,18 @@ export default function ProfilePage() {
           <p className="text-sm text-arcade-text-secondary">
             You can always play as a guest without registering.
           </p>
+        </div>
+
+        {/* Google Sign-In */}
+        <div className="space-y-3">
+          <div ref={googleBtnRef} className="flex justify-center min-h-[44px]" />
+          <div className="flex items-center gap-3">
+            <div className="h-px flex-1 bg-arcade-divider" />
+            <span className="font-mono text-[10px] uppercase tracking-wider text-arcade-text-muted">
+              or with email
+            </span>
+            <div className="h-px flex-1 bg-arcade-divider" />
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2 p-1 rounded-btn bg-arcade-bg-secondary border border-arcade-border">
