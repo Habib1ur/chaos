@@ -83,6 +83,7 @@ export function DoodlCanvas({
   const [brushSize, setBrushSize] = useState<number>(DOODL_BRUSH_SIZES[1]);
   const [shapeFilled, setShapeFilled] = useState<boolean>(false);
   const [opacity, setOpacity] = useState<number>(1);
+  const [cursorPos, setCursorPos] = useState<{ x: number; y: number; pxSize: number } | null>(null);
 
   const drawingStrokeIdRef = useRef<string | null>(null);
   const lastEmitAtRef = useRef<number>(0);
@@ -203,6 +204,16 @@ export function DoodlCanvas({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (canDraw && canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const pxSize = Math.max(4, (brushSize * rect.width) / 800);
+      setCursorPos({
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+        pxSize,
+      });
+    }
     const strokeId = drawingStrokeIdRef.current;
     if (!canDraw || !strokeId) return;
     const pt = getNormPoint(e);
@@ -247,9 +258,25 @@ export function DoodlCanvas({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
+          onPointerLeave={() => setCursorPos(null)}
           style={{ touchAction: 'none' }}
           className={`w-full h-full block ${canDraw ? 'cursor-crosshair' : 'cursor-default'}`}
         />
+
+        {/* Live Brush Cursor Ring */}
+        {canDraw && cursorPos && tool !== 'fill' && (
+          <div
+            className="pointer-events-none absolute rounded-full -translate-x-1/2 -translate-y-1/2 border"
+            style={{
+              left: cursorPos.x,
+              top: cursorPos.y,
+              width: cursorPos.pxSize,
+              height: cursorPos.pxSize,
+              borderColor: tool === 'eraser' ? '#0F172A' : color,
+              backgroundColor: tool === 'eraser' ? 'rgba(255,255,255,0.45)' : 'transparent',
+            }}
+          />
+        )}
 
         {/* Top-right Download / Fullscreen quick controls */}
         <div className="absolute top-2 right-2 flex items-center gap-1.5">

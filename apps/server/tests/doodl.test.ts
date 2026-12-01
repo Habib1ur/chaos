@@ -176,6 +176,18 @@ describe('DoodlEngine', () => {
     engine.cleanup();
   });
 
+  it('allows host to skip an AFK drawer during WORD_SELECTION', () => {
+    const { ctx } = makeContext();
+    const engine = new DoodlEngine();
+    engine.start(ctx);
+
+    expect(engine.getPublicState().phase).toBe('WORD_SELECTION');
+    expect(engine.handleAction(ctx, 'p1', 'skip-drawer').ok).toBe(true);
+    expect(engine.getPublicState().phase).toBe('ROUND_END');
+    expect(engine.getPublicState().roundEndReason).toBe('drawer_left');
+    engine.cleanup();
+  });
+
   it('records, undoes, redoes, and clears strokes only for the active drawer', () => {
     const { ctx } = makeContext();
     const engine = new DoodlEngine();

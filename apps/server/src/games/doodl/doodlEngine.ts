@@ -148,14 +148,14 @@ export class DoodlEngine implements GameEngine<DoodlState> {
       return { ok: true };
     }
 
-    if (action === 'end-turn') {
-      if (this.state.phase !== 'DRAWING') {
-        return { ok: false, error: 'No active drawing turn.' };
+    if (action === 'end-turn' || action === 'skip-drawer') {
+      if (this.state.phase !== 'DRAWING' && this.state.phase !== 'WORD_SELECTION') {
+        return { ok: false, error: 'No active turn to skip.' };
       }
       if (playerId !== this.state.currentDrawerId && !player.isHost) {
         return { ok: false, error: 'Only the drawer or host can end the turn.' };
       }
-      this.endDrawingTurn(ctx, 'time_up');
+      this.endDrawingTurn(ctx, this.state.phase === 'WORD_SELECTION' ? 'drawer_left' : 'time_up');
       return { ok: true };
     }
 
@@ -475,6 +475,12 @@ export class DoodlEngine implements GameEngine<DoodlState> {
     if (this.drawerIndex >= this.state.turnOrder.length) {
       this.drawerIndex = 0;
       this.state.round += 1;
+      // Include any late joiners in the rotation for the new round
+      for (const p of ctx.players) {
+        if (!this.state.turnOrder.includes(p.id)) {
+          this.state.turnOrder.push(p.id);
+        }
+      }
     }
 
     if (this.state.round > this.state.totalRounds) {

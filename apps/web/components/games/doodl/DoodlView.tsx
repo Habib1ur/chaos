@@ -41,15 +41,29 @@ export function DoodlView({
   } | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Clear canvas on new WORD_SELECTION
+  // Clear canvas on new WORD_SELECTION & play reveal on ROUND_END
   useEffect(() => {
     if (state.phase === 'WORD_SELECTION') {
       setStrokes([]);
       setActiveStrokes({});
       setFeedback(null);
       setGuessText('');
+    } else if (state.phase === 'ROUND_END') {
+      chaosSound.reveal();
     }
   }, [state.phase, state.round, state.currentDrawerId]);
+
+  // 5-second countdown tick during DRAWING
+  useEffect(() => {
+    if (state.phase !== 'DRAWING' || !state.endsAt) return;
+    const interval = setInterval(() => {
+      const secs = Math.ceil((state.endsAt! - Date.now()) / 1000);
+      if (secs > 0 && secs <= 5) {
+        chaosSound.click();
+      }
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [state.phase, state.endsAt]);
 
   // Listen for live drawing & guess feedback events
   useEffect(() => {
@@ -136,7 +150,13 @@ export function DoodlView({
   const allowCustomWord = room.settings.doodlSettings?.allowCustomPlayerWord ?? false;
 
   return (
-    <div className="space-y-3">
+    <div
+      className={
+        isFullscreen
+          ? 'fixed inset-3 sm:inset-6 z-50 bg-arcade-bg/95 backdrop-blur-md rounded-2xl border border-arcade-border p-4 sm:p-6 overflow-y-auto shadow-2xl space-y-3'
+          : 'space-y-3'
+      }
+    >
       {/* Top Status Bar: Round, Word/Hint, Timer */}
       <div className="arcade-card p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
@@ -167,15 +187,18 @@ export function DoodlView({
 
         <div className="flex items-center gap-2">
           <CountdownTimer endsAt={state.endsAt} totalSeconds={drawTime || 30} />
-          {(isDrawer || isHost) && state.phase === 'DRAWING' && (
+          {((isDrawer && state.phase === 'DRAWING') ||
+            (isHost && (state.phase === 'DRAWING' || state.phase === 'WORD_SELECTION'))) && (
             <button
               type="button"
-              onClick={() => socket.emit('game:action', { action: 'end-turn' })}
+              onClick={() => socket.emit('game:action', { action: 'skip-drawer' })}
               className="arcade-btn-secondary text-xs px-2.5 py-1.5 inline-flex items-center gap-1"
-              title="End turn early"
+              title="Skip / End current turn"
             >
               <SkipForward className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">End Turn</span>
+              <span className="hidden sm:inline">
+                {state.phase === 'WORD_SELECTION' ? 'Skip Drawer' : 'End Turn'}
+              </span>
             </button>
           )}
         </div>
