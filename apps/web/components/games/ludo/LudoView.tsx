@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Crown, Dices, SkipForward, Trophy } from 'lucide-react';
+import { Crown, Dices, Maximize2, Minimize2, SkipForward, Trophy } from 'lucide-react';
 import type { LudoColor, LudoPlayerState, LudoState, RoomState } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
 import { chaosSound } from '@/lib/sound';
@@ -41,24 +41,28 @@ function WhiteDice({
       onClick={onRoll}
       animate={
         tumbling && isActive
-          ? { rotate: [0, 120, 240, 360], scale: [1, 1.18, 0.92, 1.12, 1] }
+          ? {
+              rotate: [0, -24, 28, -20, 16, -8, 0],
+              y: [0, -10, 2, -8, 1, -4, 0],
+              scale: [1, 1.3, 0.92, 1.24, 0.96, 1.1, 1],
+            }
           : canRoll
-          ? { scale: [1, 1.07, 1] }
-          : { rotate: 0, scale: 1 }
+          ? { scale: [1, 1.09, 1] }
+          : { rotate: 0, y: 0, scale: 1 }
       }
       transition={
         tumbling && isActive
-          ? { duration: 0.72, ease: 'easeInOut' }
+          ? { duration: 1.35, ease: 'easeInOut' }
           : canRoll
-          ? { repeat: Infinity, duration: 1.05, ease: 'easeInOut' }
-          : { duration: 0.2 }
+          ? { repeat: Infinity, duration: 1.15, ease: 'easeInOut' }
+          : { duration: 0.25 }
       }
-      className={`w-7 h-7 sm:w-9 sm:h-9 rounded-lg bg-white border border-slate-300 shadow-md p-1 grid grid-cols-3 grid-rows-3 place-items-center shrink-0 transition-all ${
+      className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-white to-slate-200 border-2 border-slate-300 shadow-[0_6px_14px_rgba(0,0,0,0.45)] p-1.5 grid grid-cols-3 grid-rows-3 place-items-center shrink-0 transition-all ${
         canRoll
-          ? 'cursor-pointer ring-2 ring-[#FF6248] shadow-[0_0_14px_rgba(255,98,72,0.7)]'
+          ? 'cursor-pointer ring-2 ring-[#FF6248] shadow-[0_0_18px_rgba(255,98,72,0.75)]'
           : isActive
-          ? 'cursor-default opacity-100 ring-1 ring-white/80'
-          : 'cursor-default opacity-35'
+          ? 'cursor-default opacity-100 ring-2 ring-amber-400/80'
+          : 'cursor-default opacity-40'
       }`}
       title={canRoll ? 'Tap to Roll Dice' : undefined}
     >
@@ -66,26 +70,26 @@ function WhiteDice({
         Array.from({ length: 9 }).map((_, idx) => (
           <span
             key={idx}
-            className={`w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full transition-opacity ${
+            className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full transition-opacity ${
               pips.includes(idx) ? 'bg-slate-900 opacity-100' : 'opacity-0'
             }`}
           />
         ))
       ) : (
-        <Dices className="col-span-3 row-span-3 w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-800" />
+        <Dices className="col-span-3 row-span-3 w-5 h-5 sm:w-6 sm:h-6 text-slate-800" />
       )}
     </motion.button>
   );
 }
 
-const CORNER_POS: Record<LudoColor, string> = {
-  red: 'top-0 left-0',
-  green: 'top-0 right-0',
-  blue: 'bottom-0 left-0',
-  yellow: 'bottom-0 right-0',
+const COLOR_ACCENT: Record<LudoColor, string> = {
+  red: 'border-rose-500/60 bg-rose-500/10',
+  green: 'border-emerald-500/60 bg-emerald-500/10',
+  yellow: 'border-amber-400/60 bg-amber-400/10',
+  blue: 'border-blue-500/60 bg-blue-500/10',
 };
 
-function CornerLobbyHeader({
+function PlayerHudCard({
   player,
   color,
   isActive,
@@ -106,46 +110,34 @@ function CornerLobbyHeader({
 }) {
   if (!player) return null;
 
-  const isRight = color === 'green' || color === 'yellow';
-
   return (
     <div
-      className={`absolute ${CORNER_POS[color]} w-[43.75%] h-[11.5%] px-[2.2%] pt-[0.8%] pointer-events-none flex items-center`}
+      className={`rounded-xl border-2 px-2.5 py-2 flex items-center justify-between gap-2 transition-all ${
+        isActive
+          ? `${COLOR_ACCENT[color]} ring-2 ring-[#FF6248]/80 shadow-lg`
+          : 'border-white/10 bg-[#141824]'
+      }`}
     >
-      <div
-        className={`w-full h-full rounded-lg bg-slate-950/80 backdrop-blur-sm border px-1.5 sm:px-2.5 flex items-center justify-between gap-1.5 pointer-events-auto ${
-          isActive
-            ? 'border-[#FF6248] shadow-[0_0_12px_rgba(255,98,72,0.4)]'
-            : 'border-white/15'
-        } ${isRight ? 'flex-row-reverse' : ''}`}
-      >
-        <div
-          className={`flex items-center gap-1.5 min-w-0 ${
-            isRight ? 'flex-row-reverse text-right' : ''
-          }`}
-        >
-          <div className="shrink-0 scale-75 sm:scale-90 origin-center">
-            <AvatarBadge avatarId={player.avatarId} size="sm" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] sm:text-xs font-bold text-white truncate leading-tight">
-              {player.nickname}
-              {isMe ? ' (You)' : ''}
-            </p>
-            <p className="text-[9px] sm:text-[10px] text-white/70 leading-tight font-mono">
-              {player.finishedCount}/4 • {player.captures}⚔
-            </p>
-          </div>
+      <div className="flex items-center gap-2 min-w-0">
+        <AvatarBadge avatarId={player.avatarId} size="sm" />
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-white truncate">
+            {player.nickname}
+            {isMe ? ' (You)' : ''}
+          </p>
+          <p className="text-[10px] text-white/70 font-mono">
+            {player.finishedCount}/4 Home • {player.captures}⚔
+          </p>
         </div>
-
-        <WhiteDice
-          value={diceValue}
-          tumbling={tumbling}
-          isActive={isActive}
-          canRoll={canRoll}
-          onRoll={onRoll}
-        />
       </div>
+
+      <WhiteDice
+        value={diceValue}
+        tumbling={tumbling}
+        isActive={isActive}
+        canRoll={canRoll}
+        onRoll={onRoll}
+      />
     </div>
   );
 }
@@ -170,6 +162,7 @@ export function LudoView({
   const [visualActivePlayerId, setVisualActivePlayerId] = useState<string>(state.activePlayerId);
   const [boardState, setBoardState] = useState<LudoState>(state);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const prevRollRef = useRef(state.rollCount);
   const prevActiveRef = useRef(state.activePlayerId);
@@ -190,18 +183,18 @@ export function LudoView({
       const interval = setInterval(() => {
         ticks += 1;
         setDisplayDice(((ticks * 2 + Math.floor(Math.random() * 5)) % 6) + 1);
-        if (ticks >= 6) {
+        if (ticks >= 11) {
           clearInterval(interval);
           setTumbling(false);
           setDisplayDice(state.diceValue);
         }
-      }, 120);
+      }, 125);
 
       const finishTimer = setTimeout(() => {
         setBoardState(state);
         setVisualActivePlayerId(state.activePlayerId);
         setIsAnimatingSequence(false);
-      }, 1480);
+      }, 1950);
 
       return () => {
         clearInterval(interval);
@@ -259,9 +252,15 @@ export function LudoView({
   const canIRoll = !isAnimatingSequence && isMyTurn && state.phase === 'rolling';
 
   return (
-    <div className="w-full h-full flex flex-col gap-1.5 min-h-0">
-      {/* Compact Notification Bar */}
-      <div className="rounded-xl bg-[#141824] border border-white/10 px-3 py-1.5 flex items-center justify-between gap-2 text-xs shrink-0">
+    <div
+      className={
+        isFullscreen
+          ? 'fixed inset-2 sm:inset-5 z-50 bg-arcade-bg/95 backdrop-blur-md rounded-2xl border border-arcade-border p-3 sm:p-5 overflow-y-auto shadow-2xl flex flex-col gap-3'
+          : 'w-full flex flex-col gap-3'
+      }
+    >
+      {/* Top Status & Fullscreen Controls */}
+      <div className="rounded-xl bg-[#141824] border border-white/10 px-3 py-2 flex items-center justify-between gap-2 text-xs shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           {isMyTurn && state.phase !== 'finished' && (
             <span className="px-2 py-0.5 rounded bg-[#FF6248] text-white text-[10px] font-extrabold uppercase tracking-wider shrink-0">
@@ -292,13 +291,31 @@ export function LudoView({
             <button
               type="button"
               onClick={() => emitAction('skip-turn')}
-              className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white transition-colors"
+              className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white transition-colors"
               title="Skip current player's turn"
             >
               <SkipForward className="w-3 h-3" />
               <span>Skip</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setIsFullscreen((f) => !f)}
+            className="inline-flex items-center gap-1 text-[10px] font-semibold px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 transition-colors"
+            title={isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
+          >
+            {isFullscreen ? (
+              <>
+                <Minimize2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Exit</span>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Full Screen</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
 
@@ -308,33 +325,36 @@ export function LudoView({
         </div>
       )}
 
-      {/* Full-Width / Full-Height Rectangular Ludo Board */}
-      <div className="flex-1 min-h-0 w-full">
+      {/* Player Dice & Status Bar (Full Width, Clean) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 w-full">
+        {(['red', 'green', 'yellow', 'blue'] as LudoColor[]).map((color) => {
+          const p = byColor(color);
+          const isActive = p?.playerId === visualActivePlayerId && state.phase !== 'finished';
+          return (
+            <PlayerHudCard
+              key={color}
+              player={p}
+              color={color}
+              isActive={isActive}
+              isMe={p?.playerId === playerId}
+              canRoll={canIRoll && p?.playerId === playerId}
+              diceValue={displayDice}
+              tumbling={tumbling}
+              onRoll={handleRoll}
+            />
+          );
+        })}
+      </div>
+
+      {/* Full-Width Classic Square Ludo Board */}
+      <div className="w-full flex items-center justify-center">
         <LudoBoard
           state={boardState}
           myPlayerId={playerId}
           visualActivePlayerId={visualActivePlayerId}
           isAnimatingSequence={isAnimatingSequence}
           onMoveToken={handleMoveToken}
-        >
-          {(['red', 'green', 'blue', 'yellow'] as LudoColor[]).map((color) => {
-            const p = byColor(color);
-            const isActive = p?.playerId === visualActivePlayerId && state.phase !== 'finished';
-            return (
-              <CornerLobbyHeader
-                key={color}
-                player={p}
-                color={color}
-                isActive={isActive}
-                isMe={p?.playerId === playerId}
-                canRoll={canIRoll && p?.playerId === playerId}
-                diceValue={displayDice}
-                tumbling={tumbling}
-                onRoll={handleRoll}
-              />
-            );
-          })}
-        </LudoBoard>
+        />
       </div>
 
       {/* Winner Banner */}

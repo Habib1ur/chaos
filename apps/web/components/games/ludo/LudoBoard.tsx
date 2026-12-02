@@ -195,38 +195,38 @@ export function LudoBoard({
     return (
       <g key={`zone-${color}`}>
         <rect
-          x={x + 0.5}
-          y={y + 0.5}
-          width={104}
-          height={59}
-          rx={3}
+          x={x + 0.4}
+          y={y + 0.4}
+          width={59.2}
+          height={59.2}
+          rx={2.5}
           fill={theme.fill}
-          fillOpacity={owner ? 0.92 : 0.42}
-          stroke={isActiveTurn ? '#FF6248' : theme.dark}
-          strokeWidth={isActiveTurn ? 1.5 : 0.5}
+          fillOpacity={owner ? 1 : 0.48}
+          stroke={isActiveTurn ? '#FACC15' : '#1E293B'}
+          strokeWidth={isActiveTurn ? 1.6 : 0.7}
         />
-        {/* Dark inner pawn pit below the corner header */}
+        {/* Classic white inner square yard */}
         <rect
-          x={x + 5}
-          y={y + 18}
-          width={95}
-          height={37.5}
-          rx={3.5}
-          fill="#0F172A"
-          fillOpacity={0.92}
-          stroke="rgba(255,255,255,0.12)"
-          strokeWidth={0.45}
+          x={x + 8}
+          y={y + 8}
+          width={44}
+          height={44}
+          rx={4}
+          fill="#FFFFFF"
+          stroke={theme.dark}
+          strokeOpacity={0.35}
+          strokeWidth={0.6}
         />
         {YARD_TOKEN_POINTS[color].map((pt, idx) => (
           <circle
             key={`base-${color}-${idx}`}
             cx={pt.x}
             cy={pt.y}
-            r={5.2}
-            fill={theme.soft}
+            r={6.2}
+            fill={theme.fill}
+            fillOpacity={0.2}
             stroke={theme.fill}
-            strokeOpacity={0.75}
-            strokeWidth={0.85}
+            strokeWidth={1}
           />
         ))}
       </g>
@@ -234,21 +234,21 @@ export function LudoBoard({
   };
 
   return (
-    <div className="relative w-full h-full flex items-center justify-center min-h-0">
-      <div className="relative w-full h-full max-w-full max-h-full aspect-[240/150] rounded-xl overflow-hidden border border-white/15 bg-[#0F172A] shadow-2xl">
+    <div className="relative w-full flex items-center justify-center">
+      <div className="relative w-full aspect-square max-w-[680px] rounded-2xl overflow-hidden border-[5px] border-[#1E293B] bg-[#F8FAFC] shadow-[0_18px_45px_rgba(0,0,0,0.55)]">
         <svg
           viewBox={`0 0 ${BOARD_W} ${BOARD_H}`}
           preserveAspectRatio="xMidYMid meet"
           className="w-full h-full block"
         >
-          <rect x={0} y={0} width={BOARD_W} height={BOARD_H} fill="#0F172A" />
+          <rect x={0} y={0} width={BOARD_W} height={BOARD_H} fill="#F8FAFC" />
 
           {renderHomeZone('red', 0, 0)}
-          {renderHomeZone('green', 135, 0)}
-          {renderHomeZone('yellow', 135, 90)}
+          {renderHomeZone('green', 90, 0)}
+          {renderHomeZone('yellow', 90, 90)}
           {renderHomeZone('blue', 0, 90)}
 
-          {/* 52 Outer Dark Track Cells */}
+          {/* 52 Classic Track Cells */}
           {MAIN_TRACK_COORDS.map((coord, idx) => {
             const { x, y, w, h } = getCellRect(coord.row, coord.col);
             const cx = x + w / 2;
@@ -268,17 +268,17 @@ export function LudoBoard({
                     startColor
                       ? COLOR_THEME[startColor].fill
                       : isStar
-                      ? '#1E293B'
-                      : '#161E31'
+                      ? '#E2E8F0'
+                      : '#FFFFFF'
                   }
-                  stroke="#2A3652"
+                  stroke="#CBD5E1"
                   strokeWidth={0.45}
                 />
                 {startColor && (
                   <StarIcon
                     cx={cx}
                     cy={cy}
-                    fill="rgba(255,255,255,0.28)"
+                    fill="rgba(255,255,255,0.35)"
                     stroke="#FFFFFF"
                   />
                 )}
@@ -286,17 +286,17 @@ export function LudoBoard({
                   <StarIcon
                     cx={cx}
                     cy={cy}
-                    fill="rgba(148,163,184,0.25)"
-                    stroke="#94A3B8"
+                    fill="#94A3B8"
+                    stroke="#64748B"
                   />
                 )}
                 {arrow && (
                   <text
                     x={cx}
-                    y={cy + 1.9}
+                    y={cy + 2}
                     textAnchor="middle"
-                    fontSize="5.4"
-                    fontWeight="800"
+                    fontSize="5.8"
+                    fontWeight="900"
                     fill={COLOR_THEME[arrow.color].fill}
                     className="select-none pointer-events-none"
                   >
@@ -319,54 +319,52 @@ export function LudoBoard({
                   width={w}
                   height={h}
                   fill={COLOR_THEME[color].fill}
-                  fillOpacity={0.88}
-                  stroke="#0F172A"
+                  stroke="#FFFFFF"
                   strokeWidth={0.45}
                 />
               );
             })
           )}
 
-          {/* Center Finish Area (105..135, 60..90) */}
+          {/* Classic 4-Triangle Center Home (60..90, 60..90) */}
           <g>
             <polygon
-              points="105,60 120,75 105,90"
+              points="60,60 75,75 60,90"
               fill={COLOR_THEME.red.fill}
-              stroke="#0F172A"
-              strokeWidth={0.6}
+              stroke="#FFFFFF"
+              strokeWidth={0.7}
             />
             <polygon
-              points="105,60 135,60 120,75"
+              points="60,60 90,60 75,75"
               fill={COLOR_THEME.green.fill}
-              stroke="#0F172A"
-              strokeWidth={0.6}
+              stroke="#FFFFFF"
+              strokeWidth={0.7}
             />
             <polygon
-              points="135,60 135,90 120,75"
+              points="90,60 90,90 75,75"
               fill={COLOR_THEME.yellow.fill}
-              stroke="#0F172A"
-              strokeWidth={0.6}
+              stroke="#FFFFFF"
+              strokeWidth={0.7}
             />
             <polygon
-              points="105,90 135,90 120,75"
+              points="60,90 90,90 75,75"
               fill={COLOR_THEME.blue.fill}
-              stroke="#0F172A"
-              strokeWidth={0.6}
+              stroke="#FFFFFF"
+              strokeWidth={0.7}
             />
             <circle
-              cx={120}
+              cx={75}
               cy={75}
-              r={4.2}
+              r={4.8}
               fill="#0F172A"
-              fillOpacity={0.85}
-              stroke="rgba(255,255,255,0.45)"
-              strokeWidth={0.5}
+              stroke="#FACC15"
+              strokeWidth={0.7}
             />
             <text
-              x={120}
-              y={76.5}
+              x={75}
+              y={76.8}
               textAnchor="middle"
-              fontSize="4.2"
+              fontSize="4.6"
               className="select-none pointer-events-none"
             >
               👑

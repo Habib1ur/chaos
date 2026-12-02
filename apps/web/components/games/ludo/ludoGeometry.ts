@@ -11,21 +11,16 @@ export interface Point2D {
 }
 
 /**
- * 16:10 Widescreen Rectangular 15x15 Ludo Grid (240 x 150 SVG units):
- * - Left wing (cols 0..5): 6 x 17.5 = 105 wide
- * - Center spine (cols 6..8): 3 x 10 = 30 wide
- * - Right wing (cols 9..14): 6 x 17.5 = 105 wide
- * - 15 rows x 10 = 150 tall
- * Tokens use 1:1 isotropic SVG units centered in each cell.
+ * Standard Classic 1:1 Square 15x15 Ludo Board (150 x 150 SVG units, 10 x 10 per cell).
  */
-export const BOARD_W = 240;
+export const BOARD_W = 150;
 export const BOARD_H = 150;
 export const ROW_H = 10;
 
 export const COL_WIDTHS = [
-  17.5, 17.5, 17.5, 17.5, 17.5, 17.5, // 0..5 (105)
-  10, 10, 10,                         // 6..8 (30)
-  17.5, 17.5, 17.5, 17.5, 17.5, 17.5, // 9..14 (105)
+  10, 10, 10, 10, 10, 10,
+  10, 10, 10,
+  10, 10, 10, 10, 10, 10,
 ] as const;
 
 export const COL_X: number[] = COL_WIDTHS.reduce<number[]>((acc, w, idx) => {
@@ -159,40 +154,40 @@ export const HOME_STRETCH_COORDS: Record<LudoColor, GridCoord[]> = {
   ],
 };
 
-/** Pawn slots positioned in the lower pit of each 105 x 60 yard (below the corner header bar) */
+/** Classic symmetric pawn slots inside each 60 x 60 home yard */
 export const YARD_TOKEN_POINTS: Record<LudoColor, Point2D[]> = {
   red: [
-    { x: 34, y: 28 },
-    { x: 71, y: 28 },
-    { x: 34, y: 46 },
-    { x: 71, y: 46 },
+    { x: 19, y: 19 },
+    { x: 41, y: 19 },
+    { x: 19, y: 41 },
+    { x: 41, y: 41 },
   ],
   green: [
-    { x: 169, y: 28 },
-    { x: 206, y: 28 },
-    { x: 169, y: 46 },
-    { x: 206, y: 46 },
+    { x: 109, y: 19 },
+    { x: 131, y: 19 },
+    { x: 109, y: 41 },
+    { x: 131, y: 41 },
   ],
   yellow: [
-    { x: 169, y: 118 },
-    { x: 206, y: 118 },
-    { x: 169, y: 136 },
-    { x: 206, y: 136 },
+    { x: 109, y: 109 },
+    { x: 131, y: 109 },
+    { x: 109, y: 131 },
+    { x: 131, y: 131 },
   ],
   blue: [
-    { x: 34, y: 118 },
-    { x: 71, y: 118 },
-    { x: 34, y: 136 },
-    { x: 71, y: 136 },
+    { x: 19, y: 109 },
+    { x: 41, y: 109 },
+    { x: 19, y: 131 },
+    { x: 41, y: 131 },
   ],
 };
 
-/** Center finish triangle centroids inside (105..135, 60..90) */
+/** Center finish triangle centroids inside (60..90, 60..90) */
 export const HOME_FINISH_POINTS: Record<LudoColor, Point2D> = {
-  red: { x: 111.5, y: 75 },
-  green: { x: 120, y: 66.5 },
-  yellow: { x: 128.5, y: 75 },
-  blue: { x: 120, y: 83.5 },
+  red: { x: 67, y: 75 },
+  green: { x: 75, y: 67 },
+  yellow: { x: 83, y: 75 },
+  blue: { x: 75, y: 83 },
 };
 
 export function getTokenPixelCoord(
