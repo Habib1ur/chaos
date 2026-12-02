@@ -104,6 +104,8 @@ export function scheduleBotTurn(
   const bots = internal.state.players.filter((p) => p.isBot);
   if (bots.length === 0) return;
 
+  const delayMs = state.gameId === 'uno' ? 1850 : 900;
+
   const timer = setTimeout(() => {
     pendingTimers.delete(roomCode);
     if (internal.state.status !== 'playing' || !internal.engine) return;
@@ -115,7 +117,7 @@ export function scheduleBotTurn(
     } catch {
       // Ignore stale timer errors if room/game changed mid-flight
     }
-  }, 900);
+  }, delayMs);
 
   pendingTimers.set(roomCode, timer);
 }

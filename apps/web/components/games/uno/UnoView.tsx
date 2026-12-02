@@ -123,16 +123,25 @@ function TableUnoCard({
   return (
     <motion.button
       type="button"
+      layout
       disabled={!onClick}
       onClick={onClick}
       style={{ backgroundColor: bg, rotate: rotation }}
-      whileHover={playable ? { y: -12, scale: 1.07 } : undefined}
-      whileTap={playable ? { scale: 0.95 } : undefined}
-      className={`relative border-[3px] border-white/95 ${dims} flex items-center justify-center shadow-[0_6px_14px_rgba(0,0,0,0.45)] transition-all select-none ${
+      initial={{ opacity: 0, y: 20, scale: 0.85 }}
+      animate={{
+        opacity: dimmed ? 0.52 : 1,
+        y: playable ? -10 : 0,
+        scale: 1,
+      }}
+      exit={{ opacity: 0, y: -40, scale: 0.8 }}
+      transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+      whileHover={playable ? { y: -16, scale: 1.07 } : undefined}
+      whileTap={playable ? { scale: 0.94 } : undefined}
+      className={`relative border-[3px] border-white/95 ${dims} flex items-center justify-center shadow-[0_6px_14px_rgba(0,0,0,0.45)] select-none ${
         playable
-          ? 'ring-2 ring-yellow-300 shadow-[0_10px_20px_rgba(0,0,0,0.55)] -translate-y-2 cursor-pointer brightness-105'
+          ? 'ring-2 ring-yellow-300 shadow-[0_12px_22px_rgba(0,0,0,0.55)] cursor-pointer brightness-105'
           : dimmed
-          ? 'opacity-50 brightness-75 cursor-default'
+          ? 'brightness-75 cursor-default'
           : 'cursor-default'
       }`}
     >
@@ -168,25 +177,35 @@ function CardBackFan({
       className="flex items-center justify-center relative"
       style={{ transform: `rotate(${tilt}deg)` }}
     >
-      {Array.from({ length: shown }).map((_, i) => {
-        const offset = i - (shown - 1) / 2;
-        return (
-          <div
-            key={i}
-            style={{
-              transform: `rotate(${offset * 5}deg) translateY(${Math.abs(offset) * 1.5}px)`,
-              marginLeft: i === 0 ? 0 : -14,
-            }}
-            className="w-7 h-10 sm:w-9 sm:h-13 rounded-md bg-[#111114] border-2 border-white shadow-[0_6px_10px_rgba(0,0,0,0.5)] flex items-center justify-center overflow-hidden"
-          >
-            <div className="w-6 h-3.5 bg-[#D92B2B] rounded-full -rotate-12 flex items-center justify-center border border-yellow-300/80">
-              <span className="text-[7px] sm:text-[8px] font-black text-yellow-300 tracking-tight">
-                UNO
-              </span>
-            </div>
-          </div>
-        );
-      })}
+      <AnimatePresence initial={false}>
+        {Array.from({ length: shown }).map((_, i) => {
+          const offset = i - (shown - 1) / 2;
+          return (
+            <motion.div
+              key={i}
+              initial={{ opacity: 0, scale: 0.7, y: -8 }}
+              animate={{
+                opacity: 1,
+                scale: 1,
+                rotate: offset * 5,
+                y: Math.abs(offset) * 1.5,
+              }}
+              exit={{ opacity: 0, scale: 0.7, y: 12 }}
+              transition={{ duration: 0.35, ease: 'easeOut' }}
+              style={{
+                marginLeft: i === 0 ? 0 : -14,
+              }}
+              className="w-7 h-10 sm:w-9 sm:h-13 rounded-md bg-[#111114] border-2 border-white shadow-[0_6px_10px_rgba(0,0,0,0.5)] flex items-center justify-center overflow-hidden"
+            >
+              <div className="w-6 h-3.5 bg-[#D92B2B] rounded-full -rotate-12 flex items-center justify-center border border-yellow-300/80">
+                <span className="text-[7px] sm:text-[8px] font-black text-yellow-300 tracking-tight">
+                  UNO
+                </span>
+              </div>
+            </motion.div>
+          );
+        })}
+      </AnimatePresence>
     </div>
   );
 }
@@ -287,6 +306,23 @@ export function UnoView({
     chosenColor?: UnoColor;
   } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [callout, setCallout] = useState<string | null>(null);
+
+  // Brief floating callout for special plays (Skip, Reverse, +2, +4, UNO!)
+  useEffect(() => {
+    const txt = state.lastActionText.toLowerCase();
+    let badge: string | null = null;
+    if (txt.includes('yelled uno')) badge = 'UNO!';
+    else if (txt.includes('caught')) badge = 'CAUGHT! +2';
+    else if (txt.includes('skip')) badge = 'SKIP!';
+    else if (txt.includes('reversed')) badge = 'REVERSE!';
+    else if (txt.includes('+4')) badge = '+4 WILD!';
+    else if (txt.includes('+2')) badge = '+2!';
+    if (!badge) return;
+    setCallout(badge);
+    const t = setTimeout(() => setCallout(null), 1400);
+    return () => clearTimeout(t);
+  }, [state.lastActionText, state.topCard.id]);
 
   const turnSeconds = room.settings.unoSettings?.turnSeconds ?? 25;
   const sevenZeroEnabled = room.settings.unoSettings?.sevenZeroRule ?? false;
@@ -496,7 +532,7 @@ export function UnoView({
             {/* Curved Gold/Orange Direction Arrows */}
             <svg
               viewBox="0 0 160 160"
-              className={`absolute inset-0 w-full h-full pointer-events-none transition-transform duration-500 ${
+              className={`absolute inset-0 w-full h-full pointer-events-none transition-transform duration-700 ease-out ${
                 state.direction === -1 ? '-scale-x-100' : ''
               }`}
             >
@@ -540,23 +576,45 @@ export function UnoView({
               <AnimatePresence mode="popLayout">
                 <motion.div
                   key={state.topCard.id}
-                  initial={{ scale: 0.75, rotate: -14, opacity: 0 }}
-                  animate={{ scale: 1, rotate: 0, opacity: 1 }}
-                  transition={{ type: 'spring', stiffness: 280, damping: 20 }}
+                  initial={{ scale: 0.65, y: 65, rotate: -18, opacity: 0 }}
+                  animate={{ scale: 1, y: 0, rotate: 0, opacity: 1 }}
+                  exit={{ scale: 0.92, opacity: 0.4 }}
+                  transition={{ type: 'spring', stiffness: 155, damping: 20, mass: 0.9 }}
                   className="relative z-10"
                   style={{
-                    filter: `drop-shadow(0 0 14px ${activeHex.glow})`,
+                    filter: `drop-shadow(0 0 16px ${activeHex.glow})`,
                   }}
                 >
                   <TableUnoCard card={state.topCard} size="discard" />
                 </motion.div>
               </AnimatePresence>
+
+              {/* Floating Action Callout */}
+              <AnimatePresence>
+                {callout && (
+                  <motion.div
+                    key={callout + state.topCard.id}
+                    initial={{ scale: 0.6, y: 14, opacity: 0 }}
+                    animate={{ scale: 1, y: -56, opacity: 1 }}
+                    exit={{ scale: 0.9, y: -76, opacity: 0 }}
+                    transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                    className="absolute z-20 px-3 py-1 rounded-full bg-yellow-400 text-black font-display font-black text-xs sm:text-sm tracking-wider shadow-xl border-2 border-white whitespace-nowrap pointer-events-none"
+                  >
+                    {callout}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             {/* 3D 4-Quadrant Wild Color Picker Wheel */}
             {pendingWildCard && (
-              <div className="absolute inset-0 z-30 flex flex-col items-center justify-center">
-                <div className="w-32 h-32 sm:w-36 sm:h-36 rounded-full overflow-hidden border-4 border-white shadow-[0_14px_30px_rgba(0,0,0,0.75)] grid grid-cols-2 grid-rows-2 rotate-12 animate-in zoom-in-95">
+              <motion.div
+                initial={{ scale: 0.4, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ type: 'spring', stiffness: 200, damping: 18 }}
+                className="absolute inset-0 z-30 flex flex-col items-center justify-center"
+              >
+                <div className="w-32 h-32 sm:w-36 sm:h-36 rounded-full overflow-hidden border-4 border-white shadow-[0_14px_30px_rgba(0,0,0,0.75)] grid grid-cols-2 grid-rows-2 rotate-12">
                   <button
                     type="button"
                     aria-label="Choose Blue"
@@ -605,7 +663,7 @@ export function UnoView({
                 >
                   Cancel
                 </button>
-              </div>
+              </motion.div>
             )}
           </div>
         </div>
@@ -664,20 +722,22 @@ export function UnoView({
 
         {/* Player's Flat Card Row */}
         <div className="w-full sm:flex-1 flex items-center justify-start sm:justify-center gap-1.5 overflow-x-auto pb-1 pt-4 px-1">
-          {sortedHand.map((card) => {
-            const canPlay = isMyTurn && playableSet.has(card.id);
-            return (
-              <div key={card.id} className="shrink-0">
-                <TableUnoCard
-                  card={card}
-                  size="hand"
-                  playable={canPlay}
-                  dimmed={!canPlay}
-                  onClick={canPlay ? () => handleCardClick(card) : undefined}
-                />
-              </div>
-            );
-          })}
+          <AnimatePresence initial={false}>
+            {sortedHand.map((card) => {
+              const canPlay = isMyTurn && playableSet.has(card.id);
+              return (
+                <div key={card.id} className="shrink-0">
+                  <TableUnoCard
+                    card={card}
+                    size="hand"
+                    playable={canPlay}
+                    dimmed={!canPlay}
+                    onClick={canPlay ? () => handleCardClick(card) : undefined}
+                  />
+                </div>
+              );
+            })}
+          </AnimatePresence>
         </div>
       </div>
 
