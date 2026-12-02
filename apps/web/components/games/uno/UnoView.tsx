@@ -2,13 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-  AlertTriangle,
-  ArrowUpDown,
-  RotateCcw,
-  RotateCw,
-  Sparkles,
-} from 'lucide-react';
+import { AlertTriangle, ArrowUpDown, Sparkles } from 'lucide-react';
 import type {
   RoomState,
   UnoCard,
@@ -19,39 +13,38 @@ import type {
 import { getChaosSocket } from '@/lib/socket';
 import { chaosSound } from '@/lib/sound';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
-import { CountdownTimer } from '@/components/shared/CountdownTimer';
 
-const COLOR_STYLES: Record<
+const COLOR_HEX: Record<
   UnoColor,
-  { bg: string; border: string; glow: string; label: string }
+  { bg: string; border: string; label: string; glow: string }
 > = {
   red: {
-    bg: 'bg-[#E12D39]',
-    border: 'border-[#FF6B76]',
-    glow: 'shadow-[0_0_24px_rgba(225,45,57,0.45)]',
+    bg: '#D92B2B',
+    border: '#FF7B7B',
     label: 'Red',
+    glow: 'rgba(217, 43, 43, 0.7)',
   },
   yellow: {
-    bg: 'bg-[#E5A00D]',
-    border: 'border-[#FFD466]',
-    glow: 'shadow-[0_0_24px_rgba(229,160,13,0.45)]',
+    bg: '#E8B014',
+    border: '#FFE27A',
     label: 'Yellow',
+    glow: 'rgba(232, 176, 20, 0.7)',
   },
   green: {
-    bg: 'bg-[#1F9D55]',
-    border: 'border-[#5AE695]',
-    glow: 'shadow-[0_0_24px_rgba(31,157,85,0.45)]',
+    bg: '#249F4B',
+    border: '#76ED9C',
     label: 'Green',
+    glow: 'rgba(36, 159, 75, 0.7)',
   },
   blue: {
-    bg: 'bg-[#1D6FD8]',
-    border: 'border-[#6AB2FF]',
-    glow: 'shadow-[0_0_24px_rgba(29,111,216,0.45)]',
+    bg: '#1E6FD9',
+    border: '#7AB8FF',
     label: 'Blue',
+    glow: 'rgba(30, 111, 216, 0.7)',
   },
 };
 
-function formatCardSymbol(value: UnoCard['value']): string {
+function cardCornerText(value: UnoCard['value']): string {
   switch (value) {
     case 'skip':
       return '⊘';
@@ -60,7 +53,7 @@ function formatCardSymbol(value: UnoCard['value']): string {
     case 'draw2':
       return '+2';
     case 'wild':
-      return 'WILD';
+      return 'W';
     case 'wild4':
       return '+4';
     default:
@@ -68,73 +61,210 @@ function formatCardSymbol(value: UnoCard['value']): string {
   }
 }
 
-function UnoCardGraphic({
+function ComicCardCenter({ value }: { value: UnoCard['value'] }) {
+  if (value === 'draw2') {
+    return (
+      <div className="relative w-8 h-9 sm:w-9 sm:h-11 flex items-center justify-center">
+        <div className="w-4 h-6 sm:w-5 sm:h-7 rounded bg-white/90 border-2 border-black -rotate-12 -translate-x-1 translate-y-0.5 shadow" />
+        <div className="w-4 h-6 sm:w-5 sm:h-7 rounded bg-white/95 border-2 border-black rotate-6 translate-x-1 -translate-y-0.5 shadow" />
+      </div>
+    );
+  }
+  if (value === 'wild' || value === 'wild4') {
+    return (
+      <div className="grid grid-cols-2 gap-0.5 w-8 h-8 sm:w-9 sm:h-9 rotate-[-10deg]">
+        <div className="rounded-tl-full bg-[#D92B2B] border border-black" />
+        <div className="rounded-tr-full bg-[#1E6FD9] border border-black" />
+        <div className="rounded-bl-full bg-[#E8B014] border border-black" />
+        <div className="rounded-br-full bg-[#249F4B] border border-black" />
+      </div>
+    );
+  }
+  const text = cardCornerText(value);
+  const underline = value === '6' || value === '9';
+  return (
+    <span
+      className={`font-display font-black text-2xl sm:text-3xl leading-none select-none ${
+        underline ? 'underline decoration-2 underline-offset-2' : ''
+      }`}
+      style={{
+        color: '#FFFFFF',
+        WebkitTextStroke: '1.5px #111111',
+        textShadow: '0 2px 0 #111111',
+      }}
+    >
+      {text}
+    </span>
+  );
+}
+
+function TableUnoCard({
   card,
-  size = 'md',
+  size = 'hand',
   playable = false,
   dimmed = false,
+  rotation = 0,
   onClick,
 }: {
   card: UnoCard;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'hand' | 'discard';
   playable?: boolean;
   dimmed?: boolean;
+  rotation?: number;
   onClick?: () => void;
 }) {
-  const symbol = formatCardSymbol(card.value);
-  const colorStyle = card.color === 'wild' ? null : COLOR_STYLES[card.color];
-
+  const corner = cardCornerText(card.value);
+  const bg = card.color === 'wild' ? '#17171C' : COLOR_HEX[card.color].bg;
   const dims =
-    size === 'lg'
-      ? 'w-24 h-36 sm:w-28 sm:h-40 rounded-2xl'
-      : size === 'sm'
-      ? 'w-14 h-20 rounded-xl'
-      : 'w-16 h-24 sm:w-20 sm:h-28 rounded-xl';
-
-  const bgClass = !colorStyle
-    ? 'bg-gradient-to-br from-[#E12D39] via-[#E5A00D] to-[#1D6FD8] border-white/70'
-    : `${colorStyle.bg} ${colorStyle.border}`;
+    size === 'discard'
+      ? 'w-16 h-24 sm:w-20 sm:h-28 rounded-xl'
+      : 'w-14 h-22 sm:w-[68px] sm:h-24 rounded-xl';
 
   return (
     <motion.button
       type="button"
       disabled={!onClick}
       onClick={onClick}
-      whileHover={playable ? { y: -10, scale: 1.05 } : undefined}
-      whileTap={playable ? { scale: 0.96 } : undefined}
-      className={`relative select-none border-2 ${dims} ${bgClass} flex items-center justify-center shadow-lg transition-all ${
+      style={{ backgroundColor: bg, rotate: rotation }}
+      whileHover={playable ? { y: -12, scale: 1.07 } : undefined}
+      whileTap={playable ? { scale: 0.95 } : undefined}
+      className={`relative border-[3px] border-white/95 ${dims} flex items-center justify-center shadow-[0_6px_14px_rgba(0,0,0,0.45)] transition-all select-none ${
         playable
-          ? 'ring-2 ring-white shadow-xl cursor-pointer -translate-y-2'
+          ? 'ring-2 ring-yellow-300 shadow-[0_10px_20px_rgba(0,0,0,0.55)] -translate-y-2 cursor-pointer brightness-105'
           : dimmed
-          ? 'opacity-45 grayscale-[25%] cursor-default'
+          ? 'opacity-50 brightness-75 cursor-default'
           : 'cursor-default'
       }`}
     >
-      {/* Inner tilted white oval */}
-      <div className="w-[74%] h-[68%] rounded-[999px] bg-black/25 border-2 border-white/80 rotate-[-14deg] flex items-center justify-center shadow-inner">
-        <span
-          className={`font-display font-extrabold text-white drop-shadow-[0_2px_2px_rgba(0,0,0,0.6)] ${
-            size === 'lg'
-              ? symbol.length > 2
-                ? 'text-xl sm:text-2xl'
-                : 'text-3xl sm:text-4xl'
-              : symbol.length > 2
-              ? 'text-xs sm:text-sm'
-              : 'text-xl sm:text-2xl'
+      {/* Top-left & bottom-right comic corners */}
+      <span
+        className="absolute top-1 left-1.5 font-mono text-[10px] sm:text-xs font-black text-white leading-none"
+        style={{ textShadow: '0 1px 1px rgba(0,0,0,0.8)' }}
+      >
+        {corner}
+      </span>
+      <span
+        className="absolute bottom-1 right-1.5 font-mono text-[10px] sm:text-xs font-black text-white leading-none rotate-180"
+        style={{ textShadow: '0 1px 1px rgba(0,0,0,0.8)' }}
+      >
+        {corner}
+      </span>
+
+      <ComicCardCenter value={card.value} />
+    </motion.button>
+  );
+}
+
+function CardBackFan({
+  count,
+  tilt = 0,
+}: {
+  count: number;
+  tilt?: number;
+}) {
+  const shown = Math.min(Math.max(count, 1), 7);
+  return (
+    <div
+      className="flex items-center justify-center relative"
+      style={{ transform: `rotate(${tilt}deg)` }}
+    >
+      {Array.from({ length: shown }).map((_, i) => {
+        const offset = i - (shown - 1) / 2;
+        return (
+          <div
+            key={i}
+            style={{
+              transform: `rotate(${offset * 5}deg) translateY(${Math.abs(offset) * 1.5}px)`,
+              marginLeft: i === 0 ? 0 : -14,
+            }}
+            className="w-7 h-10 sm:w-9 sm:h-13 rounded-md bg-[#111114] border-2 border-white shadow-[0_6px_10px_rgba(0,0,0,0.5)] flex items-center justify-center overflow-hidden"
+          >
+            <div className="w-6 h-3.5 bg-[#D92B2B] rounded-full -rotate-12 flex items-center justify-center border border-yellow-300/80">
+              <span className="text-[7px] sm:text-[8px] font-black text-yellow-300 tracking-tight">
+                UNO
+              </span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function SeatBadge({
+  nickname,
+  avatarId,
+  cardCount,
+  isActive,
+  isBot,
+  isSafeUno,
+  isVulnerable,
+  timerProgress,
+  onCatch,
+}: {
+  nickname: string;
+  avatarId: string;
+  cardCount: number;
+  isActive: boolean;
+  isBot?: boolean;
+  isSafeUno?: boolean;
+  isVulnerable?: boolean;
+  timerProgress: number;
+  onCatch?: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-1.5">
+      {/* Nameplate */}
+      <div className="w-28 sm:w-32">
+        <div
+          className={`px-2.5 py-0.5 rounded-t-md text-[11px] sm:text-xs font-bold text-white truncate shadow ${
+            isActive
+              ? 'bg-gradient-to-r from-[#E68A1E] to-[#C86414]'
+              : 'bg-gradient-to-r from-[#2D91B8] to-[#1D6285]/80'
           }`}
         >
-          {symbol}
-        </span>
+          {nickname}
+          {isBot ? ' 🤖' : ''}
+        </div>
+        {isActive && (
+          <div className="w-full h-1.5 bg-black/50 rounded-b-sm overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-yellow-400 to-orange-500 transition-all duration-300"
+              style={{ width: `${Math.max(4, Math.min(100, timerProgress))}%` }}
+            />
+          </div>
+        )}
       </div>
 
-      {/* Corner indices */}
-      <span className="absolute top-1 left-1.5 font-mono text-[10px] sm:text-xs font-extrabold text-white drop-shadow">
-        {symbol === 'WILD' ? 'W' : symbol}
-      </span>
-      <span className="absolute bottom-1 right-1.5 font-mono text-[10px] sm:text-xs font-extrabold text-white drop-shadow rotate-180">
-        {symbol === 'WILD' ? 'W' : symbol}
-      </span>
-    </motion.button>
+      {/* Avatar + Card Count + Catch */}
+      <div className="flex items-center gap-1.5">
+        <div className="p-0.5 rounded-lg bg-white shadow-md">
+          <AvatarBadge avatarId={avatarId} size="sm" presence={isActive ? 'playing' : 'online'} />
+        </div>
+        <div
+          className={`w-7 h-7 rounded-md font-mono text-xs font-black flex items-center justify-center shadow-md ${
+            cardCount <= 1 ? 'bg-[#E12D39] text-white animate-pulse' : 'bg-white text-black'
+          }`}
+        >
+          {cardCount}
+        </div>
+        {isSafeUno && (
+          <span className="px-1.5 py-0.5 rounded bg-yellow-400 text-black font-mono text-[10px] font-black shadow">
+            UNO!
+          </span>
+        )}
+        {isVulnerable && onCatch && (
+          <button
+            type="button"
+            onClick={onCatch}
+            className="px-2 py-1 rounded bg-[#FF2E4C] text-white font-mono text-[10px] font-black shadow-lg animate-bounce inline-flex items-center gap-0.5"
+          >
+            <AlertTriangle className="w-3 h-3" />
+            <span>CATCH!</span>
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -156,7 +286,10 @@ export function UnoView({
     card: UnoCard;
     chosenColor?: UnoColor;
   } | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
+  const turnSeconds = room.settings.unoSettings?.turnSeconds ?? 25;
+  const sevenZeroEnabled = room.settings.unoSettings?.sevenZeroRule ?? false;
   const isMyTurn = state.phase === 'PLAYING' && state.currentPlayerId === myPlayerId;
   const hand = privateState?.hand ?? [];
   const playableSet = useMemo(
@@ -164,7 +297,18 @@ export function UnoView({
     [privateState?.playableCardIds]
   );
 
-  // Tab title alert & haptic chime on turn start
+  // Smooth progress bar timer
+  useEffect(() => {
+    if (!state.endsAt) return;
+    const t = setInterval(() => setNowMs(Date.now()), 250);
+    return () => clearInterval(t);
+  }, [state.endsAt]);
+
+  const timerProgress = state.endsAt
+    ? Math.max(0, Math.min(100, ((state.endsAt - nowMs) / (turnSeconds * 1000)) * 100))
+    : 100;
+
+  // Browser tab title alert & chime on turn start
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const prevTitle = document.title;
@@ -197,10 +341,10 @@ export function UnoView({
     return [...state.turnOrder.slice(idx + 1), ...state.turnOrder.slice(0, idx)];
   }, [state.turnOrder, myPlayerId]);
 
-  const activeColorStyle = COLOR_STYLES[state.activeColor];
-  const turnSeconds = room.settings.unoSettings?.turnSeconds ?? 25;
-  const sevenZeroEnabled = room.settings.unoSettings?.sevenZeroRule ?? false;
+  const me = room.players.find((p) => p.id === myPlayerId);
   const iCalledUno = state.unoCalledIds.includes(myPlayerId);
+  const mustDrawOnly = isMyTurn && playableSet.size === 0 && !state.hasDrawnThisTurn;
+  const activeHex = COLOR_HEX[state.activeColor];
 
   const submitPlay = (card: UnoCard, chosenColor?: UnoColor, swapTargetId?: string) => {
     chaosSound.click();
@@ -245,233 +389,288 @@ export function UnoView({
     socket.emit('game:action', { action: 'catch-uno' });
   };
 
-  const currentPlayerName =
-    room.players.find((p) => p.id === state.currentPlayerId)?.nickname ?? 'Player';
-  const mustDrawOnly = isMyTurn && playableSet.size === 0 && !state.hasDrawnThisTurn;
+  // Position opponents cleanly: 3 opponents -> Left, Top, Right; others wrap across top
+  const leftOpp = opponents.length >= 2 ? opponents[0] : null;
+  const rightOpp = opponents.length >= 2 ? opponents[opponents.length - 1] : null;
+  const topOpps =
+    opponents.length === 1
+      ? opponents
+      : opponents.length >= 3
+      ? opponents.slice(1, opponents.length - 1)
+      : [];
+
+  const renderOpponent = (pid: string, tilt = 0) => {
+    const p = room.players.find((pl) => pl.id === pid);
+    const count = state.cardCounts[pid] ?? 0;
+    const isActive = state.currentPlayerId === pid;
+    const isVulnerable = state.vulnerableUnoPlayerId === pid;
+    const isSafeUno = count === 1 && state.unoCalledIds.includes(pid);
+    return (
+      <div key={pid} className="flex flex-col items-center gap-2">
+        <SeatBadge
+          nickname={p?.nickname ?? 'Player'}
+          avatarId={p?.avatarId ?? 'fox'}
+          cardCount={count}
+          isActive={isActive}
+          isBot={p?.isBot}
+          isSafeUno={isSafeUno}
+          isVulnerable={isVulnerable}
+          timerProgress={timerProgress}
+          onCatch={handleCatchUno}
+        />
+        <CardBackFan count={count} tilt={tilt} />
+      </div>
+    );
+  };
 
   return (
-    <div className="space-y-4">
-      {/* Top Status Bar */}
-      <div className="arcade-card p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <span
-            className={`px-3 py-1 rounded-full font-mono text-xs font-extrabold uppercase tracking-wider ${
-              isMyTurn
-                ? 'bg-arcade-lime/20 text-arcade-lime border border-arcade-lime/50 animate-pulse'
-                : 'bg-arcade-bg-secondary text-arcade-text-secondary border border-arcade-border'
-            }`}
-          >
-            {isMyTurn ? 'Your Turn!' : `${currentPlayerName}'s Turn`}
-          </span>
+    <div
+      className="relative rounded-2xl overflow-hidden border border-white/15 shadow-2xl p-3 sm:p-5 flex flex-col justify-between min-h-[540px] sm:min-h-[600px]"
+      style={{
+        background:
+          'radial-gradient(circle at 50% 45%, #b91c1c 0%, #7f0d0d 55%, #450606 100%)',
+      }}
+    >
+      {/* Top Action Pill */}
+      <div className="flex items-center justify-between gap-2 z-10">
+        <span className="px-3 py-1 rounded-full bg-black/40 border border-white/15 text-[11px] sm:text-xs font-semibold text-white/95 truncate">
+          {state.lastActionText}
+        </span>
 
+        <div className="flex items-center gap-1.5 shrink-0">
           <span
-            className={`px-2.5 py-1 rounded-full text-xs font-bold text-white inline-flex items-center gap-1.5 ${activeColorStyle.bg}`}
-          >
-            <span>Color: {activeColorStyle.label}</span>
-          </span>
-
-          <span className="text-xs text-arcade-text-secondary hidden sm:inline">
-            {state.lastActionText}
+            className="w-3 h-3 rounded-full border border-white shadow"
+            style={{ backgroundColor: activeHex.bg }}
+          />
+          <span className="px-2.5 py-1 rounded-full bg-black/40 border border-white/15 font-mono text-[11px] font-bold text-white">
+            {activeHex.label}
           </span>
         </div>
-
-        <CountdownTimer endsAt={state.endsAt} totalSeconds={turnSeconds} />
       </div>
 
-      {/* Opponents Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
-        {opponents.map((pid) => {
-          const p = room.players.find((pl) => pl.id === pid);
-          const count = state.cardCounts[pid] ?? 0;
-          const isActive = state.currentPlayerId === pid;
-          const isVulnerable = state.vulnerableUnoPlayerId === pid;
-          const isSafeUno = count === 1 && state.unoCalledIds.includes(pid);
+      {/* Top Opponents Row */}
+      {topOpps.length > 0 && (
+        <div className="flex flex-wrap items-start justify-center gap-4 sm:gap-8 pt-2 z-10">
+          {topOpps.map((pid) => renderOpponent(pid, 0))}
+        </div>
+      )}
 
-          return (
-            <div
-              key={pid}
-              className={`p-3 rounded-card border-2 flex items-center justify-between gap-2 transition-all ${
-                isActive
-                  ? 'border-arcade-orange bg-arcade-orange/10 shadow-md'
-                  : 'border-arcade-border bg-arcade-bg-secondary'
-              }`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <AvatarBadge
-                  avatarId={p?.avatarId ?? 'fox'}
-                  size="sm"
-                  presence={isActive ? 'playing' : 'online'}
-                />
-                <div className="min-w-0">
-                  <p className="text-xs sm:text-sm font-bold text-arcade-text truncate">
-                    {p?.nickname ?? 'Player'}
-                    {p?.isBot ? ' 🤖' : ''}
-                  </p>
-                  <div className="flex items-center gap-1.5 mt-0.5">
-                    <span
-                      className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-extrabold ${
-                        count <= 1
-                          ? 'bg-arcade-error/25 text-arcade-error'
-                          : 'bg-white/10 text-arcade-text-secondary'
-                      }`}
-                    >
-                      {count} {count === 1 ? 'card' : 'cards'}
-                    </span>
-                    {isSafeUno && (
-                      <span className="px-1.5 py-0.5 rounded bg-arcade-orange text-arcade-bg font-mono text-[10px] font-extrabold">
-                        UNO!
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
+      {/* Middle Table: Left Opponent + Center Draw/Discard/Arrows + Right Opponent */}
+      <div className="flex items-center justify-between gap-2 sm:gap-4 my-auto py-3 z-10">
+        {/* Left Opponent */}
+        <div className="shrink-0">{leftOpp ? renderOpponent(leftOpp, -12) : <div className="w-8" />}</div>
 
-              {isVulnerable && (
-                <button
-                  type="button"
-                  onClick={handleCatchUno}
-                  className="px-2.5 py-1 rounded-btn bg-arcade-error text-white font-mono text-[10px] font-extrabold animate-bounce shrink-0 inline-flex items-center gap-1"
-                >
-                  <AlertTriangle className="w-3 h-3" />
-                  <span>CATCH!</span>
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Center Table Arena */}
-      <div
-        className={`arcade-card p-6 sm:p-8 flex flex-col items-center justify-center gap-5 relative overflow-hidden border-2 transition-colors ${activeColorStyle.glow}`}
-      >
-        <p className="text-xs font-mono text-arcade-text-secondary text-center sm:hidden">
-          {state.lastActionText}
-        </p>
-
-        <div className="flex items-center justify-center gap-6 sm:gap-10">
-          {/* Draw Pile */}
-          <div className="flex flex-col items-center gap-2">
+        {/* Center Draw Pile + Curved Direction Arrows + Discard Pile */}
+        <div className="relative flex items-center justify-center gap-4 sm:gap-8 mx-auto">
+          {/* Draw Pile (upper-left offset like reference) */}
+          <div className="flex flex-col items-center gap-1 -translate-y-4">
             <button
               type="button"
               disabled={!isMyTurn || state.hasDrawnThisTurn}
               onClick={handleDraw}
-              className={`relative w-24 h-36 sm:w-28 sm:h-40 rounded-2xl border-2 bg-arcade-bg border-arcade-border flex flex-col items-center justify-center transition-all ${
+              title={isMyTurn ? 'Draw card' : 'Draw pile'}
+              className={`relative w-14 h-20 sm:w-16 sm:h-24 rounded-xl bg-[#111114] border-2 border-white flex items-center justify-center shadow-[0_8px_18px_rgba(0,0,0,0.6)] transition-transform ${
                 mustDrawOnly
-                  ? 'border-arcade-gold ring-4 ring-arcade-gold/40 animate-pulse cursor-pointer hover:scale-105'
+                  ? 'ring-4 ring-yellow-300 animate-pulse cursor-pointer hover:scale-105'
                   : isMyTurn && !state.hasDrawnThisTurn
-                  ? 'hover:border-arcade-orange cursor-pointer hover:-translate-y-1'
-                  : 'opacity-75 cursor-default'
+                  ? 'cursor-pointer hover:-translate-y-1'
+                  : 'opacity-85 cursor-default'
               }`}
             >
-              <div className="w-[74%] h-[68%] rounded-[999px] bg-arcade-orange/90 -rotate-12 flex items-center justify-center border-2 border-white/80">
-                <span className="font-display font-extrabold text-white text-lg sm:text-xl tracking-wider">
-                  CHAOS
-                </span>
+              <div className="w-11 h-6 bg-[#D92B2B] rounded-full -rotate-12 flex items-center justify-center border border-yellow-300">
+                <span className="text-[10px] font-black text-yellow-300">UNO</span>
               </div>
               {state.pendingDrawCount > 0 && (
-                <span className="absolute -top-2.5 -right-2.5 px-2.5 py-1 rounded-full bg-arcade-error text-white font-mono text-xs font-extrabold shadow-lg animate-bounce">
+                <span className="absolute -top-2.5 -right-2.5 px-2 py-0.5 rounded-full bg-[#FF2E4C] text-white font-mono text-xs font-black shadow-lg animate-bounce">
                   +{state.pendingDrawCount}
                 </span>
               )}
             </button>
-            <span className="font-mono text-[11px] text-arcade-text-muted">
-              {state.pendingDrawCount > 0 && isMyTurn
-                ? `Tap to Draw +${state.pendingDrawCount}`
-                : mustDrawOnly
-                ? 'Tap to Draw'
-                : `Deck (${state.drawPileCount})`}
+            <span className="font-mono text-[10px] text-white/75">
+              {mustDrawOnly ? 'TAP TO DRAW' : `${state.drawPileCount}`}
             </span>
           </div>
 
-          {/* Turn Direction Indicator */}
-          <div className="flex flex-col items-center gap-1 text-arcade-orange">
-            {state.direction === 1 ? (
-              <RotateCw className="w-8 h-8 sm:w-10 sm:h-10 animate-spin [animation-duration:8s]" />
-            ) : (
-              <RotateCcw className="w-8 h-8 sm:w-10 sm:h-10 animate-spin [animation-duration:8s] [animation-direction:reverse]" />
-            )}
-            <span className="font-mono text-[10px] uppercase tracking-wider text-arcade-text-muted">
-              {state.direction === 1 ? 'Clockwise' : 'Reverse'}
-            </span>
-          </div>
+          {/* Center Discard + Curved Yellow-Orange Arrows + Optional 3D Wild Pie */}
+          <div className="relative w-32 h-32 sm:w-40 sm:h-40 flex items-center justify-center">
+            {/* Curved Gold/Orange Direction Arrows */}
+            <svg
+              viewBox="0 0 160 160"
+              className={`absolute inset-0 w-full h-full pointer-events-none transition-transform duration-500 ${
+                state.direction === -1 ? '-scale-x-100' : ''
+              }`}
+            >
+              <defs>
+                <linearGradient id="unoArrowGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#FFE066" />
+                  <stop offset="100%" stopColor="#FF7B1C" />
+                </linearGradient>
+              </defs>
+              {/* Top arc arrow */}
+              <path
+                d="M 28 65 A 55 55 0 0 1 122 36"
+                fill="none"
+                stroke="url(#unoArrowGrad)"
+                strokeWidth="7"
+                strokeLinecap="round"
+              />
+              <polygon points="132,42 114,26 116,47" fill="#FF922B" />
+              {/* Bottom arc arrow */}
+              <path
+                d="M 132 95 A 55 55 0 0 1 38 124"
+                fill="none"
+                stroke="url(#unoArrowGrad)"
+                strokeWidth="7"
+                strokeLinecap="round"
+              />
+              <polygon points="28,118 46,134 44,113" fill="#FF922B" />
+            </svg>
 
-          {/* Discard Pile */}
-          <div className="flex flex-col items-center gap-2">
-            <div className="relative">
+            {/* Stacked Discard Cards */}
+            <div className="relative flex items-center justify-center">
+              {state.recentDiscards.slice(-3, -1).map((c, idx) => (
+                <div
+                  key={c.id}
+                  className="absolute opacity-80 pointer-events-none"
+                  style={{ transform: `rotate(${idx === 0 ? -12 : 9}deg)` }}
+                >
+                  <TableUnoCard card={c} size="discard" />
+                </div>
+              ))}
               <AnimatePresence mode="popLayout">
                 <motion.div
                   key={state.topCard.id}
-                  initial={{ scale: 0.8, rotate: -10, opacity: 0 }}
+                  initial={{ scale: 0.75, rotate: -14, opacity: 0 }}
                   animate={{ scale: 1, rotate: 0, opacity: 1 }}
                   transition={{ type: 'spring', stiffness: 280, damping: 20 }}
+                  className="relative z-10"
+                  style={{
+                    filter: `drop-shadow(0 0 14px ${activeHex.glow})`,
+                  }}
                 >
-                  <UnoCardGraphic card={state.topCard} size="lg" />
+                  <TableUnoCard card={state.topCard} size="discard" />
                 </motion.div>
               </AnimatePresence>
             </div>
-            <span className="font-mono text-[11px] text-arcade-text-muted">
-              Active: <strong className="text-arcade-text">{activeColorStyle.label}</strong>
-            </span>
-          </div>
-        </div>
-      </div>
 
-      {/* Player Hand & Actions */}
-      <div className="arcade-card p-4 sm:p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="font-display font-bold text-sm text-arcade-text">
-              Your Hand ({hand.length})
-            </span>
-            {isMyTurn && state.hasDrawnThisTurn && (
-              <button
-                type="button"
-                onClick={handlePass}
-                className="arcade-btn-secondary text-xs px-3 py-1.5 border-arcade-orange text-arcade-orange"
-              >
-                Pass Turn
-              </button>
+            {/* 3D 4-Quadrant Wild Color Picker Wheel */}
+            {pendingWildCard && (
+              <div className="absolute inset-0 z-30 flex flex-col items-center justify-center">
+                <div className="w-32 h-32 sm:w-36 sm:h-36 rounded-full overflow-hidden border-4 border-white shadow-[0_14px_30px_rgba(0,0,0,0.75)] grid grid-cols-2 grid-rows-2 rotate-12 animate-in zoom-in-95">
+                  <button
+                    type="button"
+                    aria-label="Choose Blue"
+                    onClick={() => {
+                      const card = pendingWildCard;
+                      setPendingWildCard(null);
+                      submitPlay(card, 'blue');
+                    }}
+                    className="bg-[#1E6FD9] hover:brightness-115 active:scale-95 transition"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Choose Green"
+                    onClick={() => {
+                      const card = pendingWildCard;
+                      setPendingWildCard(null);
+                      submitPlay(card, 'green');
+                    }}
+                    className="bg-[#249F4B] hover:brightness-115 active:scale-95 transition"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Choose Red"
+                    onClick={() => {
+                      const card = pendingWildCard;
+                      setPendingWildCard(null);
+                      submitPlay(card, 'red');
+                    }}
+                    className="bg-[#D92B2B] hover:brightness-115 active:scale-95 transition"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Choose Yellow"
+                    onClick={() => {
+                      const card = pendingWildCard;
+                      setPendingWildCard(null);
+                      submitPlay(card, 'yellow');
+                    }}
+                    className="bg-[#E8B014] hover:brightness-115 active:scale-95 transition"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPendingWildCard(null)}
+                  className="mt-2 px-2.5 py-0.5 rounded-full bg-black/75 text-white text-[10px] font-bold"
+                >
+                  Cancel
+                </button>
+              </div>
             )}
           </div>
+        </div>
 
-          <div className="flex items-center gap-2">
+        {/* Right Opponent */}
+        <div className="shrink-0">{rightOpp ? renderOpponent(rightOpp, 12) : <div className="w-8" />}</div>
+      </div>
+
+      {/* Bottom: Your Seat (Left) + Your Hand (Center/Right) */}
+      <div className="flex flex-col sm:flex-row items-center sm:items-end justify-between gap-3 pt-2 z-10">
+        {/* Player Seat Badge + UNO Button */}
+        <div className="flex items-center sm:flex-col sm:items-start gap-2 shrink-0">
+          <SeatBadge
+            nickname={me?.nickname ?? 'You'}
+            avatarId={me?.avatarId ?? 'fox'}
+            cardCount={hand.length}
+            isActive={isMyTurn}
+            isSafeUno={hand.length === 1 && iCalledUno}
+            timerProgress={timerProgress}
+          />
+          <div className="flex items-center gap-1.5">
             {hand.length <= 2 && hand.length > 0 && (
               <button
                 type="button"
                 onClick={handleCallUno}
                 disabled={iCalledUno}
-                className={`px-4 py-1.5 rounded-full font-display font-extrabold text-xs uppercase tracking-wider inline-flex items-center gap-1.5 transition-all ${
+                className={`px-3 py-1 rounded-full font-display font-black text-xs uppercase tracking-wider inline-flex items-center gap-1 shadow-lg ${
                   iCalledUno
-                    ? 'bg-arcade-lime/20 text-arcade-lime border border-arcade-lime/50'
-                    : 'bg-arcade-orange text-arcade-bg shadow-lg animate-pulse hover:scale-105'
+                    ? 'bg-emerald-500 text-white'
+                    : 'bg-yellow-400 text-black animate-bounce'
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>{iCalledUno ? 'UNO Called ✓' : 'Yell UNO!'}</span>
+                <span>{iCalledUno ? 'UNO ✓' : 'UNO!'}</span>
               </button>
             )}
-
+            {isMyTurn && state.hasDrawnThisTurn && (
+              <button
+                type="button"
+                onClick={handlePass}
+                className="px-3 py-1 rounded-full bg-white text-black font-bold text-xs shadow"
+              >
+                Pass
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setSortByColor((s) => !s)}
-              className="arcade-btn-secondary text-xs px-2.5 py-1.5 inline-flex items-center gap-1"
-              title="Sort cards by color"
+              className="p-1.5 rounded-full bg-black/45 border border-white/20 text-white hover:bg-black/65"
+              title="Sort hand by color"
             >
               <ArrowUpDown className="w-3.5 h-3.5" />
-              <span>{sortByColor ? 'Sorted' : 'Sort'}</span>
             </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto pb-2 pt-3 px-1">
+        {/* Player's Flat Card Row */}
+        <div className="w-full sm:flex-1 flex items-center justify-start sm:justify-center gap-1.5 overflow-x-auto pb-1 pt-4 px-1">
           {sortedHand.map((card) => {
             const canPlay = isMyTurn && playableSet.has(card.id);
             return (
               <div key={card.id} className="shrink-0">
-                <UnoCardGraphic
+                <TableUnoCard
                   card={card}
-                  size="md"
+                  size="hand"
                   playable={canPlay}
                   dimmed={!canPlay}
                   onClick={canPlay ? () => handleCardClick(card) : undefined}
@@ -481,40 +680,6 @@ export function UnoView({
           })}
         </div>
       </div>
-
-      {/* Wild Color Picker Modal */}
-      {pendingWildCard && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="arcade-card p-6 max-w-xs w-full text-center space-y-4">
-            <h3 className="font-display text-lg font-bold text-arcade-text">
-              Pick the Active Color
-            </h3>
-            <div className="grid grid-cols-2 gap-3">
-              {(['red', 'yellow', 'green', 'blue'] as const).map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  onClick={() => {
-                    const card = pendingWildCard;
-                    setPendingWildCard(null);
-                    submitPlay(card, color);
-                  }}
-                  className={`py-5 rounded-card font-display font-extrabold text-white border-2 ${COLOR_STYLES[color].bg} ${COLOR_STYLES[color].border} hover:scale-105 transition-transform shadow-lg`}
-                >
-                  {COLOR_STYLES[color].label}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => setPendingWildCard(null)}
-              className="arcade-btn-secondary text-xs w-full py-2"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* 7-0 Hand Swap Target Modal */}
       {pendingSwapCard && (
