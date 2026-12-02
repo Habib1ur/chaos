@@ -4,6 +4,7 @@ import type {
   UnoCard,
   UnoCardValue,
   UnoColor,
+  UnoMoveEvent,
   UnoPrivateState,
   UnoSettings,
   UnoState,
@@ -83,6 +84,11 @@ export class UnoEngine implements GameEngine<UnoState> {
   private hands = new Map<string, UnoCard[]>();
   private drawnPlayableCardId: string | null = null;
   private turnTimer: NodeJS.Timeout | null = null;
+  private eventSeq = 0;
+
+  private nextEvent(event: Omit<UnoMoveEvent, 'seq'>): UnoMoveEvent {
+    return { seq: ++this.eventSeq, ...event };
+  }
 
   private getSettings(ctx: GameRuntimeContext): UnoSettings {
     return {
@@ -103,6 +109,7 @@ export class UnoEngine implements GameEngine<UnoState> {
     const deck = buildUnoDeck();
     this.hands.clear();
     this.drawnPlayableCardId = null;
+    this.eventSeq = 0;
 
     const turnOrder = ctx.players.map((p) => p.id);
     for (const pid of turnOrder) {
@@ -138,6 +145,12 @@ export class UnoEngine implements GameEngine<UnoState> {
       unoCalledIds: [],
       vulnerableUnoPlayerId: null,
       lastActionText: 'Match started! 7 cards dealt.',
+      lastEvent: this.nextEvent({
+        type: 'start',
+        actorId: turnOrder[0] ?? '',
+        card: startCard,
+        chosenColor: activeColor,
+      }),
       winnerId: null,
       endsAt: Date.now() + settings.turnSeconds * 1000,
     };
@@ -154,6 +167,7 @@ export class UnoEngine implements GameEngine<UnoState> {
       recentDiscards: [...this.state.recentDiscards],
       cardCounts: { ...this.state.cardCounts },
       unoCalledIds: [...this.state.unoCalledIds],
+      lastEvent: this.state.lastEvent ? { ...this.state.lastEvent } : undefined,
     };
   }
 
@@ -245,6 +259,7 @@ export class UnoEngine implements GameEngine<UnoState> {
         this.state.vulnerableUnoPlayerId = null;
       }
       this.state.lastActionText = `${player.nickname} yelled UNO!`;
+      this.state.lastEvent = this.nextEvent({ type: 'uno', actorId: playerId });
       ctx.broadcastState(this.getPublicState());
       return { ok: true };
     }
@@ -261,6 +276,12 @@ export class UnoEngine implements GameEngine<UnoState> {
       this.state.cardCounts = this.buildCardCounts();
       this.state.drawPileCount = this.drawPile.length;
       this.state.lastActionText = `${player.nickname} caught ${targetPlayer?.nickname ?? 'a player'}! +2 cards!`;
+      this.state.lastEvent = this.nextEvent({
+        type: 'catch',
+        actorId: playerId,
+        targetId,
+        drawCount: 2,
+      });
       this.syncAllPrivateHands(ctx);
       ctx.broadcastState(this.getPublicState());
       return { ok: true };
@@ -349,6 +370,8 @@ export class UnoEngine implements GameEngine<UnoState> {
 
       let steps = 1;
       let actionMsg = `${player.nickname} played ${this.formatCardLabel(card)}`;
+      let victimId: string | undefined;
+      let penaltyDrawCount: number | undefined;
 
       if (card.value === 'skip') {
         steps = 2;
@@ -368,8 +391,12 @@ export class UnoEngine implements GameEngine<UnoState> {
           steps = 1;
           actionMsg = `${player.nickname} stacked +2 (Total: +${this.state.pendingDrawCount})!`;
         } else {
-          const victimId = this.peekNextPlayerId(1);
-          if (victimId) this.drawCardsForPlayer(victimId, 2);
+          const nextId = this.peekNextPlayerId(1);
+          if (nextId) {
+            this.drawCardsForPlayer(nextId, 2);
+            victimId = nextId;
+            penaltyDrawCount = 2;
+          }
           steps = 2;
           actionMsg = `${player.nickname} hit the next player with +2!`;
         }
@@ -382,14 +409,27 @@ export class UnoEngine implements GameEngine<UnoState> {
           steps = 1;
           actionMsg = `${player.nickname} dropped +4 (${chosenColor.toUpperCase()}, Total: +${this.state.pendingDrawCount})!`;
         } else {
-          const victimId = this.peekNextPlayerId(1);
-          if (victimId) this.drawCardsForPlayer(victimId, 4);
+          const nextId = this.peekNextPlayerId(1);
+          if (nextId) {
+            this.drawCardsForPlayer(nextId, 4);
+            victimId = nextId;
+            penaltyDrawCount = 4;
+          }
           steps = 2;
           actionMsg = `${player.nickname} hit the next player with +4 (${chosenColor.toUpperCase()})!`;
         }
       }
 
       this.state.lastActionText = actionMsg;
+      this.state.lastEvent = this.nextEvent({
+        type: 'play',
+        actorId: playerId,
+        targetId: victimId,
+        card,
+        chosenColor: card.color === 'wild' ? chosenColor : undefined,
+        drawCount: penaltyDrawCount,
+        penaltyTotal: this.state.pendingDrawCount > 0 ? this.state.pendingDrawCount : undefined,
+      });
       this.advanceTurn(ctx, steps);
       return { ok: true };
     }
@@ -403,6 +443,11 @@ export class UnoEngine implements GameEngine<UnoState> {
         this.state.vulnerableUnoPlayerId = null;
         this.state.unoCalledIds = this.state.unoCalledIds.filter((id) => id !== playerId);
         this.state.lastActionText = `${player.nickname} drew ${penalty} cards!`;
+        this.state.lastEvent = this.nextEvent({
+          type: 'draw',
+          actorId: playerId,
+          drawCount: penalty,
+        });
         this.advanceTurn(ctx, 1);
         return { ok: true };
       }
@@ -433,11 +478,21 @@ export class UnoEngine implements GameEngine<UnoState> {
           this.state.cardCounts = this.buildCardCounts();
           this.state.drawPileCount = this.drawPile.length;
           this.state.lastActionText = `${player.nickname} drew ${drawnCount} card(s) and found a play!`;
+          this.state.lastEvent = this.nextEvent({
+            type: 'draw',
+            actorId: playerId,
+            drawCount: drawnCount,
+          });
           this.syncAllPrivateHands(ctx);
           ctx.broadcastState(this.getPublicState());
           return { ok: true };
         }
         this.state.lastActionText = `${player.nickname} drew ${drawnCount} card(s) with no match.`;
+        this.state.lastEvent = this.nextEvent({
+          type: 'draw',
+          actorId: playerId,
+          drawCount: drawnCount,
+        });
         this.advanceTurn(ctx, 1);
         return { ok: true };
       }
@@ -457,12 +512,22 @@ export class UnoEngine implements GameEngine<UnoState> {
         this.state.cardCounts = this.buildCardCounts();
         this.state.drawPileCount = this.drawPile.length;
         this.state.lastActionText = `${player.nickname} drew a playable card!`;
+        this.state.lastEvent = this.nextEvent({
+          type: 'draw',
+          actorId: playerId,
+          drawCount: 1,
+        });
         this.syncAllPrivateHands(ctx);
         ctx.broadcastState(this.getPublicState());
         return { ok: true };
       }
 
       this.state.lastActionText = `${player.nickname} drew 1 card.`;
+      this.state.lastEvent = this.nextEvent({
+        type: 'draw',
+        actorId: playerId,
+        drawCount: 1,
+      });
       this.advanceTurn(ctx, 1);
       return { ok: true };
     }
@@ -472,6 +537,7 @@ export class UnoEngine implements GameEngine<UnoState> {
         return { ok: false, error: 'Draw a card first before passing.' };
       }
       this.state.lastActionText = `${player.nickname} kept the card and passed.`;
+      this.state.lastEvent = this.nextEvent({ type: 'pass', actorId: playerId });
       this.advanceTurn(ctx, 1);
       return { ok: true };
     }
@@ -645,6 +711,11 @@ export class UnoEngine implements GameEngine<UnoState> {
     this.state.winnerId = winnerId;
     this.state.endsAt = null;
     this.state.lastActionText = reason;
+    this.state.lastEvent = this.nextEvent({
+      type: 'win',
+      actorId: winnerId ?? '',
+      card: this.state.topCard,
+    });
 
     let pointsWon = 0;
     if (winnerId) {

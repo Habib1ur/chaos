@@ -512,6 +512,17 @@ export interface UnoSettings {
   turnSeconds: number;
 }
 
+export interface UnoMoveEvent {
+  seq: number;
+  type: 'start' | 'play' | 'draw' | 'pass' | 'uno' | 'catch' | 'swap' | 'win';
+  actorId: string;
+  targetId?: string;
+  card?: UnoCard;
+  drawCount?: number;
+  chosenColor?: UnoColor;
+  penaltyTotal?: number;
+}
+
 export interface UnoState {
   gameId: 'uno';
   phase: 'PLAYING' | 'GAME_END';
@@ -529,6 +540,7 @@ export interface UnoState {
   unoCalledIds: string[];
   vulnerableUnoPlayerId: string | null;
   lastActionText: string;
+  lastEvent?: UnoMoveEvent;
   winnerId: string | null;
   endsAt: number | null;
 }
