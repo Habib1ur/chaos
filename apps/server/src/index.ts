@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import { Server } from 'socket.io';
 import { GAME_CATALOG, type ClientToServerEvents, type ServerToClientEvents } from '@chaos/shared';
 import { env } from './config/env';
+import { prisma } from './db/prisma';
 import { authRouter } from './auth/authRouter';
 import { friendsRouter } from './auth/friendsRouter';
 import { initSocialStoreFromDb } from './auth/socialStore';
@@ -35,6 +36,19 @@ export function createChaosServer() {
       uptimeSeconds: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
     });
+  });
+
+  app.get('/health/db', async (_req, res) => {
+    if (!prisma) {
+      res.json({ ok: true, db: 'disabled' });
+      return;
+    }
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      res.json({ ok: true, db: 'connected', timestamp: new Date().toISOString() });
+    } catch {
+      res.status(503).json({ ok: false, db: 'unavailable' });
+    }
   });
 
   app.get('/api/games', (_req, res) => {
