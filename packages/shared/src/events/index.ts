@@ -15,6 +15,7 @@ import type {
   RoomInvitePayload,
   RoomSettings,
   RoomState,
+  UnoPrivateState,
   VoiceParticipant,
 } from '../types';
 
@@ -54,6 +55,7 @@ export interface ClientToServerEvents {
         kingsPrivate?: KingsPrivateState | null;
         imposterPrivate?: ImposterPrivateState | null;
         doodlPrivate?: DoodlPrivateState | null;
+        unoPrivate?: UnoPrivateState | null;
       }>
     ) => void
   ) => void;
@@ -111,6 +113,7 @@ export interface ServerToClientEvents {
   'game:kings:private': (state: KingsPrivateState) => void;
   'game:imposter:private': (state: ImposterPrivateState) => void;
   'game:doodl:private': (state: DoodlPrivateState) => void;
+  'game:uno:private': (state: UnoPrivateState) => void;
   'doodl:drawing:start': (stroke: DoodlStroke) => void;
   'doodl:drawing:move': (payload: { strokeId: string; point: DoodlPoint }) => void;
   'doodl:drawing:end': (payload: { strokeId: string }) => void;

@@ -17,6 +17,7 @@ import { PartyGamesEngine } from '../games/party-games/partyGamesEngine';
 import { ImposterEngine } from '../games/imposter/imposterEngine';
 import { LudoEngine } from '../games/ludo/ludoEngine';
 import { DoodlEngine } from '../games/doodl/doodlEngine';
+import { UnoEngine } from '../games/uno/unoEngine';
 import { clearBotTimers, scheduleBotTurn } from '../games/botRunner';
 import { hashPassword, signToken, verifyPassword, verifyToken } from '../utils/crypto';
 import { SlidingWindowLimiter } from '../utils/moderation';
@@ -58,6 +59,8 @@ export function createEngineForGame(gameId: GameId, imposterUsedWords: string[] 
       return new LudoEngine();
     case 'doodl':
       return new DoodlEngine();
+    case 'uno':
+      return new UnoEngine();
     default:
       return new PartyGamesEngine(gameId);
   }

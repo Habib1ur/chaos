@@ -16,11 +16,13 @@ import {
   type ImposterSettings,
   type RoomInvitePayload,
   type ServerToClientEvents,
+  type UnoSettings,
 } from '@chaos/shared';
 import { createEngineForGame, type InternalRoom, type RoomManager } from '../rooms/roomManager';
 import { KingsGameEngine } from '../games/kings-game/kingsGameEngine';
 import { ImposterEngine } from '../games/imposter/imposterEngine';
 import { DoodlEngine } from '../games/doodl/doodlEngine';
+import { UnoEngine } from '../games/uno/unoEngine';
 import { isContentSafe, sanitizeText } from '../utils/moderation';
 import { VoiceManager } from '../voice/voiceManager';
 import { clearBotTimers, scheduleBotTurn } from '../games/botRunner';
@@ -179,6 +181,10 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         doodlPrivate = res.room.engine.getPrivateState(res.playerId);
         socket.emit('doodl:drawing:sync', { strokes: res.room.engine.getStrokes() });
       }
+      let unoPrivate = null;
+      if (res.room.engine instanceof UnoEngine) {
+        unoPrivate = res.room.engine.getPrivateState(res.playerId);
+      }
 
       cb({
         ok: true,
@@ -189,6 +195,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
           kingsPrivate,
           imposterPrivate,
           doodlPrivate,
+          unoPrivate,
         },
       });
     });
@@ -283,11 +290,24 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
           } as DoodlSettings
         : ctx.internal.state.settings.doodlSettings;
 
+      const mergedUno = parsed.data.unoSettings
+        ? {
+            ...(ctx.internal.state.settings.unoSettings ?? {
+              stackDrawCards: true,
+              drawMode: 'single' as const,
+              sevenZeroRule: false,
+              turnSeconds: 25,
+            }),
+            ...parsed.data.unoSettings,
+          } as UnoSettings
+        : ctx.internal.state.settings.unoSettings;
+
       ctx.internal.state.settings = {
         ...ctx.internal.state.settings,
         ...parsed.data,
         imposterSettings: mergedImposter,
         doodlSettings: mergedDoodl,
+        unoSettings: mergedUno,
       };
       io.to(ctx.internal.state.code).emit('room:updated', ctx.internal.state);
       cb?.({ ok: true });

@@ -73,6 +73,13 @@ export const doodlSettingsSchema = z.object({
   allowCustomPlayerWord: z.boolean().default(true),
 });
 
+export const unoSettingsSchema = z.object({
+  stackDrawCards: z.boolean().default(true),
+  drawMode: z.enum(['single', 'until-playable']).default('single'),
+  sevenZeroRule: z.boolean().default(false),
+  turnSeconds: z.number().int().min(10).max(60).default(25),
+});
+
 export const updateRoomSettingsSchema = z.object({
   visibility: z.enum(['public', 'private', 'invite-only']).optional(),
   maxPlayers: z.number().int().min(2).max(16).optional(),
@@ -94,6 +101,7 @@ export const updateRoomSettingsSchema = z.object({
   noConsecutiveKing: z.boolean().optional(),
   imposterSettings: imposterSettingsSchema.partial().optional(),
   doodlSettings: doodlSettingsSchema.partial().optional(),
+  unoSettings: unoSettingsSchema.partial().optional(),
 });
 
 export const truthDareSubmitSchema = z.object({

@@ -33,6 +33,7 @@ import {
   type ContentIntensity,
   type DoodlPrivateState,
   type GameId,
+  type UnoPrivateState,
 } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
 import {
@@ -101,6 +102,17 @@ const DoodlLobbySettings = dynamic(
   () =>
     import('@/components/games/doodl/DoodlLobbySettings').then(
       (m) => m.DoodlLobbySettings
+    ),
+  { ssr: false }
+);
+const UnoView = dynamic(
+  () => import('@/components/games/uno/UnoView').then((m) => m.UnoView),
+  { ssr: false }
+);
+const UnoLobbySettings = dynamic(
+  () =>
+    import('@/components/games/uno/UnoLobbySettings').then(
+      (m) => m.UnoLobbySettings
     ),
   { ssr: false }
 );
@@ -183,6 +195,7 @@ export default function RoomPage() {
 
   const [copied, setCopied] = useState(false);
   const [doodlPrivate, setDoodlPrivate] = useState<DoodlPrivateState | null>(null);
+  const [unoPrivate, setUnoPrivate] = useState<UnoPrivateState | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
   const [inviteFriendsOpen, setInviteFriendsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -291,6 +304,7 @@ export default function RoomPage() {
               if (res.data.kingsPrivate) setKingsPrivate(res.data.kingsPrivate);
               if (res.data.imposterPrivate) setImposterPrivate(res.data.imposterPrivate);
               if (res.data.doodlPrivate) setDoodlPrivate(res.data.doodlPrivate);
+              if (res.data.unoPrivate) setUnoPrivate(res.data.unoPrivate);
             } else {
               sessionStorage.removeItem(`chaos_room_${code}`);
               clearRoom();
@@ -327,6 +341,9 @@ export default function RoomPage() {
     const onDoodlPrivate = (priv: DoodlPrivateState) => {
       setDoodlPrivate(priv);
     };
+    const onUnoPrivate = (priv: UnoPrivateState) => {
+      setUnoPrivate(priv);
+    };
     const onGameResults = (summary: typeof results) => {
       setResults(summary);
       if (summary) announceWinner(summary);
@@ -352,6 +369,7 @@ export default function RoomPage() {
     socket.on('game:kings:private', onKingsPrivate);
     socket.on('game:imposter:private', onImposterPrivate);
     socket.on('game:doodl:private', onDoodlPrivate);
+    socket.on('game:uno:private', onUnoPrivate);
     socket.on('game:results', onGameResults);
     socket.on('chat:message', onChatMessage);
     socket.on('reaction:received', onReaction);
@@ -371,6 +389,7 @@ export default function RoomPage() {
       socket.off('game:kings:private', onKingsPrivate);
       socket.off('game:imposter:private', onImposterPrivate);
       socket.off('game:doodl:private', onDoodlPrivate);
+      socket.off('game:uno:private', onUnoPrivate);
       socket.off('game:results', onGameResults);
       socket.off('chat:message', onChatMessage);
       socket.off('reaction:received', onReaction);
@@ -687,12 +706,21 @@ export default function RoomPage() {
                     playerId={playerId}
                   />
                 )}
+                {gameState.gameId === 'uno' && 'topCard' in gameState && (
+                  <UnoView
+                    room={room}
+                    state={gameState}
+                    privateState={unoPrivate}
+                    myPlayerId={playerId}
+                  />
+                )}
                 {gameState.gameId !== 'truth-dare' &&
                   gameState.gameId !== 'kings-game' &&
                   gameState.gameId !== 'who-said-that' &&
                   gameState.gameId !== 'imposter' &&
                   gameState.gameId !== 'ludo' &&
-                  gameState.gameId !== 'doodl' && (
+                  gameState.gameId !== 'doodl' &&
+                  gameState.gameId !== 'uno' && (
                     <PartyGameView room={room} state={gameState} playerId={playerId} />
                   )}
               </div>
@@ -969,6 +997,15 @@ export default function RoomPage() {
                         settings={room.settings.doodlSettings}
                         onUpdate={(partial) =>
                           socket.emit('room:settings:update', { doodlSettings: partial })
+                        }
+                      />
+                    )}
+
+                    {room.selectedGame === 'uno' && (
+                      <UnoLobbySettings
+                        settings={room.settings.unoSettings}
+                        onUpdate={(partial) =>
+                          socket.emit('room:settings:update', { unoSettings: partial })
                         }
                       />
                     )}

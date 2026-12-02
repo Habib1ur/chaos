@@ -5,6 +5,7 @@ export const GAME_IDS = [
   'kings-game',
   'who-said-that',
   'ludo',
+  'uno',
   'most-likely-to',
   'never-have-i-ever',
   'would-you-rather',
@@ -150,6 +151,19 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     estimatedMinutes: '10–25 min',
     featured: true,
     badge: 'Board Classic',
+  },
+  {
+    id: 'uno',
+    name: 'UNO',
+    tagline: 'Match colors. Stack +2s. Yell UNO!',
+    description:
+      'Classic 2–10 player UNO card showdown with +2/+4 stacking, 7-0 swaps, UNO! call & catch penalties, AI bots, and live voice banter.',
+    categories: ['featured', 'party', 'social', 'quick'],
+    minPlayers: 2,
+    maxPlayers: 10,
+    estimatedMinutes: '8–20 min',
+    featured: true,
+    badge: 'Card Classic',
   },
   {
     id: 'doodl',

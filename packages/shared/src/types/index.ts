@@ -50,6 +50,7 @@ export interface RoomSettings {
   noConsecutiveKing: boolean;
   imposterSettings?: ImposterSettings;
   doodlSettings?: DoodlSettings;
+  unoSettings?: UnoSettings;
 }
 
 export interface ChatMessage {
@@ -479,6 +480,65 @@ export interface RoomInvitePayload {
   createdAt: number;
 }
 
+export type UnoColor = 'red' | 'yellow' | 'green' | 'blue';
+export type UnoCardColor = UnoColor | 'wild';
+export type UnoCardValue =
+  | '0'
+  | '1'
+  | '2'
+  | '3'
+  | '4'
+  | '5'
+  | '6'
+  | '7'
+  | '8'
+  | '9'
+  | 'skip'
+  | 'reverse'
+  | 'draw2'
+  | 'wild'
+  | 'wild4';
+
+export interface UnoCard {
+  id: string;
+  color: UnoCardColor;
+  value: UnoCardValue;
+}
+
+export interface UnoSettings {
+  stackDrawCards: boolean;
+  drawMode: 'single' | 'until-playable';
+  sevenZeroRule: boolean;
+  turnSeconds: number;
+}
+
+export interface UnoState {
+  gameId: 'uno';
+  phase: 'PLAYING' | 'GAME_END';
+  turnOrder: string[];
+  currentPlayerId: string | null;
+  direction: 1 | -1;
+  topCard: UnoCard;
+  recentDiscards: UnoCard[];
+  activeColor: UnoColor;
+  drawPileCount: number;
+  pendingDrawCount: number;
+  pendingDrawType: 'draw2' | 'wild4' | null;
+  hasDrawnThisTurn: boolean;
+  cardCounts: Record<string, number>;
+  unoCalledIds: string[];
+  vulnerableUnoPlayerId: string | null;
+  lastActionText: string;
+  winnerId: string | null;
+  endsAt: number | null;
+}
+
+export interface UnoPrivateState {
+  hand: UnoCard[];
+  playableCardIds: string[];
+  drawnPlayableCardId: string | null;
+}
+
 export type ActiveGameState =
   | TruthDareState
   | KingsGameState
@@ -486,7 +546,8 @@ export type ActiveGameState =
   | PartyGameState
   | ImposterState
   | LudoState
-  | DoodlState;
+  | DoodlState
+  | UnoState;
 
 export interface GameResultSummary {
   gameId: GameId;

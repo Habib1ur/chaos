@@ -32,6 +32,13 @@ const ART_STYLES: Record<
     emoji: '🎲',
     tag: 'BOARD CLASSIC',
   },
+  uno: {
+    bg: '#231319',
+    accent: '#FF4D5A',
+    secondary: '#F7C948',
+    emoji: '🃏',
+    tag: 'CARD CLASSIC',
+  },
   doodl: {
     bg: '#132421',
     accent: '#10B981',

@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
-import type { ActiveGameState, LudoState } from '@chaos/shared';
+import type { ActiveGameState, LudoState, UnoColor } from '@chaos/shared';
 import type { InternalRoom } from '../rooms/roomManager';
 import type { GameRuntimeContext } from './engine';
 import { getGlobalTrackIndex } from './ludo/ludoEngine';
+import type { UnoEngine } from './uno/unoEngine';
 
 const SAFE_TRACK_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
 
@@ -145,6 +146,66 @@ function runBotStep(
     } else if (state.phase === 'moving') {
       const tokenId = pickBestLudoToken(state, state.activePlayerId);
       engine.handleAction(ctx, state.activePlayerId, 'move', { tokenId });
+    }
+    return;
+  }
+
+  // 1b. UNO
+  if (state.gameId === 'uno') {
+    if (state.phase !== 'PLAYING') return;
+    if (
+      state.vulnerableUnoPlayerId &&
+      !botSet.has(state.vulnerableUnoPlayerId) &&
+      crypto.randomInt(0, 10) < 6
+    ) {
+      const catcher = botIds[0];
+      if (catcher) engine.handleAction(ctx, catcher, 'catch-uno');
+    }
+    if (!state.currentPlayerId || !botSet.has(state.currentPlayerId)) return;
+
+    const botId = state.currentPlayerId;
+    const unoEngine = engine as unknown as UnoEngine;
+    const priv = unoEngine.getPrivateState(botId);
+
+    const pickColor = (): UnoColor => {
+      const counts: Record<UnoColor, number> = { red: 0, yellow: 0, green: 0, blue: 0 };
+      for (const c of priv.hand) {
+        if (c.color !== 'wild') counts[c.color] += 1;
+      }
+      return (Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] as UnoColor) ?? 'red';
+    };
+
+    const pickSwapTarget = (): string | undefined => {
+      const others = state.turnOrder.filter((id) => id !== botId);
+      others.sort((a, b) => (state.cardCounts[a] ?? 99) - (state.cardCounts[b] ?? 99));
+      return others[0];
+    };
+
+    if (priv.playableCardIds.length > 0) {
+      const playableCards = priv.hand.filter((c) => priv.playableCardIds.includes(c.id));
+      const colored = playableCards.find((c) => c.color !== 'wild');
+      const chosen = colored ?? playableCards[0]!;
+      if (priv.hand.length === 2 && crypto.randomInt(0, 10) < 8) {
+        engine.handleAction(ctx, botId, 'call-uno');
+      }
+      engine.handleAction(ctx, botId, 'play-card', {
+        cardId: chosen.id,
+        chosenColor: chosen.color === 'wild' ? pickColor() : undefined,
+        swapTargetId: chosen.value === '7' ? pickSwapTarget() : undefined,
+      });
+    } else {
+      engine.handleAction(ctx, botId, 'draw-card');
+      const afterDraw = unoEngine.getPrivateState(botId);
+      if (afterDraw.drawnPlayableCardId) {
+        const drawn = afterDraw.hand.find((c) => c.id === afterDraw.drawnPlayableCardId);
+        if (drawn) {
+          engine.handleAction(ctx, botId, 'play-card', {
+            cardId: drawn.id,
+            chosenColor: drawn.color === 'wild' ? pickColor() : undefined,
+            swapTargetId: drawn.value === '7' ? pickSwapTarget() : undefined,
+          });
+        }
+      }
     }
     return;
   }
