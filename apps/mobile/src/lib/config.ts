@@ -3,11 +3,16 @@ import Constants from 'expo-constants';
 import { getCachedItem, getStoredItem, removeStoredItem, setStoredItem } from './storage';
 
 const SERVER_URL_KEY = 'chaos_server_url';
+const PRODUCTION_SERVER_URL = 'https://chaos-xagx.onrender.com';
 
 function detectDefaultServerUrl(): string {
   const envUrl = process.env.EXPO_PUBLIC_API_URL || process.env.EXPO_PUBLIC_SOCKET_URL;
   if (envUrl && envUrl.trim()) {
     return envUrl.trim().replace(/\/+$/, '');
+  }
+
+  if (typeof __DEV__ !== 'undefined' && !__DEV__) {
+    return PRODUCTION_SERVER_URL;
   }
 
   // When running via Expo Go / Metro on a physical Android phone over Wi-Fi,

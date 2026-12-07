@@ -5,7 +5,10 @@ import { hashPassword, signToken, verifyPassword, verifyToken } from '../utils/c
 import { env } from '../config/env';
 import {
   type AuthUserRecord,
+  friendsMap,
+  incomingRequestsMap,
   persistSocialState,
+  syncDeleteUserFromDb,
   syncUserToDb,
   usersByEmail,
 } from './socialStore';
@@ -364,4 +367,40 @@ authRouter.patch('/profile', (req, res) => {
     },
     token: freshToken,
   });
+});
+
+authRouter.delete('/account', (req, res) => {
+  const authHeader = req.headers.authorization;
+  const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  if (!token) {
+    res.status(401).json({ ok: false, error: 'Not authenticated' });
+    return;
+  }
+  const payload = verifyToken<{
+    type: string;
+    userId?: string;
+    email?: string;
+  }>(token);
+  if (!payload || payload.type !== 'user' || !payload.email || !payload.userId) {
+    res.status(401).json({ ok: false, error: 'Invalid session token' });
+    return;
+  }
+
+  const email = payload.email.toLowerCase();
+  const userId = payload.userId;
+
+  usersByEmail.delete(email);
+  friendsMap.delete(userId);
+  for (const set of friendsMap.values()) {
+    set.delete(userId);
+  }
+  incomingRequestsMap.delete(userId);
+  for (const set of incomingRequestsMap.values()) {
+    set.delete(userId);
+  }
+
+  persistSocialState();
+  syncDeleteUserFromDb(userId, email);
+
+  res.json({ ok: true });
 });

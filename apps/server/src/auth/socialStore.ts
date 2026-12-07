@@ -257,3 +257,18 @@ export function syncDeleteFriendRelationToDb(userA: string, userB: string): void
     }
   })();
 }
+
+export function syncDeleteUserFromDb(userId: string, email: string): void {
+  if (!prisma || env.NODE_ENV === 'test') return;
+  void (async () => {
+    try {
+      await prisma.user.deleteMany({
+        where: {
+          OR: [{ id: userId }, { email: email.toLowerCase() }],
+        },
+      });
+    } catch (err) {
+      console.warn('[socialStore] Failed to delete user from DB:', err);
+    }
+  })();
+}

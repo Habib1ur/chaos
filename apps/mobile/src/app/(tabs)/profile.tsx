@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import {
+  Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -23,6 +25,7 @@ export default function ProfileScreen() {
   const signInEmail = useChaosStore((s) => s.signInEmail);
   const registerEmail = useChaosStore((s) => s.registerEmail);
   const updateProfile = useChaosStore((s) => s.updateProfile);
+  const deleteAccount = useChaosStore((s) => s.deleteAccount);
   const signOut = useChaosStore((s) => s.signOut);
   const updateServerUrl = useChaosStore((s) => s.updateServerUrl);
 
@@ -186,6 +189,39 @@ export default function ProfileScreen() {
               <Text style={styles.dangerBtnText}>Sign Out</Text>
             </Pressable>
           </View>
+
+          {!user.isGuest && (
+            <Pressable
+              style={styles.deleteLinkBtn}
+              onPress={() => {
+                Alert.alert(
+                  'Delete CHAOS Account?',
+                  'This permanently deletes your account, stats, and friend list. This cannot be undone.',
+                  [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Delete Permanently',
+                      style: 'destructive',
+                      onPress: async () => {
+                        try {
+                          await deleteAccount();
+                          setMessage('Your account has been permanently deleted.');
+                        } catch (err) {
+                          setError(
+                            err instanceof Error
+                              ? err.message
+                              : 'Failed to delete account'
+                          );
+                        }
+                      },
+                    },
+                  ]
+                );
+              }}
+            >
+              <Text style={styles.deleteLinkText}>Delete Account Permanently</Text>
+            </Pressable>
+          )}
         </View>
       ) : (
         <View style={styles.card}>
@@ -346,6 +382,15 @@ export default function ProfileScreen() {
             <Text style={styles.resetBtnText}>Auto</Text>
           </Pressable>
         </View>
+
+        <Pressable
+          style={styles.deleteLinkBtn}
+          onPress={() => void Linking.openURL('https://chaos.habib.ninja/privacy')}
+        >
+          <Text style={styles.privacyLinkText}>
+            Privacy Policy & Account Deletion Info ↗
+          </Text>
+        </Pressable>
       </View>
     </ScrollView>
   );
@@ -531,6 +576,21 @@ const styles = StyleSheet.create({
     color: colors.error,
     fontWeight: '800',
     fontSize: 13,
+  },
+  deleteLinkBtn: {
+    paddingVertical: 6,
+    alignItems: 'center',
+  },
+  deleteLinkText: {
+    color: colors.textMuted,
+    fontSize: 12,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+  },
+  privacyLinkText: {
+    color: colors.purple,
+    fontSize: 12,
+    fontWeight: '700',
   },
   errorText: {
     color: colors.error,

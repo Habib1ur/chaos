@@ -58,6 +58,7 @@ interface ChaosStoreState {
     password: string;
   }) => Promise<AuthUser>;
   updateProfile: (payload: { displayName?: string; avatarId?: string }) => Promise<void>;
+  deleteAccount: () => Promise<void>;
   signOut: () => Promise<void>;
 
   setSession: (payload: { room: RoomState; playerId: string; sessionToken: string }) => void;
@@ -195,6 +196,18 @@ export const useChaosStore = create<ChaosStoreState>((set, get) => ({
   },
 
   signOut: async () => {
+    await removeStoredItem(AUTH_TOKEN_KEY);
+    set({ user: null });
+    reconnectChaosSocket();
+  },
+
+  deleteAccount: async () => {
+    const current = get().user;
+    if (current && !current.isGuest) {
+      await apiFetch<{ ok: boolean }>('/api/auth/account', {
+        method: 'DELETE',
+      });
+    }
     await removeStoredItem(AUTH_TOKEN_KEY);
     set({ user: null });
     reconnectChaosSocket();
