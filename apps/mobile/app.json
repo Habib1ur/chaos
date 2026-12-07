@@ -45,7 +45,10 @@
           ]
         }
       ],
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "runtimeVersion": {
+        "policy": "appVersion"
+      }
     },
     "web": {
       "bundler": "metro",
@@ -65,6 +68,9 @@
       "eas": {
         "projectId": "3f11470a-fb78-4f00-a4f8-3fe4bac0c76f"
       }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/3f11470a-fb78-4f00-a4f8-3fe4bac0c76f"
     }
   }
 }
