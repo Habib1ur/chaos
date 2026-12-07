@@ -4,6 +4,7 @@
   "private": true,
   "packageManager": "pnpm@10.0.0",
   "scripts": {
+    "eas-build-post-install": "pnpm --filter @chaos/shared build",
     "dev": "turbo run dev",
     "build": "turbo run build",
     "lint": "turbo run lint",
