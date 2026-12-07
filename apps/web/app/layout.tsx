@@ -1,30 +1,8 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, JetBrains_Mono, Space_Grotesk } from 'next/font/google';
 import './globals.css';
 import { Providers } from '@/components/layout/Providers';
 import { MobileBottomNav, Navbar } from '@/components/layout/Navbar';
 import { ToastContainer } from '@/components/shared/Toast';
-
-const spaceGrotesk = Space_Grotesk({
-  subsets: ['latin'],
-  weight: ['500', '600', '700'],
-  variable: '--font-space-grotesk',
-  display: 'swap',
-});
-
-const inter = Inter({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-inter',
-  display: 'swap',
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  weight: ['500', '700', '800'],
-  variable: '--font-jetbrains-mono',
-  display: 'swap',
-});
 
 export const viewport: Viewport = {
   themeColor: '#101014',
@@ -62,9 +40,24 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`dark ${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+      className="dark"
+      style={
+        {
+          '--font-space-grotesk': "'Space Grotesk', system-ui, sans-serif",
+          '--font-inter': "'Inter', system-ui, sans-serif",
+          '--font-jetbrains-mono': "'JetBrains Mono', monospace",
+        } as React.CSSProperties
+      }
       suppressHydrationWarning
     >
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700;800&family=Space+Grotesk:wght@500;600;700&display=swap"
+        />
+      </head>
       <body className="min-h-screen flex flex-col font-sans bg-arcade-bg text-arcade-text pb-20 md:pb-0">
         <Providers>
           <Navbar />
