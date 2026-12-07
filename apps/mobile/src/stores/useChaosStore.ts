@@ -1,0 +1,268 @@
+import { create } from 'zustand';
+import type {
+  ActiveGameState,
+  ChatMessage,
+  DoodlPrivateState,
+  GameResultSummary,
+  ImposterPrivateState,
+  KingsPrivateState,
+  ReactionPayload,
+  RoomInvitePayload,
+  RoomState,
+  UnoPrivateState,
+} from '@chaos/shared';
+import { AUTH_TOKEN_KEY, apiFetch } from '../lib/api';
+import { getServerUrl, hydrateServerUrl, setCustomServerUrl } from '../lib/config';
+import { getChaosSocket, identifySocketWithToken, reconnectChaosSocket } from '../lib/socket';
+import { getStoredItem, removeStoredItem, setStoredItem } from '../lib/storage';
+
+export interface AuthUser {
+  id: string;
+  nickname?: string;
+  displayName?: string;
+  username?: string;
+  email?: string;
+  avatarId: string;
+  isGuest: boolean;
+  gamesPlayed?: number;
+  gamesWon?: number;
+  totalScore?: number;
+}
+
+interface ChaosStoreState {
+  hydrated: boolean;
+  serverUrl: string;
+  user: AuthUser | null;
+  room: RoomState | null;
+  playerId: string | null;
+  sessionToken: string | null;
+  gameState: ActiveGameState | null;
+  kingsPrivate: KingsPrivateState | null;
+  imposterPrivate: ImposterPrivateState | null;
+  doodlPrivate: DoodlPrivateState | null;
+  unoPrivate: UnoPrivateState | null;
+  results: GameResultSummary | null;
+  chatMessages: ChatMessage[];
+  reactions: ReactionPayload[];
+  incomingInvite: RoomInvitePayload | null;
+  soundEnabled: boolean;
+
+  bootstrap: () => Promise<void>;
+  updateServerUrl: (url: string | null) => Promise<void>;
+  signInGuest: (nickname: string, avatarId: string) => Promise<AuthUser>;
+  signInEmail: (email: string, password: string) => Promise<AuthUser>;
+  registerEmail: (payload: {
+    email: string;
+    username: string;
+    displayName: string;
+    password: string;
+  }) => Promise<AuthUser>;
+  updateProfile: (payload: { displayName?: string; avatarId?: string }) => Promise<void>;
+  signOut: () => Promise<void>;
+
+  setSession: (payload: { room: RoomState; playerId: string; sessionToken: string }) => void;
+  setRoom: (room: RoomState | null) => void;
+  setGameState: (state: ActiveGameState | null) => void;
+  setKingsPrivate: (priv: KingsPrivateState | null) => void;
+  setImposterPrivate: (priv: ImposterPrivateState | null) => void;
+  setDoodlPrivate: (priv: DoodlPrivateState | null) => void;
+  setUnoPrivate: (priv: UnoPrivateState | null) => void;
+  setResults: (results: GameResultSummary | null) => void;
+  addChatMessage: (msg: ChatMessage) => void;
+  addReaction: (rx: ReactionPayload) => void;
+  setIncomingInvite: (invite: RoomInvitePayload | null) => void;
+  toggleSound: () => void;
+  clearRoom: () => void;
+}
+
+export function roomSessionKey(code: string): string {
+  return `chaos_room_${code.toUpperCase()}`;
+}
+
+export const useChaosStore = create<ChaosStoreState>((set, get) => ({
+  hydrated: false,
+  serverUrl: getServerUrl(),
+  user: null,
+  room: null,
+  playerId: null,
+  sessionToken: null,
+  gameState: null,
+  kingsPrivate: null,
+  imposterPrivate: null,
+  doodlPrivate: null,
+  unoPrivate: null,
+  results: null,
+  chatMessages: [],
+  reactions: [],
+  incomingInvite: null,
+  soundEnabled: true,
+
+  bootstrap: async () => {
+    const resolvedUrl = await hydrateServerUrl();
+    set({ serverUrl: resolvedUrl });
+
+    const token = await getStoredItem(AUTH_TOKEN_KEY);
+    if (token) {
+      try {
+        const res = await apiFetch<{ ok: boolean; user: AuthUser }>('/api/auth/me');
+        if (res.ok && res.user) {
+          set({ user: res.user, hydrated: true });
+          getChaosSocket();
+          identifySocketWithToken(token);
+          return;
+        }
+      } catch {
+        // Keep token unless explicitly 401/invalid, or fall through
+      }
+    }
+
+    getChaosSocket();
+    set({ hydrated: true });
+  },
+
+  updateServerUrl: async (url) => {
+    const nextUrl = await setCustomServerUrl(url);
+    set({ serverUrl: nextUrl });
+    reconnectChaosSocket();
+    const token = await getStoredItem(AUTH_TOKEN_KEY);
+    if (token) {
+      identifySocketWithToken(token);
+    }
+  },
+
+  signInGuest: async (nickname, avatarId) => {
+    const res = await apiFetch<{ ok: boolean; user: AuthUser; token: string }>('/api/auth/guest', {
+      method: 'POST',
+      body: JSON.stringify({ nickname, avatarId }),
+    });
+    await setStoredItem(AUTH_TOKEN_KEY, res.token);
+    set({ user: res.user });
+    identifySocketWithToken(res.token);
+    return res.user;
+  },
+
+  signInEmail: async (email, password) => {
+    const res = await apiFetch<{ ok: boolean; user: AuthUser; token: string }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+    await setStoredItem(AUTH_TOKEN_KEY, res.token);
+    set({ user: res.user });
+    identifySocketWithToken(res.token);
+    return res.user;
+  },
+
+  registerEmail: async (payload) => {
+    const res = await apiFetch<{ ok: boolean; user: AuthUser; token: string }>(
+      '/api/auth/register',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    await setStoredItem(AUTH_TOKEN_KEY, res.token);
+    set({ user: res.user });
+    identifySocketWithToken(res.token);
+    return res.user;
+  },
+
+  updateProfile: async (payload) => {
+    const current = get().user;
+    if (!current) return;
+    if (current.isGuest) {
+      set({
+        user: {
+          ...current,
+          nickname: payload.displayName ?? current.nickname,
+          displayName: payload.displayName ?? current.displayName,
+          avatarId: payload.avatarId ?? current.avatarId,
+        },
+      });
+      return;
+    }
+    const res = await apiFetch<{ ok: boolean; user: AuthUser; token?: string }>(
+      '/api/auth/profile',
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    );
+    if (res.token) {
+      await setStoredItem(AUTH_TOKEN_KEY, res.token);
+      identifySocketWithToken(res.token);
+    }
+    set({ user: res.user });
+  },
+
+  signOut: async () => {
+    await removeStoredItem(AUTH_TOKEN_KEY);
+    set({ user: null });
+    reconnectChaosSocket();
+  },
+
+  setSession: ({ room, playerId, sessionToken }) => {
+    void setStoredItem(
+      roomSessionKey(room.code),
+      JSON.stringify({ playerId, sessionToken })
+    );
+    set((s) => ({
+      room,
+      playerId,
+      sessionToken,
+      results: null,
+      ...(s.room?.id !== room.id
+        ? {
+            chatMessages: [],
+            reactions: [],
+            kingsPrivate: null,
+            imposterPrivate: null,
+            doodlPrivate: null,
+            unoPrivate: null,
+          }
+        : {}),
+    }));
+  },
+
+  setRoom: (room) => set({ room }),
+  setGameState: (gameState) => set({ gameState }),
+  setKingsPrivate: (kingsPrivate) => set({ kingsPrivate }),
+  setImposterPrivate: (imposterPrivate) => set({ imposterPrivate }),
+  setDoodlPrivate: (doodlPrivate) => set({ doodlPrivate }),
+  setUnoPrivate: (unoPrivate) => set({ unoPrivate }),
+  setResults: (results) => set({ results }),
+
+  addChatMessage: (msg) =>
+    set((s) => ({
+      chatMessages: [...s.chatMessages.slice(-79), msg],
+    })),
+
+  addReaction: (rx) => {
+    set((s) => ({
+      reactions: [...s.reactions.slice(-11), rx],
+    }));
+    setTimeout(() => {
+      set((s) => ({
+        reactions: s.reactions.filter((r) => r.id !== rx.id),
+      }));
+    }, 3400);
+  },
+
+  setIncomingInvite: (incomingInvite) => set({ incomingInvite }),
+
+  toggleSound: () => set((s) => ({ soundEnabled: !s.soundEnabled })),
+
+  clearRoom: () =>
+    set({
+      room: null,
+      playerId: null,
+      sessionToken: null,
+      gameState: null,
+      kingsPrivate: null,
+      imposterPrivate: null,
+      doodlPrivate: null,
+      unoPrivate: null,
+      results: null,
+      chatMessages: [],
+      reactions: [],
+    }),
+}));

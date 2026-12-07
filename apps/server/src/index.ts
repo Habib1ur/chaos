@@ -17,11 +17,31 @@ export function createChaosServer() {
   const server = http.createServer(app);
 
   const allowedOrigins = env.FRONTEND_URL.split(',').map((o) => o.trim());
+  const corsOrigin = (
+    origin: string | undefined,
+    callback: (err: Error | null, allow?: boolean) => void
+  ) => {
+    // Allow native mobile clients (no Origin header) and configured web origins
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+      return;
+    }
+    if (
+      env.NODE_ENV !== 'production' &&
+      /^https?:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+)(:\d+)?$/.test(
+        origin
+      )
+    ) {
+      callback(null, true);
+      return;
+    }
+    callback(null, false);
+  };
 
   app.use(helmet());
   app.use(
     cors({
-      origin: allowedOrigins,
+      origin: corsOrigin,
       credentials: true,
     })
   );
@@ -64,7 +84,7 @@ export function createChaosServer() {
 
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(server, {
     cors: {
-      origin: allowedOrigins,
+      origin: corsOrigin,
       credentials: true,
     },
     pingTimeout: 20_000,
