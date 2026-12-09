@@ -7,63 +7,90 @@ export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
-        headerStyle: { backgroundColor: colors.bgSecondary },
-        headerTintColor: colors.text,
-        headerTitleStyle: { fontWeight: '900', letterSpacing: 0.5 },
-        headerShadowVisible: false,
+        headerShown: false,
         tabBarStyle: {
-          backgroundColor: colors.bgSecondary,
-          borderTopColor: colors.border,
-          borderTopWidth: 1,
-          height: 62,
-          paddingBottom: 8,
+          backgroundColor: '#101014',
+          borderTopColor: 'rgba(255, 255, 255, 0.10)',
+          borderTopWidth: 1.5,
+          height: 64,
+          paddingBottom: 9,
           paddingTop: 6,
         },
         tabBarActiveTintColor: colors.orange,
-        tabBarInactiveTintColor: colors.textMuted,
+        tabBarInactiveTintColor: colors.textSecondary,
         tabBarLabelStyle: {
           fontSize: 11,
-          fontWeight: '700',
+          fontWeight: '800',
         },
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
-          title: 'CHAOS',
-          tabBarLabel: 'Arena',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="flame" size={size} color={String(color)} />
+          title: 'Home',
+          tabBarLabel: 'Home',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? 'home' : 'home-outline'}
+              size={21}
+              color={String(color)}
+            />
           ),
         }}
       />
       <Tabs.Screen
         name="games"
         options={{
-          title: 'Game Library',
+          title: 'Games',
           tabBarLabel: 'Games',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="game-controller" size={size} color={String(color)} />
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? 'game-controller' : 'game-controller-outline'}
+              size={22}
+              color={String(color)}
+            />
           ),
         }}
       />
       <Tabs.Screen
-        name="friends"
+        name="rooms"
         options={{
-          title: 'Friends & Invites',
-          tabBarLabel: 'Friends',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="people" size={size} color={String(color)} />
+          title: 'Rooms',
+          tabBarLabel: 'Rooms',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? 'ticket' : 'ticket-outline'}
+              size={21}
+              color={String(color)}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="leaderboard"
+        options={{
+          title: 'Ranks',
+          tabBarLabel: 'Ranks',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? 'trophy' : 'trophy-outline'}
+              size={21}
+              color={String(color)}
+            />
           ),
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'Profile & Settings',
+          title: 'Profile',
           tabBarLabel: 'Profile',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="person-circle" size={size} color={String(color)} />
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? 'person-circle' : 'person-circle-outline'}
+              size={23}
+              color={String(color)}
+            />
           ),
         }}
       />

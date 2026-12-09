@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -8,10 +8,12 @@ import {
   View,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { AVATAR_PRESETS } from '@chaos/shared';
+import { ArcadeButton, ArcadeCard } from '../../components/arcade/ArcadeUI';
+import { AvatarBadge } from '../../components/AvatarBadge';
 import { useChaosStore } from '../../stores/useChaosStore';
 import { getChaosSocket } from '../../lib/socket';
-import { AvatarBadge } from '../../components/AvatarBadge';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
 
@@ -20,7 +22,8 @@ export default function JoinRoomScreen() {
   const user = useChaosStore((s) => s.user);
   const setSession = useChaosStore((s) => s.setSession);
 
-  const [code, setCode] = useState((params.code || '').trim().toUpperCase());
+  const inviteCode = (params.code || '').trim().toUpperCase();
+  const [code, setCode] = useState(inviteCode);
   const [nickname, setNickname] = useState(
     (user?.displayName || user?.nickname || '').trim()
   );
@@ -28,20 +31,44 @@ export default function JoinRoomScreen() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const autoJoinedRef = useRef(false);
 
   useEffect(() => {
-    if (params.code) {
-      setCode(params.code.trim().toUpperCase());
-    }
+    if (params.code) setCode(params.code.trim().toUpperCase());
   }, [params.code]);
 
   useEffect(() => {
-    if (user) {
-      const name = (user.displayName || user.nickname || '').trim().slice(0, 24);
-      if (name && !nickname) setNickname(name);
-      if (user.avatarId) setAvatarId(user.avatarId);
+    if (!user) return;
+    const profileName = (user.displayName || user.nickname || '').trim().slice(0, 24);
+    const profileAvatar = user.avatarId || avatarId;
+    if (profileName && !nickname) setNickname(profileName);
+    if (user.avatarId) setAvatarId(user.avatarId);
+
+    // Auto-join when opened via invite link (?code=...) and user profile is ready
+    if (inviteCode.length >= 4 && profileName.length >= 2 && !autoJoinedRef.current) {
+      autoJoinedRef.current = true;
+      setLoading(true);
+      const socket = getChaosSocket();
+      socket.emit(
+        'room:join',
+        {
+          code: inviteCode,
+          nickname: profileName,
+          avatarId: profileAvatar,
+        },
+        (res) => {
+          setLoading(false);
+          if (!res.ok || !res.data) {
+            setError(res.error || "Couldn't auto-join. Check code or enter password.");
+            return;
+          }
+          triggerHaptic('success');
+          setSession(res.data);
+          router.replace(`/room/${res.data.room.code}`);
+        }
+      );
     }
-  }, [user]);
+  }, [user, inviteCode]);
 
   const randomizeAvatar = () => {
     triggerHaptic('light');
@@ -53,7 +80,7 @@ export default function JoinRoomScreen() {
     if (loading) return;
     setError(null);
     if (code.trim().length < 4) {
-      setError('Enter a valid room code.');
+      setError('Enter a valid 4–10 character room code.');
       return;
     }
     if (nickname.trim().length < 2) {
@@ -75,7 +102,7 @@ export default function JoinRoomScreen() {
         setLoading(false);
         if (!res.ok || !res.data) {
           triggerHaptic('error');
-          setError(res.error || 'Could not join room.');
+          setError(res.error || "That room doesn't exist. Nice try.");
           return;
         }
         triggerHaptic('success');
@@ -87,14 +114,14 @@ export default function JoinRoomScreen() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <View style={styles.card}>
+      <ArcadeCard accentBorder="rgba(155, 114, 255, 0.45)" style={{ gap: 13 }}>
         <Text style={styles.kicker}>ENTER LOBBY</Text>
-        <Text style={styles.title}>Your Friends Are Waiting.</Text>
+        <Text style={styles.title}>YOUR FRIENDS ARE WAITING.</Text>
         <Text style={styles.sub}>
-          Enter the 6-character room code to jump straight into the match.
+          Enter the room code and jump straight into the chaos.
         </Text>
 
-        <Text style={styles.label}>Room Code</Text>
+        <Text style={styles.label}>ROOM CODE</Text>
         <TextInput
           value={code}
           onChangeText={(txt) => setCode(txt.toUpperCase())}
@@ -106,23 +133,42 @@ export default function JoinRoomScreen() {
         />
 
         <View style={styles.playerBox}>
-          <Pressable onPress={randomizeAvatar}>
-            <AvatarBadge avatarId={avatarId} size="md" />
-          </Pressable>
+          <AvatarBadge avatarId={avatarId} size="md" />
           <View style={{ flex: 1 }}>
-            <Text style={styles.smallLabel}>Your Nickname (tap avatar to shuffle)</Text>
+            <Text style={styles.smallLabel}>YOUR NICKNAME</Text>
             <TextInput
               value={nickname}
               onChangeText={setNickname}
-              placeholder="Enter nickname"
+              placeholder="Your nickname"
               placeholderTextColor={colors.textMuted}
               maxLength={24}
               style={styles.nickInput}
             />
           </View>
+          <Pressable style={styles.shuffleBtn} onPress={randomizeAvatar}>
+            <Ionicons name="shuffle" size={18} color={colors.purple} />
+          </Pressable>
         </View>
 
-        <Text style={styles.label}>Room Password (if locked)</Text>
+        <View style={styles.avatarGrid}>
+          {AVATAR_PRESETS.map((a) => (
+            <Pressable
+              key={a.id}
+              style={[
+                styles.avatarCell,
+                avatarId === a.id && styles.avatarCellActive,
+              ]}
+              onPress={() => {
+                triggerHaptic('light');
+                setAvatarId(a.id);
+              }}
+            >
+              <Text style={{ fontSize: 22 }}>{a.emoji}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <Text style={styles.label}>ROOM PASSWORD (IF LOCKED)</Text>
         <TextInput
           value={password}
           onChangeText={setPassword}
@@ -134,62 +180,37 @@ export default function JoinRoomScreen() {
 
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
-        <Pressable style={styles.submitBtn} onPress={handleJoin}>
-          <Text style={styles.submitBtnText}>
-            {loading ? 'Joining…' : 'Join Party Room →'}
-          </Text>
-        </Pressable>
-      </View>
+        <ArcadeButton
+          label={loading ? 'Joining…' : 'JOIN PARTY ROOM →'}
+          variant="purple"
+          size="lg"
+          fullWidth
+          onPress={handleJoin}
+        />
+      </ArcadeCard>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  content: {
-    padding: 16,
-    paddingBottom: 36,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 12,
-  },
-  kicker: {
-    color: colors.purple,
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 1.3,
-  },
-  title: {
-    color: colors.text,
-    fontSize: 23,
-    fontWeight: '900',
-    marginTop: -4,
-  },
-  sub: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 18,
-  },
+  screen: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: 15, paddingBottom: 38 },
+  kicker: { color: colors.purple, fontSize: 10.5, fontWeight: '900', letterSpacing: 1.3 },
+  title: { color: colors.text, fontSize: 23, fontWeight: '900', marginTop: -4 },
+  sub: { color: colors.textSecondary, fontSize: 13, lineHeight: 18 },
   label: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '800',
-    marginBottom: -4,
+    color: colors.textMuted,
+    fontSize: 10.5,
+    fontWeight: '900',
+    letterSpacing: 1,
+    marginBottom: -5,
   },
   codeInput: {
-    backgroundColor: colors.bgSecondary,
+    backgroundColor: '#131318',
     color: colors.lime,
     paddingVertical: 14,
     borderRadius: 14,
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: colors.purple,
     fontSize: 24,
     fontWeight: '900',
@@ -199,49 +220,49 @@ const styles = StyleSheet.create({
   playerBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 12,
-    borderRadius: 14,
-    backgroundColor: colors.bgSecondary,
+    gap: 11,
+    padding: 11,
+    borderRadius: 13,
+    backgroundColor: '#15151B',
+    borderWidth: 1.5,
+    borderColor: colors.border,
+  },
+  smallLabel: { color: colors.textMuted, fontSize: 9.5, fontWeight: '900', letterSpacing: 1 },
+  nickInput: { color: colors.text, fontSize: 15.5, fontWeight: '800', paddingVertical: 2 },
+  shuffleBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#22212A',
+    alignItems: 'center',
+    justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.border,
   },
-  smallLabel: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '700',
+  avatarGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  avatarCell: {
+    width: '23%',
+    height: 44,
+    borderRadius: 11,
+    backgroundColor: '#15151B',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: colors.border,
   },
-  nickInput: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: '800',
-    paddingVertical: 4,
+  avatarCellActive: {
+    borderColor: colors.orange,
+    backgroundColor: 'rgba(255,101,72,0.16)',
   },
   input: {
-    backgroundColor: colors.bgSecondary,
+    backgroundColor: '#131318',
     color: colors.text,
     paddingHorizontal: 14,
     paddingVertical: 11,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.12)',
     fontSize: 14,
   },
-  errorText: {
-    color: colors.error,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  submitBtn: {
-    backgroundColor: colors.purple,
-    paddingVertical: 15,
-    borderRadius: 13,
-    alignItems: 'center',
-    marginTop: 6,
-  },
-  submitBtnText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '900',
-  },
+  errorText: { color: colors.error, fontSize: 13, fontWeight: '800' },
 });

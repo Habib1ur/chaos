@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GAME_CATALOG, type PartyGameState, type RoomState } from '@chaos/shared';
+import { ArcadeBadge, ArcadeButton, ArcadeCard } from '../arcade/ArcadeUI';
+import { CountdownTimer } from '../arcade/CountdownTimer';
+import { SpinningWheel } from './SpinningWheel';
 import { getChaosSocket } from '../../lib/socket';
-import { CountdownBadge } from '../CountdownBadge';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
 
@@ -19,16 +21,18 @@ export function PartyGameView({ room, state, playerId, isHost }: Props) {
   const hasVoted = Boolean(playerId && state.votedPlayerIds.includes(playerId));
   const [pickedId, setPickedId] = useState<string | null>(null);
 
-  // Two Truths & A Lie inputs
   const [tt1, setTt1] = useState('');
   const [tt2, setTt2] = useState('');
   const [tt3, setTt3] = useState('');
   const [lieIdx, setLieIdx] = useState<0 | 1 | 2>(2);
 
-  // Wheel / Custom Polls inputs
-  const [wheelText, setWheelText] = useState('Take a sip\nTell a secret\nDo 10 pushups\nText your crush');
+  const [wheelText, setWheelText] = useState(() =>
+    room.players.length >= 2
+      ? room.players.map((p) => p.nickname).join('\n')
+      : 'Take a sip\nTell a secret\nDo 10 pushups\nText your crush'
+  );
   const [pollQ, setPollQ] = useState('');
-  const [pollOpts, setPollOpts] = useState('Yes\nNo\nMaybe');
+  const [pollOpts, setPollOpts] = useState('Option A\nOption B\nOption C');
 
   const voteOption = (optionId: string) => {
     setPickedId(optionId);
@@ -70,21 +74,33 @@ export function PartyGameView({ room, state, playerId, isHost }: Props) {
   const totalVotes = Object.values(state.voteCounts).reduce((a, b) => a + b, 0);
   const isStoryteller = state.storytellerId === playerId;
   const storyteller = room.players.find((p) => p.id === state.storytellerId);
+  const myAward = playerId && state.roundPoints ? state.roundPoints[playerId] : null;
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.topRow}>
-        <Text style={styles.roundBadge}>
-          {gameMeta?.name ?? state.gameId} • Round {state.round}/{state.totalRounds}
-        </Text>
-        <CountdownBadge endsAt={state.endsAt} />
+        <ArcadeBadge
+          label={`${gameMeta?.name ?? state.gameId} • R${state.round}/${state.totalRounds}`}
+          color={colors.orange}
+          bg="rgba(255,101,72,0.16)"
+        />
       </View>
 
-      <View style={styles.card}>
+      <CountdownTimer endsAt={state.endsAt} totalSeconds={room.settings.timerSeconds || 45} />
+
+      <ArcadeCard style={{ gap: 14 }}>
         <Text style={styles.promptText}>{state.promptText}</Text>
         {state.subText ? <Text style={styles.subText}>{state.subText}</Text> : null}
 
-        {/* Prompt / Setup phase for Two Truths, Random Wheel, Custom Polls */}
+        {myAward && myAward.points > 0 && (
+          <View style={styles.awardPill}>
+            <Text style={styles.awardText}>
+              ⚡ +{myAward.points} pts {myAward.label ? `• ${myAward.label}` : ''}
+            </Text>
+          </View>
+        )}
+
+        {/* Two Truths & A Lie Setup */}
         {state.phase === 'prompt' && state.gameId === 'two-truths-lie' && (
           <View style={{ gap: 10 }}>
             {isStoryteller ? (
@@ -118,169 +134,192 @@ export function PartyGameView({ room, state, playerId, isHost }: Props) {
                     </Pressable>
                   </View>
                 ))}
-                <Pressable style={styles.primaryBtn} onPress={submitTwoTruths}>
-                  <Text style={styles.primaryBtnText}>Lock In Statements →</Text>
-                </Pressable>
+                <ArcadeButton
+                  label="Lock In Statements →"
+                  fullWidth
+                  onPress={submitTwoTruths}
+                />
               </>
             ) : (
               <Text style={styles.waitNote}>
-                Waiting for {storyteller?.nickname ?? 'the storyteller'} to write 2 truths & 1 lie…
+                Waiting for {storyteller?.nickname ?? 'the storyteller'} to write 2 truths &amp; 1 lie…
               </Text>
             )}
           </View>
         )}
 
-        {state.phase === 'prompt' && state.gameId === 'random-wheel' && isHost && (
-          <View style={{ gap: 10 }}>
-            <Text style={styles.subText}>Wheel slices (one per line):</Text>
-            <TextInput
-              value={wheelText}
-              onChangeText={setWheelText}
-              multiline
-              style={[styles.input, { minHeight: 90 }]}
-            />
-            <Pressable style={styles.primaryBtn} onPress={submitWheel}>
-              <Text style={styles.primaryBtnText}>🎡 Spin the Wheel!</Text>
-            </Pressable>
-          </View>
+        {/* Random Wheel Setup */}
+        {state.phase === 'prompt' && state.gameId === 'random-wheel' && (
+          isHost ? (
+            <View style={{ gap: 10 }}>
+              <Text style={styles.subText}>Wheel slices (one per line, 2–12):</Text>
+              <TextInput
+                value={wheelText}
+                onChangeText={setWheelText}
+                multiline
+                style={[styles.input, { minHeight: 100 }]}
+              />
+              <ArcadeButton
+                label="🎡 Spin the Wheel!"
+                fullWidth
+                onPress={submitWheel}
+              />
+            </View>
+          ) : (
+            <Text style={styles.waitNote}>Host is loading the wheel of fate…</Text>
+          )
         )}
 
-        {state.phase === 'prompt' && state.gameId === 'custom-polls' && isHost && (
-          <View style={{ gap: 10 }}>
-            <TextInput
-              value={pollQ}
-              onChangeText={setPollQ}
-              placeholder="Ask the room anything…"
-              placeholderTextColor={colors.textMuted}
-              style={styles.input}
-            />
-            <TextInput
-              value={pollOpts}
-              onChangeText={setPollOpts}
-              multiline
-              placeholder="Options (one per line)"
-              placeholderTextColor={colors.textMuted}
-              style={[styles.input, { minHeight: 80 }]}
-            />
-            <Pressable style={styles.primaryBtn} onPress={submitPoll}>
-              <Text style={styles.primaryBtnText}>Launch Live Poll →</Text>
-            </Pressable>
-          </View>
+        {/* Custom Polls Setup */}
+        {state.phase === 'prompt' && state.gameId === 'custom-polls' && (
+          isHost ? (
+            <View style={{ gap: 10 }}>
+              <TextInput
+                value={pollQ}
+                onChangeText={setPollQ}
+                placeholder="Ask the room anything…"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+              <TextInput
+                value={pollOpts}
+                onChangeText={setPollOpts}
+                multiline
+                placeholder="Options (one per line)"
+                placeholderTextColor={colors.textMuted}
+                style={[styles.input, { minHeight: 84 }]}
+              />
+              <ArcadeButton
+                label="Launch Live Poll →"
+                fullWidth
+                onPress={submitPoll}
+              />
+            </View>
+          ) : (
+            <Text style={styles.waitNote}>Host is creating a custom poll…</Text>
+          )
         )}
 
-        {/* Voting & Reveal Options */}
-        {(state.phase === 'voting' || state.phase === 'reveal') && (
-          <View style={styles.optionsList}>
-            {state.options.map((opt, idx) => {
-              const count = state.voteCounts[opt.id] ?? 0;
-              const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
-              const isWinner =
-                state.winnerOptionId === opt.id ||
-                state.correctOptionId === opt.id ||
-                state.wheelWinnerIndex === idx;
-              const selected = pickedId === opt.id;
+        {/* Animated Spinning Wheel Reveal */}
+        {state.gameId === 'random-wheel' && state.phase === 'reveal' ? (
+          <SpinningWheel
+            options={state.options}
+            winnerIndex={state.wheelWinnerIndex}
+          />
+        ) : (
+          (state.phase === 'voting' || state.phase === 'reveal') && (
+            <View style={styles.optionsList}>
+              {state.options.map((opt, idx) => {
+                const count = state.voteCounts[opt.id] ?? 0;
+                const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+                const isWinner =
+                  state.winnerOptionId === opt.id ||
+                  state.correctOptionId === opt.id;
+                const selected = pickedId === opt.id;
+                const isWyr = state.gameId === 'would-you-rather';
+                const wyrAccent =
+                  isWyr && idx === 0
+                    ? 'rgba(255,101,72,0.16)'
+                    : isWyr && idx === 1
+                      ? 'rgba(155,114,255,0.16)'
+                      : '#15151B';
 
-              return (
-                <Pressable
-                  key={opt.id}
-                  disabled={state.phase !== 'voting' || hasVoted}
-                  style={[
-                    styles.optCard,
-                    selected && styles.optSelected,
-                    state.phase === 'reveal' && isWinner && styles.optWinner,
-                  ]}
-                  onPress={() => voteOption(opt.id)}
-                >
-                  <View style={styles.optRow}>
-                    <Text style={styles.optLabel}>
-                      {state.phase === 'reveal' && isWinner ? '🏆 ' : ''}
-                      {opt.label}
-                    </Text>
-                    {state.phase === 'reveal' && (
-                      <Text style={styles.optPct}>
-                        {count} ({pct}%)
+                return (
+                  <Pressable
+                    key={opt.id}
+                    disabled={state.phase !== 'voting' || hasVoted}
+                    style={[
+                      styles.optCard,
+                      { backgroundColor: wyrAccent },
+                      isWyr && idx === 0 && { borderColor: 'rgba(255,101,72,0.45)' },
+                      isWyr && idx === 1 && { borderColor: 'rgba(155,114,255,0.45)' },
+                      selected && styles.optSelected,
+                      state.phase === 'reveal' && isWinner && styles.optWinner,
+                    ]}
+                    onPress={() => voteOption(opt.id)}
+                  >
+                    <View style={styles.optRow}>
+                      <Text style={styles.optLabel}>
+                        {state.phase === 'reveal' && isWinner ? '🏆 ' : ''}
+                        {opt.label}
                       </Text>
-                    )}
-                  </View>
-                  {state.phase === 'reveal' && (
-                    <View style={styles.barTrack}>
-                      <View style={[styles.barFill, { width: `${pct}%` }]} />
+                      {state.phase === 'reveal' && (
+                        <Text style={styles.optPct}>
+                          {count} ({pct}%)
+                        </Text>
+                      )}
                     </View>
-                  )}
-                </Pressable>
-              );
-            })}
-          </View>
+                    {state.phase === 'reveal' && (
+                      <View style={styles.barTrack}>
+                        <View
+                          style={[
+                            styles.barFill,
+                            {
+                              width: `${pct}%`,
+                              backgroundColor: isWinner ? colors.lime : colors.orange,
+                            },
+                          ]}
+                        />
+                      </View>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
+          )
         )}
 
         {state.phase === 'voting' && (
           <Text style={styles.voteMeta}>
-            {state.votedPlayerIds.length} / {room.players.length} voted
+            {state.votedPlayerIds.length} / {room.players.length} locked in
           </Text>
         )}
 
         {isHost && state.phase === 'voting' && (
-          <Pressable
-            style={styles.secondaryBtn}
+          <ArcadeButton
+            label="Reveal Results →"
+            variant="secondary"
+            fullWidth
             onPress={() => socket.emit('game:action', { action: 'reveal' })}
-          >
-            <Text style={styles.secondaryBtnText}>Reveal Results →</Text>
-          </Pressable>
+          />
         )}
 
         {isHost && state.phase === 'reveal' && (
-          <Pressable
-            style={styles.primaryBtn}
+          <ArcadeButton
+            label="Next Round →"
+            fullWidth
             onPress={() => socket.emit('game:action', { action: 'next-round' })}
-          >
-            <Text style={styles.primaryBtnText}>Next Round →</Text>
-          </Pressable>
+          />
         )}
-      </View>
+      </ArcadeCard>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 14, paddingBottom: 32 },
-  topRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  roundBadge: {
-    color: colors.orange,
-    fontSize: 12,
-    fontWeight: '800',
-    backgroundColor: colors.surface,
-    paddingHorizontal: 12,
+  container: { padding: 15, gap: 12, paddingBottom: 32 },
+  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  promptText: { color: colors.text, fontSize: 21, fontWeight: '900', lineHeight: 28 },
+  subText: { color: colors.textSecondary, fontSize: 13 },
+  awardPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(197,243,106,0.16)',
+    borderWidth: 1,
+    borderColor: colors.lime,
+    paddingHorizontal: 11,
     paddingVertical: 5,
     borderRadius: 999,
   },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 14,
-  },
-  promptText: {
-    color: colors.text,
-    fontSize: 20,
-    fontWeight: '900',
-    lineHeight: 27,
-  },
-  subText: { color: colors.textSecondary, fontSize: 13 },
+  awardText: { color: colors.lime, fontSize: 12, fontWeight: '900' },
   ttRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   input: {
-    backgroundColor: colors.bgSecondary,
+    backgroundColor: '#131318',
     color: colors.text,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 11,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.12)',
     fontSize: 14,
     textAlignVertical: 'top',
   },
@@ -288,23 +327,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 10,
-    backgroundColor: colors.surfaceSecondary,
+    backgroundColor: '#22212A',
   },
   lieChipActive: { backgroundColor: colors.error },
-  lieChipText: { color: '#fff', fontWeight: '800', fontSize: 12 },
+  lieChipText: { color: '#fff', fontWeight: '900', fontSize: 12 },
   optionsList: { gap: 10 },
   optCard: {
-    backgroundColor: colors.bgSecondary,
     padding: 14,
-    borderRadius: 13,
-    borderWidth: 1.5,
+    borderRadius: 14,
+    borderWidth: 2,
     borderColor: colors.border,
+    borderBottomWidth: 5,
+    borderBottomColor: '#09090C',
     gap: 8,
   },
   optSelected: { borderColor: colors.orange },
   optWinner: {
     borderColor: colors.lime,
-    backgroundColor: 'rgba(197, 243, 106, 0.13)',
+    backgroundColor: 'rgba(197, 243, 106, 0.14)',
   },
   optRow: {
     flexDirection: 'row',
@@ -312,34 +352,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  optLabel: { color: colors.text, fontSize: 15, fontWeight: '800', flex: 1 },
+  optLabel: { color: colors.text, fontSize: 15.5, fontWeight: '900', flex: 1 },
   optPct: { color: colors.lime, fontSize: 13, fontWeight: '900' },
   barTrack: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.surfaceSecondary,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#101014',
     overflow: 'hidden',
   },
-  barFill: {
-    height: '100%',
-    backgroundColor: colors.orange,
-  },
-  voteMeta: { color: colors.textSecondary, fontSize: 12, textAlign: 'center' },
+  barFill: { height: '100%' },
+  voteMeta: { color: colors.textSecondary, fontSize: 12, textAlign: 'center', fontWeight: '700' },
   waitNote: { color: colors.textSecondary, fontSize: 13 },
-  primaryBtn: {
-    backgroundColor: colors.orange,
-    paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  primaryBtnText: { color: '#fff', fontWeight: '900', fontSize: 14 },
-  secondaryBtn: {
-    backgroundColor: colors.surfaceSecondary,
-    paddingVertical: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  secondaryBtnText: { color: colors.text, fontWeight: '800', fontSize: 13 },
 });

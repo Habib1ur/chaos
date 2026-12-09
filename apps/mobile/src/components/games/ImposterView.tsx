@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { ImposterPrivateState, ImposterState, RoomState } from '@chaos/shared';
-import { getChaosSocket } from '../../lib/socket';
-import { CountdownBadge } from '../CountdownBadge';
+import { ArcadeBadge, ArcadeButton, ArcadeCard } from '../arcade/ArcadeUI';
+import { ConfettiBurst } from '../arcade/ConfettiBurst';
+import { CountdownTimer } from '../arcade/CountdownTimer';
 import { AvatarBadge } from '../AvatarBadge';
+import { getChaosSocket } from '../../lib/socket';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
 
@@ -17,7 +19,8 @@ interface Props {
 
 export function ImposterView({ room, state, priv, playerId, isHost }: Props) {
   const socket = getChaosSocket();
-  const [revealRole, setRevealRole] = useState(true);
+  const [cardFlipped, setCardFlipped] = useState(true);
+  const [peekOpen, setPeekOpen] = useState(false);
   const [clueText, setClueText] = useState('');
   const [selectedVoteId, setSelectedVoteId] = useState<string | null>(null);
   const [finalGuessText, setFinalGuessText] = useState('');
@@ -33,7 +36,6 @@ export function ImposterView({ room, state, priv, playerId, isHost }: Props) {
   );
 
   const emitAction = (action: string, data?: unknown) => {
-    triggerHaptic('medium');
     setError(null);
     socket.emit('game:action', { action, data }, (res) => {
       if (res && !res.ok && res.error) setError(res.error);
@@ -67,14 +69,19 @@ export function ImposterView({ room, state, priv, playerId, isHost }: Props) {
 
   const submitFinalGuess = () => {
     if (!finalGuessText.trim()) return;
-    socket.emit('game:submit', { guess: finalGuessText.trim() }, (res) => {
-      if (res?.ok) {
-        triggerHaptic('success');
-        setFinalGuessText('');
-      } else {
-        setError(res?.error || 'Could not submit guess.');
+    setError(null);
+    socket.emit(
+      'game:action',
+      { action: 'final-guess', data: { guess: finalGuessText.trim() } },
+      (res) => {
+        if (res?.ok) {
+          triggerHaptic('success');
+          setFinalGuessText('');
+        } else {
+          setError(res?.error || 'Could not submit guess.');
+        }
       }
-    });
+    );
   };
 
   const votableIds =
@@ -82,358 +89,582 @@ export function ImposterView({ room, state, priv, playerId, isHost }: Props) {
       ? state.tiedPlayerIds
       : state.activePlayerIds;
 
-  return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.topRow}>
-        <Text style={styles.badge}>
-          Category: {state.categoryLabel} • Round {state.round}/{state.totalClueRounds}
-        </Text>
-        <CountdownBadge endsAt={state.endsAt} />
-      </View>
+  const clueRoundsList = Array.from({ length: state.round }, (_, i) => i + 1);
 
-      {/* Secret Role Banner */}
-      {priv && state.phase !== 'RESULTS_PHASE' && (
-        <Pressable
-          style={[
-            styles.roleCard,
-            priv.role === 'imposter' ? styles.roleImposter : styles.roleInnocent,
-          ]}
-          onPress={() => setRevealRole((r) => !r)}
-        >
-          <View style={{ flex: 1 }}>
-            <Text style={styles.roleKicker}>
-              SECRET IDENTITY (TAP TO {revealRole ? 'HIDE' : 'PEEK'})
+  return (
+    <View style={{ flex: 1 }}>
+      {state.phase === 'RESULTS_PHASE' && <ConfettiBurst trigger />}
+
+      <ScrollView contentContainerStyle={styles.container}>
+        <View style={styles.topRow}>
+          <ArcadeBadge
+            label={`${state.categoryLabel} • R${state.round}/${state.totalClueRounds}`}
+            color={colors.purple}
+          />
+          {priv &&
+            state.phase !== 'ROLE_ASSIGNMENT' &&
+            state.phase !== 'RESULTS_PHASE' && (
+              <Pressable
+                style={[
+                  styles.peekPill,
+                  peekOpen &&
+                    (priv.role === 'imposter'
+                      ? styles.peekImposter
+                      : styles.peekInnocent),
+                ]}
+                onPress={() => {
+                  triggerHaptic('light');
+                  setPeekOpen((p) => !p);
+                }}
+              >
+                <Text style={styles.peekText}>
+                  {peekOpen
+                    ? priv.role === 'imposter'
+                      ? '🕵️ IMPOSTER (No Word)'
+                      : `🔑 "${priv.secretWord ?? '???'}"`
+                    : '👁️ Tap to Peek Role'}
+                </Text>
+              </Pressable>
+            )}
+        </View>
+
+        <CountdownTimer endsAt={state.endsAt} totalSeconds={35} />
+
+        {isEliminated && state.phase !== 'RESULTS_PHASE' && (
+          <View style={styles.elimWarning}>
+            <Text style={styles.elimWarningText}>
+              👻 You were ejected! Stay quiet so you don&apos;t spoil the secret word.
             </Text>
-            {revealRole ? (
-              <Text style={styles.roleTitle}>
-                {priv.role === 'imposter'
-                  ? '🕵️ YOU ARE THE IMPOSTER — BLUFF!'
-                  : `🔑 SECRET WORD: ${priv.secretWord ?? '???'}`}
+          </View>
+        )}
+
+        {/* PHASE 1: ROLE ASSIGNMENT */}
+        {state.phase === 'ROLE_ASSIGNMENT' && (
+          <ArcadeCard style={{ gap: 13 }}>
+            <Text style={styles.title}>Memorize Your Secret Identity</Text>
+            <Text style={styles.sub}>
+              Tap your dossier card to flip/hide it from prying eyes nearby!
+            </Text>
+
+            {priv && (
+              <Pressable
+                style={[
+                  styles.secretDossier,
+                  cardFlipped
+                    ? priv.role === 'imposter'
+                      ? styles.dossierImposter
+                      : styles.dossierInnocent
+                    : styles.dossierCovered,
+                ]}
+                onPress={() => {
+                  triggerHaptic('light');
+                  setCardFlipped((f) => !f);
+                }}
+              >
+                {cardFlipped ? (
+                  <>
+                    <Text style={styles.dossierEmoji}>
+                      {priv.role === 'imposter' ? '🕵️‍♂️' : '🔑'}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.dossierRole,
+                        {
+                          color:
+                            priv.role === 'imposter' ? colors.error : colors.lime,
+                        },
+                      ]}
+                    >
+                      {priv.role === 'imposter'
+                        ? 'YOU ARE THE IMPOSTER'
+                        : 'YOU ARE INNOCENT'}
+                    </Text>
+                    <Text style={styles.dossierWord}>
+                      {priv.role === 'imposter'
+                        ? `Category: ${state.categoryLabel} — Blend in!`
+                        : `Secret Word: ${priv.secretWord ?? '???'}`}
+                    </Text>
+                    <Text style={styles.tapHint}>(Tap to conceal card)</Text>
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.dossierEmoji}>🔒</Text>
+                    <Text style={styles.dossierWord}>TOP SECRET DOSSIER</Text>
+                    <Text style={styles.tapHint}>(Tap to reveal)</Text>
+                  </>
+                )}
+              </Pressable>
+            )}
+
+            {priv?.confirmed ||
+            (playerId && state.confirmedPlayerIds.includes(playerId)) ? (
+              <Text style={styles.doneText}>
+                ✓ Locked in ({state.confirmedPlayerIds.length}/
+                {state.activePlayerIds.length} ready)
               </Text>
             ) : (
-              <Text style={styles.roleHidden}>•••••••••••• (Hidden)</Text>
+              <ArcadeButton
+                label="I Memorized My Role →"
+                size="lg"
+                fullWidth
+                onPress={() => emitAction('confirm-role')}
+              />
             )}
-          </View>
-        </Pressable>
-      )}
+          </ArcadeCard>
+        )}
 
-      {/* ROLE ASSIGNMENT */}
-      {state.phase === 'ROLE_ASSIGNMENT' && (
-        <View style={styles.card}>
-          <Text style={styles.title}>Memorize Your Secret Card</Text>
-          <Text style={styles.sub}>
-            Innocents share the same secret word. The Imposter only sees the category ({state.categoryLabel}) and must blend in!
-          </Text>
-          {priv?.confirmed ||
-          (playerId && state.confirmedPlayerIds.includes(playerId)) ? (
-            <Text style={styles.doneText}>
-              ✓ Ready ({state.confirmedPlayerIds.length}/{state.activePlayerIds.length})
+        {/* PHASE 2: CLUE PHASE */}
+        {state.phase === 'CLUE_PHASE' && (
+          <ArcadeCard style={{ gap: 12 }}>
+            <Text style={styles.title}>
+              {isMyClueTurn
+                ? '🎤 Your Turn! Drop a One-Word Clue'
+                : `Waiting for ${activeSpeaker?.nickname ?? 'player'}'s clue…`}
             </Text>
-          ) : (
-            <Pressable
-              style={styles.primaryBtn}
-              onPress={() => emitAction('confirm-role')}
+
+            {/* Numbered Turn Order Strip */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 6 }}
             >
-              <Text style={styles.primaryBtnText}>I Got My Role →</Text>
-            </Pressable>
-          )}
-        </View>
-      )}
+              {state.turnOrder.map((pid, idx) => {
+                const pl = room.players.find((p) => p.id === pid);
+                if (!pl) return null;
+                const current = idx === state.currentTurnIndex;
+                const done = idx < state.currentTurnIndex;
+                return (
+                  <View
+                    key={pid}
+                    style={[
+                      styles.turnChip,
+                      current && styles.turnChipActive,
+                      done && { opacity: 0.55 },
+                    ]}
+                  >
+                    <Text style={styles.turnChipText}>
+                      {idx + 1}. {pl.nickname}
+                    </Text>
+                  </View>
+                );
+              })}
+            </ScrollView>
 
-      {/* CLUE PHASE */}
-      {state.phase === 'CLUE_PHASE' && (
-        <View style={styles.card}>
-          <Text style={styles.title}>
-            {isMyClueTurn
-              ? '🎤 Your Turn! Give a One-Word Clue'
-              : `Waiting for ${activeSpeaker?.nickname ?? 'player'}'s clue…`}
-          </Text>
-          <Text style={styles.sub}>
-            Be subtle enough that the Imposter can't guess the secret word, but clear enough that Innocents trust you!
-          </Text>
-
-          {isMyClueTurn && !isEliminated && (
-            state.clueMode === 'voice' ? (
-              <Pressable
-                style={styles.primaryBtn}
-                onPress={() => emitAction('finish-clue-turn')}
-              >
-                <Text style={styles.primaryBtnText}>Done Speaking Clue →</Text>
-              </Pressable>
-            ) : (
-              <View style={styles.clueInputRow}>
-                <TextInput
-                  value={clueText}
-                  onChangeText={setClueText}
-                  placeholder="Type your clue…"
-                  placeholderTextColor={colors.textMuted}
-                  maxLength={40}
-                  style={styles.input}
+            {isMyClueTurn && !isEliminated && (
+              state.clueMode === 'voice' ? (
+                <ArcadeButton
+                  label="Done Speaking Clue →"
+                  variant="lime"
+                  fullWidth
+                  onPress={() => emitAction('finish-clue-turn')}
                 />
-                <Pressable style={styles.sendBtn} onPress={submitClue}>
-                  <Text style={styles.sendBtnText}>Send</Text>
-                </Pressable>
-              </View>
-            )
-          )}
-        </View>
-      )}
+              ) : (
+                <View style={styles.clueInputRow}>
+                  <TextInput
+                    value={clueText}
+                    onChangeText={setClueText}
+                    onSubmitEditing={submitClue}
+                    placeholder="Type 1 subtle clue…"
+                    placeholderTextColor={colors.textMuted}
+                    maxLength={48}
+                    style={styles.input}
+                  />
+                  <ArcadeButton label="Send" onPress={submitClue} />
+                </View>
+              )
+            )}
 
-      {/* DISCUSSION PHASE */}
-      {state.phase === 'DISCUSSION_PHASE' && (
-        <View style={styles.card}>
-          <Text style={styles.title}>🗣️ Discussion Time!</Text>
-          <Text style={styles.sub}>
-            Review every clue below and debate in voice or chat before voting.
-          </Text>
-          {isHost && (
-            <Pressable
-              style={styles.primaryBtn}
-              onPress={() => emitAction('proceed-to-vote')}
-            >
-              <Text style={styles.primaryBtnText}>Start Voting Now →</Text>
-            </Pressable>
-          )}
-        </View>
-      )}
+            {isHost && state.clueMode === 'voice' && !isMyClueTurn && (
+              <ArcadeButton
+                label="Host: Advance Speaker →"
+                variant="secondary"
+                size="sm"
+                onPress={() => emitAction('finish-clue-turn')}
+              />
+            )}
+          </ArcadeCard>
+        )}
 
-      {/* VOTING / REVOTE PHASE */}
-      {(state.phase === 'VOTING_PHASE' || state.phase === 'REVOTE_PHASE') && (
-        <View style={styles.card}>
-          <Text style={styles.title}>
-            {state.phase === 'REVOTE_PHASE'
-              ? '⚖️ Tiebreaker Revote!'
-              : '🗳️ Vote Out the Imposter'}
-          </Text>
-          {isEliminated ? (
-            <Text style={styles.sub}>You are eliminated and watching as a spectator.</Text>
-          ) : hasVoted ? (
-            <Text style={styles.doneText}>
-              ✓ Vote locked in ({state.votedPlayerIds.length}/{state.activePlayerIds.length})
+        {/* PHASE 3: DISCUSSION */}
+        {state.phase === 'DISCUSSION_PHASE' && (
+          <ArcadeCard style={{ gap: 12 }}>
+            <Text style={styles.title}>🗣️ Interrogation &amp; Debate!</Text>
+            <Text style={styles.sub}>
+              Inspect every clue below and expose who&apos;s faking it before the vote opens!
             </Text>
-          ) : (
-            <>
-              <View style={{ gap: 8 }}>
-                {votableIds
-                  .filter((id) => id !== playerId)
-                  .map((id) => {
-                    const pl = room.players.find((p) => p.id === id);
-                    if (!pl) return null;
-                    const active = selectedVoteId === id;
-                    return (
-                      <Pressable
-                        key={id}
-                        style={[styles.suspectRow, active && styles.suspectActive]}
-                        onPress={() => setSelectedVoteId(id)}
-                      >
-                        <AvatarBadge avatarId={pl.avatarId} size="sm" />
-                        <Text style={styles.suspectName}>{pl.nickname}</Text>
-                      </Pressable>
-                    );
-                  })}
-              </View>
-              <Pressable
-                style={[styles.primaryBtn, !selectedVoteId && { opacity: 0.5 }]}
-                disabled={!selectedVoteId}
-                onPress={submitVote}
-              >
-                <Text style={styles.primaryBtnText}>Confirm Vote</Text>
-              </Pressable>
-            </>
-          )}
-        </View>
-      )}
+            {isHost && (
+              <ArcadeButton
+                label="Open Secret Voting Now →"
+                fullWidth
+                onPress={() => emitAction('proceed-to-vote')}
+              />
+            )}
+          </ArcadeCard>
+        )}
 
-      {/* ELIMINATION PHASE */}
-      {state.phase === 'ELIMINATION_PHASE' && state.lastElimination && (
-        <View style={styles.card}>
-          <Text style={styles.title}>
-            🚨 {state.lastElimination.nickname} Was Ejected!
-          </Text>
-          {state.lastElimination.wasImposter !== null && (
+        {/* PHASE 4: VOTING & REVOTE */}
+        {(state.phase === 'VOTING_PHASE' || state.phase === 'REVOTE_PHASE') && (
+          <ArcadeCard style={{ gap: 12 }}>
+            <Text style={styles.title}>
+              {state.phase === 'REVOTE_PHASE'
+                ? '⚖️ Tiebreaker Revote!'
+                : '🗳️ Vote Out the Imposter'}
+            </Text>
+            {isEliminated ? (
+              <Text style={styles.sub}>Spectating live vote…</Text>
+            ) : hasVoted ? (
+              <Text style={styles.doneText}>
+                ✓ Secret ballot cast ({state.votedPlayerIds.length}/
+                {state.activePlayerIds.length})
+              </Text>
+            ) : (
+              <>
+                <View style={{ gap: 8 }}>
+                  {votableIds
+                    .filter((id) => id !== playerId)
+                    .map((id) => {
+                      const pl = room.players.find((p) => p.id === id);
+                      if (!pl) return null;
+                      const active = selectedVoteId === id;
+                      return (
+                        <Pressable
+                          key={id}
+                          style={[styles.suspectRow, active && styles.suspectActive]}
+                          onPress={() => {
+                            triggerHaptic('light');
+                            setSelectedVoteId(id);
+                          }}
+                        >
+                          <AvatarBadge avatarId={pl.avatarId} size="sm" />
+                          <Text style={styles.suspectName}>{pl.nickname}</Text>
+                          {active && (
+                            <Text style={styles.targetTag}>SUSPECT 🎯</Text>
+                          )}
+                        </Pressable>
+                      );
+                    })}
+                </View>
+                <ArcadeButton
+                  label="Lock In Vote"
+                  disabled={!selectedVoteId}
+                  fullWidth
+                  onPress={submitVote}
+                />
+              </>
+            )}
+          </ArcadeCard>
+        )}
+
+        {/* PHASE 5: ELIMINATION */}
+        {state.phase === 'ELIMINATION_PHASE' && (
+          <ArcadeCard style={{ gap: 10, alignItems: 'center', paddingVertical: 18 }}>
+            {state.lastElimination ? (
+              <>
+                <AvatarBadge avatarId={state.lastElimination.avatarId} size="lg" />
+                <Text style={styles.title}>
+                  🚨 {state.lastElimination.nickname} Was Ejected!
+                </Text>
+                {state.lastElimination.wasImposter !== null && (
+                  <Text
+                    style={[
+                      styles.roleRevealText,
+                      {
+                        color: state.lastElimination.wasImposter
+                          ? colors.lime
+                          : colors.error,
+                      },
+                    ]}
+                  >
+                    {state.lastElimination.wasImposter
+                      ? '🎯 Direct Hit — They WERE an Imposter!'
+                      : '😱 Innocent Casualty!'}
+                  </Text>
+                )}
+              </>
+            ) : (
+              <Text style={styles.title}>⚖️ Deadlocked Vote — Nobody Ejected!</Text>
+            )}
+          </ArcadeCard>
+        )}
+
+        {/* PHASE 6: FINAL GUESS */}
+        {state.phase === 'FINAL_GUESS_PHASE' && (
+          <ArcadeCard accentBorder={colors.error} style={{ gap: 12 }}>
+            <Text style={styles.title}>🎯 Imposter&apos;s Last-Second Shot!</Text>
+            {state.finalGuessPlayerId === playerId ? (
+              <>
+                <Text style={styles.sub}>
+                  You were caught! Guess the exact secret word right now to steal the victory:
+                </Text>
+                <View style={styles.clueInputRow}>
+                  <TextInput
+                    value={finalGuessText}
+                    onChangeText={setFinalGuessText}
+                    placeholder="Type the secret word…"
+                    placeholderTextColor={colors.textMuted}
+                    maxLength={40}
+                    style={styles.input}
+                  />
+                  <ArcadeButton label="Steal Win" onPress={submitFinalGuess} />
+                </View>
+              </>
+            ) : (
+              <Text style={styles.sub}>
+                Hold your breath—the caught Imposter gets one shot at guessing the secret word…
+              </Text>
+            )}
+          </ArcadeCard>
+        )}
+
+        {/* PHASE 7: RESULTS PHASE */}
+        {state.phase === 'RESULTS_PHASE' && (
+          <ArcadeCard
+            accentBorder={
+              state.winningTeam === 'imposters' ? colors.error : colors.lime
+            }
+            style={{ gap: 12 }}
+          >
             <Text
               style={[
-                styles.roleRevealText,
+                styles.winHeadline,
                 {
-                  color: state.lastElimination.wasImposter
-                    ? colors.lime
-                    : colors.error,
+                  color:
+                    state.winningTeam === 'imposters' ? colors.error : colors.lime,
                 },
               ]}
             >
-              {state.lastElimination.wasImposter
-                ? '🎯 They WERE an Imposter!'
-                : '😱 They were Innocent!'}
+              🏆 {state.winningTeam === 'imposters' ? 'IMPOSTERS WIN!' : 'INNOCENTS WIN!'}
             </Text>
-          )}
-        </View>
-      )}
-
-      {/* FINAL GUESS PHASE */}
-      {state.phase === 'FINAL_GUESS_PHASE' && (
-        <View style={styles.card}>
-          <Text style={styles.title}>🎯 Last Chance Redemption!</Text>
-          {state.finalGuessPlayerId === playerId ? (
-            <>
-              <Text style={styles.sub}>
-                You were caught! Guess the Innocents' exact secret word to steal the win:
-              </Text>
-              <View style={styles.clueInputRow}>
-                <TextInput
-                  value={finalGuessText}
-                  onChangeText={setFinalGuessText}
-                  placeholder="Guess the secret word…"
-                  placeholderTextColor={colors.textMuted}
-                  style={styles.input}
-                />
-                <Pressable style={styles.sendBtn} onPress={submitFinalGuess}>
-                  <Text style={styles.sendBtnText}>Guess</Text>
-                </Pressable>
-              </View>
-            </>
-          ) : (
-            <Text style={styles.sub}>
-              The caught Imposter is making one final guess at the secret word…
-            </Text>
-          )}
-        </View>
-      )}
-
-      {/* RESULTS PHASE */}
-      {state.phase === 'RESULTS_PHASE' && (
-        <View style={styles.card}>
-          <Text style={styles.title}>
-            🏆 {state.winningTeam === 'imposters' ? 'IMPOSTERS WIN!' : 'INNOCENTS WIN!'}
-          </Text>
-          {state.winReason ? <Text style={styles.sub}>{state.winReason}</Text> : null}
-          {state.secretWord ? (
-            <Text style={styles.doneText}>Secret Word: {state.secretWord}</Text>
-          ) : null}
-        </View>
-      )}
-
-      {/* Clue Log */}
-      {state.clues.length > 0 && (
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Clue Board ({state.clues.length})</Text>
-          {state.clues.map((c) => (
-            <View key={c.id} style={styles.clueRow}>
-              <AvatarBadge avatarId={c.avatarId} size="sm" />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.clueAuthor}>
-                  {c.playerName} • R{c.round}
-                </Text>
-                <Text style={styles.clueVal}>
-                  {c.skipped ? '(Timed out / Skipped)' : c.clue}
+            {state.winReason ? <Text style={styles.sub}>{state.winReason}</Text> : null}
+            {state.secretWord ? (
+              <View style={styles.secretWordBanner}>
+                <Text style={styles.secretWordText}>
+                  🔑 Secret Word: {state.secretWord}
                 </Text>
               </View>
-            </View>
-          ))}
-        </View>
-      )}
+            ) : null}
 
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
-    </ScrollView>
+            {state.revealedRoles && (
+              <View style={{ gap: 7 }}>
+                <Text style={styles.sectionTitle}>TRUE IDENTITIES</Text>
+                {room.players.map((pl) => {
+                  const role = state.revealedRoles?.[pl.id];
+                  if (!role) return null;
+                  return (
+                    <View key={pl.id} style={styles.clueRow}>
+                      <AvatarBadge avatarId={pl.avatarId} size="sm" />
+                      <Text style={[styles.suspectName, { flex: 1 }]}>
+                        {pl.nickname}
+                      </Text>
+                      <ArcadeBadge
+                        label={role}
+                        color={role === 'imposter' ? colors.error : colors.lime}
+                        bg={
+                          role === 'imposter'
+                            ? 'rgba(255,98,106,0.16)'
+                            : 'rgba(197,243,106,0.14)'
+                        }
+                      />
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+
+            {state.awards.length > 0 && (
+              <View style={{ gap: 7 }}>
+                <Text style={styles.sectionTitle}>MATCH AWARDS</Text>
+                {state.awards.map((aw, i) => (
+                  <View key={i} style={styles.awardCard}>
+                    <Text style={styles.awardTitle}>
+                      🏅 {aw.title} — {aw.nickname}
+                    </Text>
+                    <Text style={styles.awardDesc}>{aw.description}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </ArcadeCard>
+        )}
+
+        {/* ROUND-GROUPED PUBLIC CLUE BOARD */}
+        {state.clues.length > 0 && (
+          <ArcadeCard style={{ gap: 10 }}>
+            <Text style={styles.sectionTitle}>
+              PUBLIC CLUE BOARD ({state.clues.length})
+            </Text>
+            {clueRoundsList.map((rnd) => {
+              const items = state.clues.filter((c) => c.round === rnd);
+              if (items.length === 0) return null;
+              return (
+                <View key={rnd} style={{ gap: 6 }}>
+                  <Text style={styles.roundSubHeader}>ROUND {rnd}</Text>
+                  {items.map((c) => (
+                    <View key={c.id} style={styles.clueRow}>
+                      <AvatarBadge avatarId={c.avatarId} size="sm" />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.clueAuthor}>{c.playerName}</Text>
+                        <Text
+                          style={[
+                            styles.clueVal,
+                            c.skipped && {
+                              color: colors.textMuted,
+                              fontStyle: 'italic',
+                            },
+                          ]}
+                        >
+                          {c.skipped ? '(Timed out / Skipped)' : c.clue}
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              );
+            })}
+          </ArcadeCard>
+        )}
+
+        {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 14, paddingBottom: 32 },
+  container: { padding: 15, gap: 12, paddingBottom: 34 },
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
   },
-  badge: {
-    color: colors.purple,
-    fontSize: 12,
-    fontWeight: '800',
-    backgroundColor: colors.surface,
+  peekPill: {
     paddingHorizontal: 11,
     paddingVertical: 5,
     borderRadius: 999,
-  },
-  roleCard: {
-    padding: 15,
-    borderRadius: 16,
+    backgroundColor: '#22212A',
     borderWidth: 1.5,
+    borderColor: colors.border,
   },
-  roleImposter: {
-    backgroundColor: 'rgba(255, 98, 106, 0.16)',
+  peekImposter: {
+    borderColor: colors.error,
+    backgroundColor: 'rgba(255,98,106,0.18)',
+  },
+  peekInnocent: {
+    borderColor: colors.lime,
+    backgroundColor: 'rgba(197,243,106,0.16)',
+  },
+  peekText: { color: colors.text, fontSize: 11.5, fontWeight: '900' },
+  elimWarning: {
+    backgroundColor: 'rgba(255,98,106,0.16)',
+    borderWidth: 1.5,
+    borderColor: colors.error,
+    padding: 11,
+    borderRadius: 12,
+  },
+  elimWarningText: { color: colors.error, fontSize: 12.5, fontWeight: '800' },
+  secretDossier: {
+    padding: 20,
+    borderRadius: 16,
+    borderWidth: 2,
+    alignItems: 'center',
+    gap: 6,
+  },
+  dossierImposter: {
+    backgroundColor: 'rgba(255, 98, 106, 0.14)',
     borderColor: colors.error,
   },
-  roleInnocent: {
-    backgroundColor: 'rgba(197, 243, 106, 0.14)',
+  dossierInnocent: {
+    backgroundColor: 'rgba(197, 243, 106, 0.12)',
     borderColor: colors.lime,
   },
-  roleKicker: {
-    color: colors.textSecondary,
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 1.2,
+  dossierCovered: {
+    backgroundColor: '#15151B',
+    borderColor: colors.purple,
   },
-  roleTitle: { color: colors.text, fontSize: 17, fontWeight: '900', marginTop: 4 },
-  roleHidden: { color: colors.textMuted, fontSize: 16, fontWeight: '800', marginTop: 4 },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    padding: 16,
+  dossierEmoji: { fontSize: 34 },
+  dossierRole: { fontSize: 18, fontWeight: '900', letterSpacing: 0.8 },
+  dossierWord: { color: colors.text, fontSize: 16.5, fontWeight: '900', textAlign: 'center' },
+  tapHint: { color: colors.textMuted, fontSize: 11, fontWeight: '700', marginTop: 2 },
+  title: { color: colors.text, fontSize: 18.5, fontWeight: '900' },
+  sub: { color: colors.textSecondary, fontSize: 13, lineHeight: 18 },
+  turnChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 9,
+    backgroundColor: '#15151B',
     borderWidth: 1,
     borderColor: colors.border,
-    gap: 12,
   },
-  title: { color: colors.text, fontSize: 18, fontWeight: '900' },
-  sub: { color: colors.textSecondary, fontSize: 13, lineHeight: 18 },
-  sectionTitle: { color: colors.textSecondary, fontSize: 12, fontWeight: '800' },
-  clueInputRow: { flexDirection: 'row', gap: 8 },
+  turnChipActive: {
+    backgroundColor: 'rgba(255,101,72,0.2)',
+    borderColor: colors.orange,
+  },
+  turnChipText: { color: colors.text, fontSize: 12, fontWeight: '800' },
+  clueInputRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   input: {
     flex: 1,
-    backgroundColor: colors.bgSecondary,
+    backgroundColor: '#131318',
     color: colors.text,
     paddingHorizontal: 13,
     paddingVertical: 11,
     borderRadius: 11,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.12)',
     fontSize: 14,
   },
-  sendBtn: {
-    backgroundColor: colors.orange,
-    paddingHorizontal: 18,
-    justifyContent: 'center',
-    borderRadius: 11,
-  },
-  sendBtnText: { color: '#fff', fontWeight: '900', fontSize: 14 },
   suspectRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     padding: 11,
     borderRadius: 12,
-    backgroundColor: colors.surfaceSecondary,
+    backgroundColor: '#15151B',
     borderWidth: 1.5,
-    borderColor: 'transparent',
+    borderColor: colors.border,
   },
-  suspectActive: { borderColor: colors.orange },
-  suspectName: { color: colors.text, fontWeight: '800', fontSize: 14 },
+  suspectActive: {
+    borderColor: colors.orange,
+    backgroundColor: 'rgba(255,101,72,0.15)',
+  },
+  suspectName: { color: colors.text, fontWeight: '900', fontSize: 14, flex: 1 },
+  targetTag: { color: colors.orange, fontSize: 11, fontWeight: '900' },
   roleRevealText: { fontSize: 16, fontWeight: '900' },
+  winHeadline: { fontSize: 22, fontWeight: '900' },
+  secretWordBanner: {
+    backgroundColor: '#15151B',
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.lime,
+  },
+  secretWordText: { color: colors.lime, fontSize: 16, fontWeight: '900' },
+  sectionTitle: {
+    color: colors.textMuted,
+    fontSize: 10.5,
+    fontWeight: '900',
+    letterSpacing: 1.1,
+  },
+  roundSubHeader: { color: colors.purple, fontSize: 11, fontWeight: '900' },
   clueRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     padding: 9,
     borderRadius: 11,
-    backgroundColor: colors.bgSecondary,
+    backgroundColor: '#15151B',
   },
-  clueAuthor: { color: colors.textSecondary, fontSize: 11, fontWeight: '700' },
-  clueVal: { color: colors.text, fontSize: 15, fontWeight: '800' },
-  primaryBtn: {
-    backgroundColor: colors.orange,
-    paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: 'center',
+  clueAuthor: { color: colors.textSecondary, fontSize: 11, fontWeight: '800' },
+  clueVal: { color: colors.text, fontSize: 15, fontWeight: '900' },
+  awardCard: {
+    backgroundColor: '#15151B',
+    padding: 10,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  primaryBtnText: { color: '#fff', fontWeight: '900', fontSize: 14 },
-  doneText: { color: colors.lime, fontWeight: '800', fontSize: 14 },
-  errorText: { color: colors.error, fontWeight: '700', fontSize: 13, textAlign: 'center' },
+  awardTitle: { color: colors.orange, fontSize: 13, fontWeight: '900' },
+  awardDesc: { color: colors.textSecondary, fontSize: 12, marginTop: 2 },
+  doneText: { color: colors.lime, fontWeight: '900', fontSize: 14 },
+  errorText: { color: colors.error, fontWeight: '800', fontSize: 13, textAlign: 'center' },
 });

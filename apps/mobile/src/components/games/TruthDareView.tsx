@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { RoomState, TruthDareState } from '@chaos/shared';
-import { getChaosSocket } from '../../lib/socket';
-import { CountdownBadge } from '../CountdownBadge';
+import { ArcadeBadge, ArcadeButton, ArcadeCard } from '../arcade/ArcadeUI';
+import { CountdownTimer } from '../arcade/CountdownTimer';
 import { AvatarBadge } from '../AvatarBadge';
+import { CUSTOM_DECK_STORAGE_KEY, type CustomDeckItem } from '../../app/decks';
+import { getStoredItem } from '../../lib/storage';
+import { getChaosSocket } from '../../lib/socket';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
 
@@ -23,25 +26,39 @@ export function TruthDareView({ room, state, playerId, isHost }: Props) {
   const [customOpen, setCustomOpen] = useState(false);
   const [customType, setCustomType] = useState<'truth' | 'dare'>('truth');
   const [customText, setCustomText] = useState('');
+  const [savedDeck, setSavedDeck] = useState<CustomDeckItem[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  useEffect(() => {
+    void getStoredItem(CUSTOM_DECK_STORAGE_KEY).then((raw) => {
+      if (!raw) return;
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setSavedDeck(parsed);
+      } catch {
+        // ignore
+      }
+    });
+  }, []);
+
   const emitAction = (action: string, data?: unknown) => {
-    triggerHaptic('medium');
     socket.emit('game:action', { action, data }, (res) => {
       if (res && !res.ok && res.error) setFeedback(res.error);
     });
   };
 
-  const submitPrompt = () => {
-    if (customText.trim().length < 5) {
+  const submitPrompt = (typeOverride?: 'truth' | 'dare', textOverride?: string) => {
+    const finalType = typeOverride ?? customType;
+    const finalText = (textOverride ?? customText).trim();
+    if (finalText.length < 5) {
       setFeedback('Prompt must be at least 5 characters.');
       return;
     }
     socket.emit(
       'game:submit',
       {
-        type: customType,
-        text: customText.trim(),
+        type: finalType,
+        text: finalText,
         category: 'funny',
         intensity: room.settings.intensity,
         anonymous: true,
@@ -49,9 +66,8 @@ export function TruthDareView({ room, state, playerId, isHost }: Props) {
       (res) => {
         if (res?.ok) {
           triggerHaptic('success');
-          setCustomText('');
-          setCustomOpen(false);
-          setFeedback('Prompt added to the deck!');
+          if (!textOverride) setCustomText('');
+          setFeedback('✓ Prompt tossed into the room deck!');
         } else {
           setFeedback(res?.error || 'Could not submit prompt.');
         }
@@ -65,20 +81,22 @@ export function TruthDareView({ room, state, playerId, isHost }: Props) {
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.headerRow}>
-        <Text style={styles.roundPill}>
-          Round {state.round} / {state.totalRounds}
-        </Text>
-        <CountdownBadge endsAt={state.endsAt} />
+        <ArcadeBadge
+          label={`Classic Truth or Dare • R${state.round}/${state.totalRounds}`}
+          color={colors.orange}
+          bg="rgba(255,101,72,0.16)"
+        />
       </View>
 
-      {/* Active Player Spotlight */}
-      <View style={styles.card}>
+      <CountdownTimer endsAt={state.endsAt} totalSeconds={room.settings.timerSeconds || 45} />
+
+      <ArcadeCard style={{ gap: 14 }}>
         {activePlayer && (
           <View style={styles.spotlightRow}>
             <AvatarBadge avatarId={activePlayer.avatarId} size="md" />
             <View style={{ flex: 1 }}>
               <Text style={styles.kicker}>
-                {isMyTurn ? "IT'S YOUR TURN!" : 'IN THE HOT SEAT'}
+                {isMyTurn ? "⚡ IT'S YOUR TURN!" : '🎯 IN THE HOT SEAT'}
               </Text>
               <Text style={styles.playerName}>{activePlayer.nickname}</Text>
             </View>
@@ -86,32 +104,32 @@ export function TruthDareView({ room, state, playerId, isHost }: Props) {
         )}
 
         {state.phase === 'selecting-player' && (
-          <Text style={styles.phaseText}>Spinning up the next victim…</Text>
+          <Text style={styles.phaseText}>Spinning up the next challenger…</Text>
         )}
 
         {state.phase === 'choosing-type' && (
-          <View style={styles.choiceWrap}>
+          <View style={{ gap: 14 }}>
             <Text style={styles.promptTitle}>
               {isMyTurn
-                ? 'Pick your fate: Truth or Dare?'
-                : `Waiting for ${activePlayer?.nickname ?? 'player'} to choose…`}
+                ? 'Choose your fate: Truth or Dare?'
+                : `Waiting for ${activePlayer?.nickname ?? 'player'} to pick…`}
             </Text>
             {canAct && (
               <View style={styles.choiceBtns}>
-                <Pressable
-                  style={[styles.choiceBtn, { backgroundColor: colors.blue }]}
+                <ArcadeButton
+                  label="🗣️ TRUTH (+10)"
+                  variant="purple"
+                  size="lg"
+                  style={{ flex: 1, paddingVertical: 20 }}
                   onPress={() => emitAction('choose-type', { choice: 'truth' })}
-                >
-                  <Text style={styles.choiceEmoji}>🗣️</Text>
-                  <Text style={styles.choiceLabel}>TRUTH</Text>
-                </Pressable>
-                <Pressable
-                  style={[styles.choiceBtn, { backgroundColor: colors.orange }]}
+                />
+                <ArcadeButton
+                  label="🔥 DARE (+15)"
+                  variant="primary"
+                  size="lg"
+                  style={{ flex: 1, paddingVertical: 20 }}
                   onPress={() => emitAction('choose-type', { choice: 'dare' })}
-                >
-                  <Text style={styles.choiceEmoji}>🔥</Text>
-                  <Text style={styles.choiceLabel}>DARE</Text>
-                </Pressable>
+                />
               </View>
             )}
           </View>
@@ -119,38 +137,45 @@ export function TruthDareView({ room, state, playerId, isHost }: Props) {
 
         {state.phase === 'performing' && state.currentPrompt && (
           <View style={styles.promptBox}>
-            <View style={styles.typeTag}>
-              <Text style={styles.typeTagText}>
-                {state.currentPrompt.type.toUpperCase()} • {state.currentPrompt.intensity}
-              </Text>
-            </View>
+            <ArcadeBadge
+              label={`${state.currentPrompt.type} • ${state.currentPrompt.intensity}`}
+              color={
+                state.currentPrompt.type === 'truth' ? colors.purple : colors.orange
+              }
+              bg={
+                state.currentPrompt.type === 'truth'
+                  ? 'rgba(155,114,255,0.18)'
+                  : 'rgba(255,101,72,0.18)'
+              }
+            />
             <Text style={styles.promptMain}>{state.currentPrompt.text}</Text>
 
             {canAct && (
-              <View style={styles.actionStack}>
-                <Pressable
-                  style={styles.completeBtn}
+              <View style={{ gap: 10 }}>
+                <ArcadeButton
+                  label="✓ Completed!"
+                  variant="lime"
+                  size="lg"
+                  fullWidth
                   onPress={() => emitAction('complete')}
-                >
-                  <Text style={styles.completeBtnText}>✓ Completed!</Text>
-                </Pressable>
+                />
                 <View style={styles.rowBtns}>
                   {room.settings.allowSkip && skipsRemaining > 0 && (
-                    <Pressable
-                      style={styles.secondaryBtn}
+                    <ArcadeButton
+                      label={`Skip (${skipsRemaining} left)`}
+                      variant="secondary"
+                      size="sm"
+                      style={{ flex: 1 }}
                       onPress={() => emitAction('skip')}
-                    >
-                      <Text style={styles.secondaryBtnText}>
-                        Skip ({skipsRemaining} left)
-                      </Text>
-                    </Pressable>
+                    />
                   )}
-                  <Pressable
-                    style={styles.secondaryBtn}
+                  <ArcadeButton
+                    label="Pass / Forfeit"
+                    variant="secondary"
+                    size="sm"
+                    style={{ flex: 1 }}
                     onPress={() => emitAction('pass')}
-                  >
-                    <Text style={styles.secondaryBtnText}>Forfeit / Pass</Text>
-                  </Pressable>
+                  />
                 </View>
               </View>
             )}
@@ -174,23 +199,22 @@ export function TruthDareView({ room, state, playerId, isHost }: Props) {
                 </Text>
               </>
             )}
-            {isHost ? (
-              <Pressable
-                style={styles.primaryBtn}
+            {canAct ? (
+              <ArcadeButton
+                label="Next Round →"
+                fullWidth
                 onPress={() => emitAction('next-round')}
-              >
-                <Text style={styles.primaryBtnText}>Next Round →</Text>
-              </Pressable>
+              />
             ) : (
-              <Text style={styles.waitNote}>Waiting for host…</Text>
+              <Text style={styles.waitNote}>Waiting for next round…</Text>
             )}
           </View>
         )}
-      </View>
+      </ArcadeCard>
 
       {/* Host Moderation Queue */}
       {isHost && state.pendingSubmissions && state.pendingSubmissions.length > 0 && (
-        <View style={styles.card}>
+        <ArcadeCard style={{ gap: 10 }}>
           <Text style={styles.sectionTitle}>
             Pending Player Prompts ({state.pendingSubmissions.length})
           </Text>
@@ -200,52 +224,62 @@ export function TruthDareView({ room, state, playerId, isHost }: Props) {
                 [{item.type.toUpperCase()}] {item.text}
               </Text>
               <View style={styles.rowBtns}>
-                <Pressable
-                  style={styles.approveBtn}
+                <ArcadeButton
+                  label="Approve"
+                  variant="lime"
+                  size="sm"
+                  style={{ flex: 1 }}
                   onPress={() =>
                     emitAction('approve-submission', { submissionId: item.id })
                   }
-                >
-                  <Text style={styles.approveText}>Approve</Text>
-                </Pressable>
-                <Pressable
-                  style={styles.rejectBtn}
+                />
+                <ArcadeButton
+                  label="Reject"
+                  variant="danger"
+                  size="sm"
+                  style={{ flex: 1 }}
                   onPress={() =>
                     emitAction('reject-submission', { submissionId: item.id })
                   }
-                >
-                  <Text style={styles.rejectText}>Reject</Text>
-                </Pressable>
+                />
               </View>
             </View>
           ))}
-        </View>
+        </ArcadeCard>
       )}
 
-      {/* Custom Prompt Submission */}
+      {/* Custom Prompt Drawer + Saved Custom Deck 1-Tap Import */}
       {room.settings.allowPlayerSubmissions && (
-        <View style={styles.card}>
+        <ArcadeCard style={{ gap: 10 }}>
           <Pressable onPress={() => setCustomOpen((o) => !o)}>
             <Text style={styles.customToggle}>
-              {customOpen ? '▾ Hide Custom Prompt Box' : '+ Toss a Custom Prompt Into the Deck'}
+              {customOpen
+                ? '▾ Hide Custom Prompt Drawer'
+                : `+ Add Custom Prompt ${savedDeck.length > 0 ? `(or Pick from ${savedDeck.length} Saved)` : ''}`}
             </Text>
           </Pressable>
+
           {customOpen && (
-            <View style={{ gap: 10, marginTop: 6 }}>
+            <View style={{ gap: 10 }}>
               <View style={styles.rowBtns}>
                 {(['truth', 'dare'] as const).map((t) => (
-                  <Pressable
+                  <ArcadeButton
                     key={t}
-                    style={[
-                      styles.secondaryBtn,
-                      customType === t && { borderColor: colors.orange },
-                    ]}
+                    label={t.toUpperCase()}
+                    variant={
+                      customType === t
+                        ? t === 'truth'
+                          ? 'purple'
+                          : 'primary'
+                        : 'secondary'
+                    }
+                    size="sm"
+                    style={{ flex: 1 }}
                     onPress={() => setCustomType(t)}
-                  >
-                    <Text style={styles.secondaryBtnText}>{t.toUpperCase()}</Text>
-                  </Pressable>
+                  />
                 ))}
               </View>
+
               <TextInput
                 value={customText}
                 onChangeText={setCustomText}
@@ -254,12 +288,41 @@ export function TruthDareView({ room, state, playerId, isHost }: Props) {
                 multiline
                 style={styles.input}
               />
-              <Pressable style={styles.primaryBtn} onPress={submitPrompt}>
-                <Text style={styles.primaryBtnText}>Submit to Deck</Text>
-              </Pressable>
+
+              <ArcadeButton
+                label="Submit Prompt to Room"
+                size="sm"
+                onPress={() => submitPrompt()}
+              />
+
+              {savedDeck.length > 0 && (
+                <View style={{ gap: 6, marginTop: 4 }}>
+                  <Text style={styles.deckLabel}>YOUR SAVED CUSTOM DECK (TAP TO TOSS IN):</Text>
+                  {savedDeck.slice(0, 6).map((d) => (
+                    <Pressable
+                      key={d.id}
+                      style={styles.deckRow}
+                      onPress={() => submitPrompt(d.type, d.text)}
+                    >
+                      <Text
+                        style={[
+                          styles.deckType,
+                          { color: d.type === 'truth' ? colors.purple : colors.orange },
+                        ]}
+                      >
+                        {d.type.toUpperCase()}
+                      </Text>
+                      <Text style={styles.deckText} numberOfLines={1}>
+                        {d.text}
+                      </Text>
+                      <Text style={styles.deckSend}>+ Toss</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
             </View>
           )}
-        </View>
+        </ArcadeCard>
       )}
 
       {feedback ? <Text style={styles.feedback}>{feedback}</Text> : null}
@@ -268,181 +331,55 @@ export function TruthDareView({ room, state, playerId, isHost }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 14, paddingBottom: 30 },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  roundPill: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '800',
-    backgroundColor: colors.surface,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 12,
-  },
-  spotlightRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  kicker: {
-    color: colors.orange,
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 1.1,
-  },
-  playerName: {
-    color: colors.text,
-    fontSize: 20,
-    fontWeight: '900',
-  },
-  phaseText: {
-    color: colors.textSecondary,
-    fontSize: 14,
-  },
-  choiceWrap: { gap: 14 },
-  promptTitle: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  choiceBtns: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  choiceBtn: {
-    flex: 1,
-    paddingVertical: 22,
-    borderRadius: 16,
-    alignItems: 'center',
-    gap: 6,
-  },
-  choiceEmoji: { fontSize: 28 },
-  choiceLabel: {
-    color: '#fff',
-    fontSize: 17,
-    fontWeight: '900',
-    letterSpacing: 1,
-  },
+  container: { padding: 15, gap: 12, paddingBottom: 32 },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  spotlightRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  kicker: { color: colors.orange, fontSize: 11, fontWeight: '900', letterSpacing: 1.1 },
+  playerName: { color: colors.text, fontSize: 21, fontWeight: '900' },
+  phaseText: { color: colors.textSecondary, fontSize: 14 },
+  promptTitle: { color: colors.text, fontSize: 16.5, fontWeight: '900' },
+  choiceBtns: { flexDirection: 'row', gap: 10 },
   promptBox: {
-    backgroundColor: colors.bgSecondary,
-    padding: 16,
+    backgroundColor: '#15151B',
+    padding: 15,
     borderRadius: 14,
-    gap: 14,
-  },
-  typeTag: {
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255, 101, 72, 0.16)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  typeTagText: {
-    color: colors.orange,
-    fontSize: 11,
-    fontWeight: '900',
-  },
-  promptMain: {
-    color: colors.text,
-    fontSize: 19,
-    fontWeight: '800',
-    lineHeight: 26,
-  },
-  actionStack: { gap: 10 },
-  completeBtn: {
-    backgroundColor: colors.lime,
-    paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  completeBtnText: {
-    color: '#101014',
-    fontWeight: '900',
-    fontSize: 15,
-  },
-  rowBtns: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  secondaryBtn: {
-    flex: 1,
-    backgroundColor: colors.surfaceSecondary,
-    paddingVertical: 11,
-    borderRadius: 11,
-    alignItems: 'center',
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: colors.border,
+    gap: 13,
   },
-  secondaryBtnText: {
-    color: colors.text,
-    fontWeight: '800',
-    fontSize: 13,
-  },
-  primaryBtn: {
-    backgroundColor: colors.orange,
-    paddingVertical: 13,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  primaryBtnText: {
-    color: '#fff',
-    fontWeight: '800',
-    fontSize: 14,
-  },
-  summaryBox: { alignItems: 'center', gap: 10, paddingVertical: 8 },
+  promptMain: { color: colors.text, fontSize: 20, fontWeight: '900', lineHeight: 27 },
+  rowBtns: { flexDirection: 'row', gap: 8 },
+  summaryBox: { alignItems: 'center', gap: 10, paddingVertical: 6 },
   summaryTitle: { color: colors.text, fontSize: 18, fontWeight: '900' },
-  summaryPts: { color: colors.lime, fontSize: 16, fontWeight: '800' },
+  summaryPts: { color: colors.lime, fontSize: 16, fontWeight: '900' },
   waitNote: { color: colors.textSecondary, fontSize: 13 },
-  sectionTitle: { color: colors.text, fontSize: 14, fontWeight: '800' },
-  modItem: {
-    backgroundColor: colors.bgSecondary,
-    padding: 12,
-    borderRadius: 12,
-    gap: 8,
-  },
+  sectionTitle: { color: colors.text, fontSize: 14, fontWeight: '900' },
+  modItem: { backgroundColor: '#15151B', padding: 11, borderRadius: 12, gap: 8 },
   modText: { color: colors.text, fontSize: 13 },
-  approveBtn: {
-    flex: 1,
-    backgroundColor: 'rgba(197,243,106,0.18)',
-    paddingVertical: 8,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  approveText: { color: colors.lime, fontWeight: '800', fontSize: 12 },
-  rejectBtn: {
-    flex: 1,
-    backgroundColor: 'rgba(255,98,106,0.18)',
-    paddingVertical: 8,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  rejectText: { color: colors.error, fontWeight: '800', fontSize: 12 },
-  customToggle: { color: colors.purple, fontWeight: '800', fontSize: 13 },
+  customToggle: { color: colors.purple, fontWeight: '900', fontSize: 13 },
   input: {
-    backgroundColor: colors.bgSecondary,
+    backgroundColor: '#131318',
     color: colors.text,
     padding: 12,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.12)',
     minHeight: 68,
     textAlignVertical: 'top',
   },
-  feedback: {
-    color: colors.warning,
-    textAlign: 'center',
-    fontSize: 12,
-    fontWeight: '700',
+  deckLabel: { color: colors.textMuted, fontSize: 10, fontWeight: '900', letterSpacing: 1 },
+  deckRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 9,
+    borderRadius: 10,
+    backgroundColor: '#15151B',
+    borderWidth: 1,
+    borderColor: colors.border,
   },
+  deckType: { fontSize: 10.5, fontWeight: '900' },
+  deckText: { flex: 1, color: colors.text, fontSize: 12.5, fontWeight: '700' },
+  deckSend: { color: colors.lime, fontSize: 11.5, fontWeight: '900' },
+  feedback: { color: colors.lime, textAlign: 'center', fontSize: 12.5, fontWeight: '800' },
 });

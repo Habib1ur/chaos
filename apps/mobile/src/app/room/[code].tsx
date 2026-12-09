@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   Share,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -33,8 +35,16 @@ import {
 import { roomSessionKey, useChaosStore } from '../../stores/useChaosStore';
 import { getChaosSocket } from '../../lib/socket';
 import { getStoredItem } from '../../lib/storage';
+import { ArcadeButton, ArcadeCard } from '../../components/arcade/ArcadeUI';
+import { GameArtwork } from '../../components/arcade/GameArtwork';
 import { AvatarBadge } from '../../components/AvatarBadge';
 import { ResultsView } from '../../components/ResultsView';
+import { LaunchCountdownOverlay } from '../../components/room/LaunchCountdownOverlay';
+import { QrInviteModal } from '../../components/room/QrInviteModal';
+import { InviteFriendsModal } from '../../components/room/InviteFriendsModal';
+import { ImposterLobbySettings } from '../../components/games/lobby/ImposterLobbySettings';
+import { DoodlLobbySettings } from '../../components/games/lobby/DoodlLobbySettings';
+import { UnoLobbySettings } from '../../components/games/lobby/UnoLobbySettings';
 import { TruthDareView } from '../../components/games/TruthDareView';
 import { KingsGameView } from '../../components/games/KingsGameView';
 import { WhoSaidThatView } from '../../components/games/WhoSaidThatView';
@@ -84,8 +94,15 @@ export default function RoomScreen() {
   const [unreadChat, setUnreadChat] = useState(0);
   const [chatInput, setChatInput] = useState('');
   const [copied, setCopied] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [launchSplash, setLaunchSplash] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
+  const [avatarBubbles, setAvatarBubbles] = useState<
+    Record<string, { id: string; text: string }>
+  >({});
+
   const tabRef = useRef(tab);
   tabRef.current = tab;
 
@@ -140,9 +157,7 @@ export default function RoomScreen() {
 
     void tryReconnect();
 
-    const onConnect = () => {
-      void tryReconnect();
-    };
+    const onConnect = () => void tryReconnect();
     const onRoomUpdated = (nextRoom: Parameters<typeof setRoom>[0]) => {
       setRoom(nextRoom);
       if (nextRoom?.status === 'lobby') {
@@ -155,10 +170,11 @@ export default function RoomScreen() {
       setResults(null);
       setGameState(st);
       setTab('stage');
+      setLaunchSplash(true);
       const meta = GAME_CATALOG.find((g) => g.id === st.gameId);
       if (meta) {
         speakAnnouncement(
-          `Starting ${meta.name}!`,
+          `Entering ${meta.name}!`,
           useChaosStore.getState().soundEnabled
         );
       }
@@ -182,9 +198,39 @@ export default function RoomScreen() {
       if (tabRef.current !== 'chat') {
         setUnreadChat((c) => c + 1);
       }
+      if (msg.type === 'user' && msg.senderId) {
+        const sid = msg.senderId;
+        setAvatarBubbles((prev) => ({
+          ...prev,
+          [sid]: { id: msg.id, text: msg.content.slice(0, 28) },
+        }));
+        setTimeout(() => {
+          setAvatarBubbles((prev) => {
+            if (prev[sid]?.id !== msg.id) return prev;
+            const copy = { ...prev };
+            delete copy[sid];
+            return copy;
+          });
+        }, 3800);
+      }
     };
     const onReaction = (rx: Parameters<typeof addReaction>[0]) => {
       addReaction(rx);
+      if (rx.playerId) {
+        const pid = rx.playerId;
+        setAvatarBubbles((prev) => ({
+          ...prev,
+          [pid]: { id: rx.id, text: rx.emoji },
+        }));
+        setTimeout(() => {
+          setAvatarBubbles((prev) => {
+            if (prev[pid]?.id !== rx.id) return prev;
+            const copy = { ...prev };
+            delete copy[pid];
+            return copy;
+          });
+        }, 3000);
+      }
     };
     const onKicked = ({ reason }: { reason: string }) => {
       clearRoom();
@@ -240,33 +286,36 @@ export default function RoomScreen() {
 
   const shareInvite = async () => {
     if (!room) return;
-    try {
-      await Share.share({
-        message: `Join my CHAOS party room "${room.name}"! Code: ${room.code}\nhttps://chaos.habib.ninja/room/join?code=${room.code}`,
-      });
-    } catch {
-      // ignore
-    }
+    await Share.share({
+      message: `Join my CHAOS party room "${room.name}"! Code: ${room.code}\nhttps://chaos.habib.ninja/room/join?code=${room.code}`,
+    }).catch(() => {});
   };
 
   const handleLeaveRoom = () => {
-    triggerHaptic('light');
-    socket.emit('room:leave', () => {
-      clearRoom();
-      router.replace('/(tabs)');
-    });
-    // Fallback navigation if socket is offline
-    setTimeout(() => {
-      if (useChaosStore.getState().room) {
-        clearRoom();
-        router.replace('/(tabs)');
-      }
-    }, 600);
+    Alert.alert('Leave Party Room?', 'You can rejoin anytime using the room code.', [
+      { text: 'Stay', style: 'cancel' },
+      {
+        text: 'Leave Room',
+        style: 'destructive',
+        onPress: () => {
+          triggerHaptic('light');
+          socket.emit('room:leave', () => {
+            clearRoom();
+            router.replace('/(tabs)');
+          });
+          setTimeout(() => {
+            if (useChaosStore.getState().room) {
+              clearRoom();
+              router.replace('/(tabs)');
+            }
+          }, 550);
+        },
+      },
+    ]);
   };
 
   const handleStartGame = () => {
     setBannerError(null);
-    triggerHaptic('medium');
     socket.emit('game:start', (res) => {
       if (res && !res.ok && res.error) {
         triggerHaptic('error');
@@ -279,9 +328,7 @@ export default function RoomScreen() {
     const clean = chatInput.trim();
     if (!clean) return;
     socket.emit('chat:send', { content: clean }, (res) => {
-      if (res?.ok) {
-        setChatInput('');
-      }
+      if (res?.ok) setChatInput('');
     });
   };
 
@@ -365,6 +412,7 @@ export default function RoomScreen() {
       case 'doodl':
         return (
           <DoodlView
+            room={room}
             state={gameState as DoodlState}
             priv={doodlPrivate}
             playerId={playerId}
@@ -385,7 +433,26 @@ export default function RoomScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-      {/* Top Room Bar */}
+      {/* 3-2-1 CHAOS! Launch Countdown Overlay */}
+      <LaunchCountdownOverlay
+        active={launchSplash}
+        gameName={selectedGameMeta?.name}
+        onDone={() => setLaunchSplash(false)}
+      />
+
+      {/* QR & Invite Friends Modals */}
+      <QrInviteModal
+        code={room.code}
+        open={qrOpen}
+        onClose={() => setQrOpen(false)}
+      />
+      <InviteFriendsModal
+        open={inviteOpen}
+        roomCode={room.code}
+        onClose={() => setInviteOpen(false)}
+      />
+
+      {/* Top Room Header */}
       <View style={styles.topBar}>
         <View style={{ flex: 1 }}>
           <Text style={styles.roomTitle} numberOfLines={1}>
@@ -394,11 +461,31 @@ export default function RoomScreen() {
           <View style={styles.codeRow}>
             <Pressable style={styles.codeChip} onPress={copyRoomCode}>
               <Text style={styles.codeText}>
-                {copied ? '✓ COPIED' : `CODE: ${room.code}`}
+                {copied ? '✓ COPIED' : `#${room.code}`}
               </Text>
             </Pressable>
-            <Pressable style={styles.iconBtn} onPress={shareInvite}>
-              <Ionicons name="share-social-outline" size={16} color={colors.text} />
+            <Pressable
+              style={styles.miniActionBtn}
+              onPress={() => {
+                triggerHaptic('light');
+                setQrOpen(true);
+              }}
+            >
+              <Ionicons name="qr-code-outline" size={14} color={colors.lime} />
+              <Text style={styles.miniActionText}>QR</Text>
+            </Pressable>
+            <Pressable
+              style={styles.miniActionBtn}
+              onPress={() => {
+                triggerHaptic('light');
+                setInviteOpen(true);
+              }}
+            >
+              <Ionicons name="person-add-outline" size={14} color={colors.purple} />
+              <Text style={styles.miniActionText}>Invite</Text>
+            </Pressable>
+            <Pressable style={styles.miniActionBtn} onPress={shareInvite}>
+              <Ionicons name="share-social-outline" size={14} color={colors.text} />
             </Pressable>
           </View>
         </View>
@@ -414,7 +501,16 @@ export default function RoomScreen() {
         {isHost && room.status === 'playing' && (
           <Pressable
             style={styles.endBtn}
-            onPress={() => socket.emit('game:end')}
+            onPress={() =>
+              Alert.alert('End Current Match?', 'Return everyone to results/lobby?', [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'End Match',
+                  style: 'destructive',
+                  onPress: () => socket.emit('game:end'),
+                },
+              ])
+            }
           >
             <Text style={styles.endBtnText}>End</Text>
           </Pressable>
@@ -432,7 +528,7 @@ export default function RoomScreen() {
           onPress={() => setTab('stage')}
         >
           <Text style={[styles.tabLabel, tab === 'stage' && styles.tabLabelActive]}>
-            {room.status === 'lobby' ? 'Lobby' : 'Stage'}
+            {room.status === 'lobby' ? '🕹️ Lobby' : '🎮 Stage'}
           </Text>
         </Pressable>
 
@@ -441,7 +537,7 @@ export default function RoomScreen() {
           onPress={() => setTab('chat')}
         >
           <Text style={[styles.tabLabel, tab === 'chat' && styles.tabLabelActive]}>
-            Chat {unreadChat > 0 ? `(${unreadChat})` : ''}
+            💬 Chat {unreadChat > 0 ? `(${unreadChat})` : ''}
           </Text>
         </Pressable>
 
@@ -450,7 +546,7 @@ export default function RoomScreen() {
           onPress={() => setTab('players')}
         >
           <Text style={[styles.tabLabel, tab === 'players' && styles.tabLabelActive]}>
-            Players ({room.players.length})
+            👥 Squad ({room.players.length})
           </Text>
         </Pressable>
       </View>
@@ -467,7 +563,7 @@ export default function RoomScreen() {
       {/* Floating Reactions Overlay */}
       {reactions.length > 0 && (
         <View style={styles.floatingRxBar} pointerEvents="none">
-          {reactions.slice(-4).map((rx) => (
+          {reactions.slice(-5).map((rx) => (
             <View key={rx.id} style={styles.rxToast}>
               <Text style={styles.rxToastText}>
                 {rx.emoji} {rx.playerName}
@@ -477,81 +573,76 @@ export default function RoomScreen() {
         </View>
       )}
 
-      {/* MAIN CONTENT */}
+      {/* MAIN STAGE */}
       <View style={{ flex: 1 }}>
         {tab === 'stage' && (
           <>
             {room.status === 'lobby' && (
               <ScrollView contentContainerStyle={styles.lobbyScroll}>
-                {/* Selected Game Banner */}
-                <View style={styles.card}>
-                  <Text style={styles.kicker}>SELECTED GAME</Text>
-                  <Text style={styles.gameTitle}>
-                    {selectedGameMeta?.name ?? room.selectedGame}
-                  </Text>
-                  <Text style={styles.gameSub}>
-                    {selectedGameMeta?.description}
-                  </Text>
-                  <Text style={styles.gameMeta}>
-                    👥 {selectedGameMeta?.minPlayers}–{selectedGameMeta?.maxPlayers} players • Currently {room.players.length} in room
-                  </Text>
+                {/* Selected Game Cartridge Card */}
+                <ArcadeCard noPadding accentBorder="rgba(255,101,72,0.45)">
+                  <GameArtwork gameId={room.selectedGame} height={124} />
+                  <View style={styles.lobbyHeroBody}>
+                    <Text style={styles.kicker}>SELECTED ARCADE MODE</Text>
+                    <Text style={styles.gameTitle}>
+                      {selectedGameMeta?.name ?? room.selectedGame}
+                    </Text>
+                    <Text style={styles.gameSub}>
+                      {selectedGameMeta?.description}
+                    </Text>
+                    <Text style={styles.gameMeta}>
+                      👥 {selectedGameMeta?.minPlayers}–{selectedGameMeta?.maxPlayers} players •{' '}
+                      {room.players.length} in lobby
+                    </Text>
 
-                  <View style={styles.lobbyActions}>
-                    <Pressable
-                      style={[
-                        styles.readyBtn,
-                        me?.isReady && styles.readyBtnActive,
-                      ]}
-                      onPress={() => {
-                        triggerHaptic('light');
-                        socket.emit('room:ready', { isReady: !me?.isReady });
-                      }}
-                    >
-                      <Text
-                        style={[
-                          styles.readyBtnText,
-                          me?.isReady && { color: '#101014' },
-                        ]}
-                      >
-                        {me?.isReady ? '✓ Ready!' : 'Tap When Ready'}
+                    <View style={styles.lobbyActions}>
+                      <ArcadeButton
+                        label={me?.isReady ? '✓ Ready!' : 'Tap When Ready'}
+                        variant={me?.isReady ? 'lime' : 'secondary'}
+                        size="sm"
+                        style={{ flex: 1 }}
+                        onPress={() =>
+                          socket.emit('room:ready', { isReady: !me?.isReady })
+                        }
+                      />
+
+                      {isHost && (
+                        <ArcadeButton
+                          label="🤖 + AI Bot"
+                          variant="purple"
+                          size="sm"
+                          onPress={() => {
+                            socket.emit('room:bot:add', (res) => {
+                              if (res && !res.ok && res.error) {
+                                setBannerError(res.error);
+                              }
+                            });
+                          }}
+                        />
+                      )}
+                    </View>
+
+                    {isHost ? (
+                      <ArcadeButton
+                        label="▶ START MATCH"
+                        size="lg"
+                        fullWidth
+                        onPress={handleStartGame}
+                      />
+                    ) : (
+                      <Text style={styles.waitHostText}>
+                        Waiting for host to launch the match…
                       </Text>
-                    </Pressable>
-
-                    {isHost && (
-                      <Pressable
-                        style={styles.botBtn}
-                        onPress={() => {
-                          triggerHaptic('light');
-                          socket.emit('room:bot:add', (res) => {
-                            if (res && !res.ok && res.error) {
-                              setBannerError(res.error);
-                            }
-                          });
-                        }}
-                      >
-                        <Text style={styles.botBtnText}>🤖 + AI Bot</Text>
-                      </Pressable>
                     )}
                   </View>
+                </ArcadeCard>
 
-                  {isHost ? (
-                    <Pressable
-                      style={styles.startGameBtn}
-                      onPress={handleStartGame}
-                    >
-                      <Text style={styles.startGameText}>▶ START MATCH</Text>
-                    </Pressable>
-                  ) : (
-                    <Text style={styles.waitHostText}>
-                      Waiting for host to start the match…
-                    </Text>
-                  )}
-                </View>
-
-                {/* Host Game Picker & Settings */}
+                {/* Host Game Picker & Game-Specific Settings */}
                 {isHost && (
-                  <View style={styles.card}>
-                    <Text style={styles.sectionHeader}>Switch Game (15 Modes)</Text>
+                  <ArcadeCard style={{ gap: 12 }}>
+                    <Text style={styles.sectionHeader}>
+                      Switch Game ({GAME_CATALOG.length} Modes)
+                    </Text>
                     <ScrollView
                       horizontal
                       showsHorizontalScrollIndicator={false}
@@ -574,7 +665,7 @@ export default function RoomScreen() {
                             <Text
                               style={[
                                 styles.gameChipText,
-                                active && { color: '#fff', fontWeight: '900' },
+                                active && { color: '#101014', fontWeight: '900' },
                               ]}
                             >
                               {g.name}
@@ -584,7 +675,107 @@ export default function RoomScreen() {
                       })}
                     </ScrollView>
 
-                    <Text style={styles.sectionHeader}>Spice Level</Text>
+                    {/* Game-Specific Lobby Panels (1:1 Website Parity) */}
+                    {room.selectedGame === 'imposter' && (
+                      <ImposterLobbySettings
+                        settings={room.settings.imposterSettings}
+                        playerCount={room.players.length}
+                      />
+                    )}
+
+                    {room.selectedGame === 'doodl' && (
+                      <DoodlLobbySettings
+                        settings={room.settings.doodlSettings}
+                        onUpdate={(partial) =>
+                          socket.emit('room:settings:update', {
+                            doodlSettings: partial,
+                          })
+                        }
+                      />
+                    )}
+
+                    {room.selectedGame === 'uno' && (
+                      <UnoLobbySettings
+                        settings={room.settings.unoSettings}
+                        onUpdate={(partial) =>
+                          socket.emit('room:settings:update', {
+                            unoSettings: partial,
+                          })
+                        }
+                      />
+                    )}
+
+                    {room.selectedGame === 'who-said-that' && (
+                      <View style={styles.subSettingsBox}>
+                        <Text style={styles.subSettingsTitle}>
+                          🎭 Who Said That? Options
+                        </Text>
+                        <View style={styles.rowBtns}>
+                          {(
+                            [
+                              { v: 'classic', l: 'Classic (All)' },
+                              { v: 'spotlight', l: 'Spotlight (1)' },
+                            ] as const
+                          ).map((m) => (
+                            <Pressable
+                              key={m.v}
+                              style={[
+                                styles.settingChip,
+                                room.settings.anonymousMode === m.v &&
+                                  styles.settingChipActive,
+                              ]}
+                              onPress={() =>
+                                socket.emit('room:settings:update', {
+                                  anonymousMode: m.v,
+                                })
+                              }
+                            >
+                              <Text style={styles.settingChipText}>{m.l}</Text>
+                            </Pressable>
+                          ))}
+                        </View>
+                        <View style={styles.switchLine}>
+                          <Text style={styles.switchLabel}>
+                            Reveal True Authors After Vote
+                          </Text>
+                          <Switch
+                            value={room.settings.revealAuthorsInAnonymous}
+                            onValueChange={(v) => {
+                              socket.emit('room:settings:update', {
+                                revealAuthorsInAnonymous: v,
+                              });
+                            }}
+                            trackColor={{
+                              false: colors.surfaceSecondary,
+                              true: colors.purple,
+                            }}
+                          />
+                        </View>
+                      </View>
+                    )}
+
+                    {room.selectedGame === 'kings-game' && (
+                      <View style={styles.switchLine}>
+                        <Text style={styles.switchLabel}>
+                          Prevent Back-to-Back Repeat King
+                        </Text>
+                        <Switch
+                          value={room.settings.noConsecutiveKing}
+                          onValueChange={(v) => {
+                            socket.emit('room:settings:update', {
+                              noConsecutiveKing: v,
+                            });
+                          }}
+                          trackColor={{
+                            false: colors.surfaceSecondary,
+                            true: colors.purple,
+                          }}
+                        />
+                      </View>
+                    )}
+
+                    {/* Global Room Settings */}
+                    <Text style={styles.sectionHeader}>Spice &amp; Round Timer</Text>
                     <View style={styles.rowBtns}>
                       {CONTENT_INTENSITIES.filter((c) => c !== 'custom').map(
                         (lvl: ContentIntensity) => {
@@ -609,7 +800,6 @@ export default function RoomScreen() {
                       )}
                     </View>
 
-                    <Text style={styles.sectionHeader}>Round Timer</Text>
                     <View style={styles.rowBtns}>
                       {[0, 30, 45, 60].map((sec) => {
                         const active = room.settings.timerSeconds === sec;
@@ -627,48 +817,81 @@ export default function RoomScreen() {
                             }
                           >
                             <Text style={styles.settingChipText}>
-                              {sec === 0 ? 'Off' : `${sec}s`}
+                              {sec === 0 ? 'No Timer' : `${sec}s`}
                             </Text>
                           </Pressable>
                         );
                       })}
                     </View>
-                  </View>
+
+                    <View style={styles.switchLine}>
+                      <Text style={styles.switchLabel}>Lock Room Joins</Text>
+                      <Switch
+                        value={room.settings.isLocked}
+                        onValueChange={(v) => {
+                          socket.emit('room:settings:update', { isLocked: v });
+                        }}
+                        trackColor={{
+                          false: colors.surfaceSecondary,
+                          true: colors.orange,
+                        }}
+                      />
+                    </View>
+                  </ArcadeCard>
                 )}
 
-                {/* Players Preview in Lobby */}
-                <View style={styles.card}>
-                  <Text style={styles.sectionHeader}>
-                    Party Roster ({room.players.length}/{room.settings.maxPlayers})
-                  </Text>
-                  {room.players.map((p) => (
-                    <View key={p.id} style={styles.playerRow}>
-                      <AvatarBadge
-                        avatarId={p.avatarId}
-                        size="sm"
-                        isOnline={p.presence !== 'disconnected'}
-                      />
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.pName}>
-                          {p.nickname} {p.isHost ? '👑' : ''} {p.isBot ? '🤖' : ''}
-                        </Text>
-                        <Text style={styles.pMeta}>
-                          {p.isReady ? '✓ Ready' : 'Waiting'} • {p.score} pts
-                        </Text>
+                {/* Party Roster Preview with Live Speech/Emoji Bubbles */}
+                <ArcadeCard style={{ gap: 10 }}>
+                  <View style={styles.rosterTop}>
+                    <Text style={styles.sectionHeader}>
+                      Party Roster ({room.players.length}/{room.settings.maxPlayers})
+                    </Text>
+                    <ArcadeButton
+                      label="+ Invite Friends"
+                      variant="secondary"
+                      size="sm"
+                      onPress={() => setInviteOpen(true)}
+                    />
+                  </View>
+
+                  {room.players.map((p) => {
+                    const bubble = avatarBubbles[p.id];
+                    return (
+                      <View key={p.id} style={styles.playerRow}>
+                        <AvatarBadge
+                          avatarId={p.avatarId}
+                          size="sm"
+                          isOnline={p.presence !== 'disconnected'}
+                        />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.pName}>
+                            {p.nickname} {p.isHost ? '👑' : ''} {p.isBot ? '🤖' : ''}
+                          </Text>
+                          <Text style={styles.pMeta}>
+                            {p.isReady ? '✓ Ready' : 'Waiting'} • {p.score} pts
+                          </Text>
+                        </View>
+                        {bubble && (
+                          <View style={styles.bubblePill}>
+                            <Text style={styles.bubbleText} numberOfLines={1}>
+                              {bubble.text}
+                            </Text>
+                          </View>
+                        )}
+                        {isHost && p.isBot && (
+                          <Pressable
+                            style={styles.removeBotBtn}
+                            onPress={() =>
+                              socket.emit('room:bot:remove', { botId: p.id })
+                            }
+                          >
+                            <Text style={styles.removeBotText}>Remove</Text>
+                          </Pressable>
+                        )}
                       </View>
-                      {isHost && p.isBot && (
-                        <Pressable
-                          style={styles.removeBotBtn}
-                          onPress={() =>
-                            socket.emit('room:bot:remove', { botId: p.id })
-                          }
-                        >
-                          <Text style={styles.removeBotText}>Remove</Text>
-                        </Pressable>
-                      )}
-                    </View>
-                  ))}
-                </View>
+                    );
+                  })}
+                </ArcadeCard>
               </ScrollView>
             )}
 
@@ -697,9 +920,9 @@ export default function RoomScreen() {
               ) : (
                 chatMessages.map((msg) =>
                   msg.type === 'system' ? (
-                    <Text key={msg.id} style={styles.sysMsg}>
-                      • {msg.content}
-                    </Text>
+                    <View key={msg.id} style={styles.sysPill}>
+                      <Text style={styles.sysMsg}>{msg.content}</Text>
+                    </View>
                   ) : (
                     <View
                       key={msg.id}
@@ -722,13 +945,18 @@ export default function RoomScreen() {
                 onChangeText={setChatInput}
                 onSubmitEditing={handleSendChat}
                 returnKeyType="send"
-                placeholder="Send a message…"
+                editable={room.settings.enableChat}
+                placeholder={
+                  room.settings.enableChat
+                    ? 'Send a message…'
+                    : 'Chat disabled by host'
+                }
                 placeholderTextColor={colors.textMuted}
-                maxLength={400}
+                maxLength={300}
                 style={styles.chatInput}
               />
               <Pressable style={styles.chatSendBtn} onPress={handleSendChat}>
-                <Ionicons name="send" size={18} color="#fff" />
+                <Ionicons name="send" size={18} color="#101014" />
               </Pressable>
             </View>
           </KeyboardAvoidingView>
@@ -736,19 +964,27 @@ export default function RoomScreen() {
 
         {tab === 'players' && (
           <ScrollView contentContainerStyle={styles.lobbyScroll}>
-            <View style={styles.card}>
+            <ArcadeCard style={{ gap: 10 }}>
               <View style={styles.rosterTop}>
                 <Text style={styles.sectionHeader}>
                   Players ({room.players.length}/{room.settings.maxPlayers})
                 </Text>
-                {isHost && room.status === 'lobby' && (
-                  <Pressable
-                    style={styles.botBtn}
-                    onPress={() => socket.emit('room:bot:add')}
-                  >
-                    <Text style={styles.botBtnText}>🤖 + Add Bot</Text>
-                  </Pressable>
-                )}
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <ArcadeButton
+                    label="Invite"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => setInviteOpen(true)}
+                  />
+                  {isHost && room.status === 'lobby' && (
+                    <ArcadeButton
+                      label="🤖 + Bot"
+                      variant="purple"
+                      size="sm"
+                      onPress={() => socket.emit('room:bot:add')}
+                    />
+                  )}
+                </View>
               </View>
 
               {room.players.map((p) => (
@@ -798,7 +1034,7 @@ export default function RoomScreen() {
                   )}
                 </View>
               ))}
-            </View>
+            </ArcadeCard>
           </ScrollView>
         )}
       </View>
@@ -833,53 +1069,62 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 12,
   },
-  loadingText: { color: colors.textSecondary, fontSize: 14, fontWeight: '700' },
+  loadingText: { color: colors.textSecondary, fontSize: 14, fontWeight: '800' },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: colors.bgSecondary,
+    gap: 7,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    backgroundColor: '#15151B',
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  roomTitle: { color: colors.text, fontSize: 16, fontWeight: '900' },
-  codeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
+  roomTitle: { color: colors.text, fontSize: 15.5, fontWeight: '900' },
+  codeRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
   codeChip: {
-    backgroundColor: colors.surfaceSecondary,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 6,
+    backgroundColor: '#22212A',
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: 'rgba(197,243,106,0.35)',
   },
-  codeText: {
-    color: colors.lime,
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 1,
+  codeText: { color: colors.lime, fontSize: 11, fontWeight: '900', letterSpacing: 1 },
+  miniActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#22212A',
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
+  miniActionText: { color: colors.text, fontSize: 10.5, fontWeight: '800' },
   iconBtn: {
-    width: 34,
-    height: 34,
+    width: 35,
+    height: 35,
     borderRadius: 10,
-    backgroundColor: colors.surface,
+    backgroundColor: '#22212A',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.border,
   },
   endBtn: {
-    paddingHorizontal: 11,
+    paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 9,
     backgroundColor: 'rgba(244, 189, 104, 0.16)',
     borderWidth: 1,
     borderColor: colors.warning,
   },
-  endBtnText: { color: colors.warning, fontWeight: '800', fontSize: 12 },
+  endBtnText: { color: colors.warning, fontWeight: '900', fontSize: 11.5 },
   leaveBtn: {
-    width: 34,
-    height: 34,
+    width: 35,
+    height: 35,
     borderRadius: 10,
     backgroundColor: 'rgba(255, 98, 106, 0.14)',
     alignItems: 'center',
@@ -889,8 +1134,8 @@ const styles = StyleSheet.create({
   },
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: colors.bgSecondary,
-    paddingHorizontal: 14,
+    backgroundColor: '#15151B',
+    paddingHorizontal: 13,
     paddingBottom: 8,
     gap: 8,
     borderBottomWidth: 1,
@@ -901,13 +1146,16 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 10,
     alignItems: 'center',
-    backgroundColor: colors.surface,
+    backgroundColor: '#19191F',
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   tabItemActive: {
     backgroundColor: colors.orange,
+    borderColor: '#FF8A73',
   },
   tabLabel: { color: colors.textSecondary, fontSize: 12, fontWeight: '800' },
-  tabLabelActive: { color: '#fff', fontWeight: '900' },
+  tabLabelActive: { color: '#101014', fontWeight: '900' },
   errorBanner: {
     backgroundColor: 'rgba(255, 98, 106, 0.18)',
     paddingHorizontal: 14,
@@ -919,13 +1167,13 @@ const styles = StyleSheet.create({
   floatingRxBar: {
     position: 'absolute',
     right: 12,
-    bottom: 66,
+    bottom: 64,
     zIndex: 50,
     gap: 6,
     alignItems: 'flex-end',
   },
   rxToast: {
-    backgroundColor: 'rgba(25, 25, 31, 0.92)',
+    backgroundColor: 'rgba(25, 25, 31, 0.94)',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
@@ -934,91 +1182,41 @@ const styles = StyleSheet.create({
   },
   rxToastText: { color: colors.text, fontSize: 12, fontWeight: '800' },
   lobbyScroll: { padding: 14, gap: 14, paddingBottom: 28 },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 11,
-  },
-  kicker: {
-    color: colors.orange,
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 1.3,
-  },
+  lobbyHeroBody: { padding: 15, gap: 10 },
+  kicker: { color: colors.orange, fontSize: 10, fontWeight: '900', letterSpacing: 1.3 },
   gameTitle: { color: colors.text, fontSize: 22, fontWeight: '900', marginTop: -4 },
   gameSub: { color: colors.textSecondary, fontSize: 13, lineHeight: 18 },
   gameMeta: { color: colors.lime, fontSize: 12, fontWeight: '800' },
   lobbyActions: { flexDirection: 'row', gap: 10 },
-  readyBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 11,
-    backgroundColor: colors.surfaceSecondary,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  readyBtnActive: {
-    backgroundColor: colors.lime,
-    borderColor: colors.lime,
-  },
-  readyBtnText: { color: colors.text, fontWeight: '900', fontSize: 13 },
-  botBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 11,
-    backgroundColor: 'rgba(155, 114, 255, 0.16)',
-    borderWidth: 1,
-    borderColor: colors.purple,
-    justifyContent: 'center',
-  },
-  botBtnText: { color: colors.purple, fontWeight: '900', fontSize: 12 },
-  startGameBtn: {
-    backgroundColor: colors.orange,
-    paddingVertical: 15,
-    borderRadius: 13,
-    alignItems: 'center',
-  },
-  startGameText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '900',
-    letterSpacing: 1,
-  },
-  waitHostText: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    textAlign: 'center',
-  },
-  sectionHeader: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: '900',
-  },
+  waitHostText: { color: colors.textSecondary, fontSize: 13, textAlign: 'center' },
+  sectionHeader: { color: colors.text, fontSize: 14.5, fontWeight: '900' },
   gameChip: {
     paddingHorizontal: 13,
     paddingVertical: 8,
     borderRadius: 10,
-    backgroundColor: colors.bgSecondary,
-    borderWidth: 1,
+    backgroundColor: '#15151B',
+    borderWidth: 1.5,
     borderColor: colors.border,
   },
-  gameChipActive: {
-    backgroundColor: colors.orange,
-    borderColor: colors.orange,
+  gameChipActive: { backgroundColor: colors.orange, borderColor: '#FF8A73' },
+  gameChipText: { color: colors.textSecondary, fontSize: 12, fontWeight: '800' },
+  subSettingsBox: {
+    backgroundColor: '#15151B',
+    borderRadius: 13,
+    padding: 12,
+    borderWidth: 1.5,
+    borderColor: 'rgba(155,114,255,0.35)',
+    gap: 10,
   },
-  gameChipText: { color: colors.textSecondary, fontSize: 12, fontWeight: '700' },
-  rowBtns: { flexDirection: 'row', gap: 8 },
+  subSettingsTitle: { color: colors.purple, fontSize: 13, fontWeight: '900' },
+  rowBtns: { flexDirection: 'row', gap: 7 },
   settingChip: {
     flex: 1,
-    paddingVertical: 9,
-    borderRadius: 10,
-    backgroundColor: colors.bgSecondary,
+    paddingVertical: 8,
+    borderRadius: 9,
+    backgroundColor: '#15151B',
     alignItems: 'center',
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: colors.border,
   },
   settingChipActive: {
@@ -1027,14 +1225,21 @@ const styles = StyleSheet.create({
   },
   settingChipText: {
     color: colors.text,
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '800',
     textTransform: 'capitalize',
   },
+  switchLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  switchLabel: { color: colors.text, fontSize: 12.5, fontWeight: '800' },
   rosterTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
   },
   playerRow: {
     flexDirection: 'row',
@@ -1042,15 +1247,27 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: 10,
     borderRadius: 12,
-    backgroundColor: colors.surfaceSecondary,
+    backgroundColor: '#15151B',
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   pName: { color: colors.text, fontSize: 14, fontWeight: '800' },
   pMeta: { color: colors.textSecondary, fontSize: 11, marginTop: 1 },
+  bubblePill: {
+    maxWidth: 120,
+    backgroundColor: 'rgba(155, 114, 255, 0.22)',
+    borderWidth: 1,
+    borderColor: colors.purple,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  bubbleText: { color: colors.text, fontSize: 11, fontWeight: '800' },
   smallBtn: {
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: colors.bgSecondary,
+    backgroundColor: '#22212A',
   },
   smallBtnText: { color: colors.lime, fontSize: 11, fontWeight: '800' },
   removeBotBtn: {
@@ -1060,23 +1277,25 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 98, 106, 0.16)',
   },
   removeBotText: { color: colors.error, fontSize: 11, fontWeight: '800' },
-  chatList: { padding: 14, gap: 10 },
+  chatList: { padding: 14, gap: 9 },
   emptyChat: {
     color: colors.textMuted,
     textAlign: 'center',
     marginTop: 32,
     fontSize: 13,
   },
-  sysMsg: {
-    color: colors.textMuted,
-    fontSize: 12,
-    textAlign: 'center',
-    fontStyle: 'italic',
+  sysPill: {
+    alignSelf: 'center',
+    backgroundColor: 'rgba(155, 114, 255, 0.14)',
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+    borderRadius: 999,
   },
+  sysMsg: { color: colors.purple, fontSize: 11.5, fontWeight: '800' },
   chatBubble: {
     alignSelf: 'flex-start',
     maxWidth: '82%',
-    backgroundColor: colors.surface,
+    backgroundColor: '#19191F',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 13,
@@ -1088,24 +1307,24 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 101, 72, 0.20)',
     borderColor: colors.orange,
   },
-  chatAuthor: { color: colors.orange, fontSize: 11, fontWeight: '800' },
+  chatAuthor: { color: colors.orange, fontSize: 11, fontWeight: '900' },
   chatBody: { color: colors.text, fontSize: 14, marginTop: 2 },
   chatComposer: {
     flexDirection: 'row',
     gap: 8,
     padding: 10,
-    backgroundColor: colors.bgSecondary,
+    backgroundColor: '#15151B',
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
   chatInput: {
     flex: 1,
-    backgroundColor: colors.surface,
+    backgroundColor: '#19191F',
     color: colors.text,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 999,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: colors.border,
     fontSize: 14,
   },
@@ -1122,13 +1341,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
     paddingVertical: 7,
     paddingHorizontal: 10,
-    backgroundColor: colors.bgSecondary,
+    backgroundColor: '#15151B',
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
-  emojiBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
+  emojiBtn: { paddingHorizontal: 8, paddingVertical: 4 },
   emojiText: { fontSize: 20 },
 });

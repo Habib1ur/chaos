@@ -1,10 +1,13 @@
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import type { GameResultSummary } from '@chaos/shared';
 import { AvatarBadge } from './AvatarBadge';
+import { ArcadeButton, ArcadeCard } from './arcade/ArcadeUI';
+import { ConfettiBurst } from './arcade/ConfettiBurst';
+import { ChaosReceiptModal } from './room/ChaosReceiptModal';
 import { colors } from '../theme/colors';
 import { getChaosSocket } from '../lib/socket';
-import { triggerHaptic } from '../lib/feedback';
 
 interface ResultsViewProps {
   results: GameResultSummary;
@@ -14,136 +17,225 @@ interface ResultsViewProps {
 
 export function ResultsView({ results, isHost, myPlayerId }: ResultsViewProps) {
   const socket = getChaosSocket();
+  const [receiptOpen, setReceiptOpen] = useState(false);
+
+  const first = results.rankings[0];
+  const second = results.rankings[1];
+  const third = results.rankings[2];
+  const rest = results.rankings.slice(3);
+
+  const shareSummary = async () => {
+    const text = [
+      `🎉 CHAOS — ${results.gameName} Results`,
+      ...results.rankings.map(
+        (r) =>
+          `#${r.rank} ${r.nickname} — ${r.score} pts${r.badge ? ` (${r.badge})` : ''}`
+      ),
+      'Play together on CHAOS! https://chaos.habib.ninja',
+    ].join('\n');
+    await Share.share({ message: text }).catch(() => {});
+  };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.heroCard}>
-        <Text style={styles.kicker}>FINAL STANDINGS</Text>
-        <Text style={styles.title}>🏆 {results.gameName}</Text>
-        {results.rankings[0] && (
-          <View style={styles.winnerBox}>
-            <AvatarBadge avatarId={results.rankings[0].avatarId} size="lg" />
-            <Text style={styles.winnerName}>👑 {results.rankings[0].nickname}</Text>
-            <Text style={styles.winnerScore}>{results.rankings[0].score} pts</Text>
+    <View style={{ flex: 1 }}>
+      <ConfettiBurst trigger />
+
+      <ScrollView contentContainerStyle={styles.container}>
+        <ArcadeCard accentBorder="rgba(197,243,106,0.35)" style={styles.heroCard}>
+          <View style={styles.trophyCircle}>
+            <Text style={{ fontSize: 28 }}>🏆</Text>
           </View>
-        )}
-      </View>
+          <Text style={styles.kicker}>MATCH COMPLETE</Text>
+          <Text style={styles.title}>{results.gameName} Podium</Text>
+        </ArcadeCard>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Leaderboard</Text>
-        {results.rankings.map((entry) => {
-          const isMe = entry.playerId === myPlayerId;
-          return (
-            <View key={entry.playerId} style={[styles.row, isMe && styles.rowMe]}>
-              <Text style={styles.rank}>#{entry.rank}</Text>
-              <AvatarBadge avatarId={entry.avatarId} size="sm" />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.playerName}>
-                  {entry.nickname} {isMe ? '(You)' : ''}
+        {/* Top 3 Arcade Podium (#2, #1, #3 visual layout) */}
+        <View style={styles.podiumRow}>
+          {second && (
+            <View style={[styles.podiumCard, styles.podiumSecond]}>
+              <Text style={[styles.podiumRank, { color: colors.purple }]}>#2</Text>
+              <AvatarBadge avatarId={second.avatarId} size="md" />
+              <Text style={styles.podiumName} numberOfLines={1}>
+                {second.nickname}
+              </Text>
+              <Text style={styles.podiumPts}>{second.score} pts</Text>
+            </View>
+          )}
+
+          {first && (
+            <View style={[styles.podiumCard, styles.podiumFirst]}>
+              <Text style={styles.crownIcon}>👑</Text>
+              <Text style={[styles.podiumRank, { color: colors.orange }]}>#1</Text>
+              <AvatarBadge avatarId={first.avatarId} size="lg" />
+              <Text style={[styles.podiumName, { fontSize: 15 }]} numberOfLines={1}>
+                {first.nickname}
+              </Text>
+              {first.badge ? (
+                <Text style={styles.podiumBadge} numberOfLines={1}>
+                  🏅 {first.badge}
                 </Text>
-                {entry.badge ? <Text style={styles.badgeText}>{entry.badge}</Text> : null}
+              ) : null}
+              <Text style={[styles.podiumPts, { color: colors.lime }]}>
+                {first.score} pts
+              </Text>
+            </View>
+          )}
+
+          {third && (
+            <View style={[styles.podiumCard, styles.podiumThird]}>
+              <Text style={[styles.podiumRank, { color: colors.lime }]}>#3</Text>
+              <AvatarBadge avatarId={third.avatarId} size="md" />
+              <Text style={styles.podiumName} numberOfLines={1}>
+                {third.nickname}
+              </Text>
+              <Text style={styles.podiumPts}>{third.score} pts</Text>
+            </View>
+          )}
+        </View>
+
+        {/* Remaining Rankings (#4+) */}
+        {rest.length > 0 && (
+          <ArcadeCard style={{ gap: 8 }}>
+            <Text style={styles.sectionTitle}>FULL STANDINGS</Text>
+            {rest.map((entry) => {
+              const isMe = entry.playerId === myPlayerId;
+              return (
+                <View key={entry.playerId} style={[styles.row, isMe && styles.rowMe]}>
+                  <Text style={styles.rank}>#{entry.rank}</Text>
+                  <AvatarBadge avatarId={entry.avatarId} size="sm" />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.playerName}>
+                      {entry.nickname} {isMe ? '(You)' : ''}
+                    </Text>
+                    {entry.badge ? (
+                      <Text style={styles.badgeText}>🏅 {entry.badge}</Text>
+                    ) : null}
+                  </View>
+                  <Text style={styles.score}>{entry.score} pts</Text>
+                </View>
+              );
+            })}
+          </ArcadeCard>
+        )}
+
+        {/* Match Highlights */}
+        {results.highlights.length > 0 && (
+          <ArcadeCard style={{ gap: 9 }}>
+            <Text style={styles.sectionTitle}>MATCH HIGHLIGHTS</Text>
+            {results.highlights.map((h, idx) => (
+              <View key={idx} style={styles.highlightCard}>
+                <Text style={styles.highlightTitle}>{h.title}</Text>
+                <Text style={styles.highlightDesc}>{h.description}</Text>
               </View>
-              <Text style={styles.score}>{entry.score} pts</Text>
-            </View>
-          );
-        })}
-      </View>
+            ))}
+          </ArcadeCard>
+        )}
 
-      {results.highlights.length > 0 && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Match Highlights</Text>
-          {results.highlights.map((h, idx) => (
-            <View key={idx} style={styles.highlightCard}>
-              <Text style={styles.highlightTitle}>{h.title}</Text>
-              <Text style={styles.highlightDesc}>{h.description}</Text>
-            </View>
-          ))}
+        {/* Chaos Receipt & Share Row */}
+        <View style={styles.btnRow}>
+          <ArcadeButton
+            label="Chaos Receipt"
+            variant="purple"
+            size="sm"
+            style={{ flex: 1 }}
+            icon={<Ionicons name="receipt" size={15} color="#101014" />}
+            onPress={() => setReceiptOpen(true)}
+          />
+          <ArcadeButton
+            label="Share Text"
+            variant="secondary"
+            size="sm"
+            style={{ flex: 1 }}
+            icon={<Ionicons name="share-social" size={15} color={colors.text} />}
+            onPress={shareSummary}
+          />
         </View>
-      )}
 
-      {isHost ? (
-        <View style={styles.actions}>
-          <Pressable
-            style={styles.primaryBtn}
-            onPress={() => {
-              triggerHaptic('medium');
-              socket.emit('game:return-lobby');
-            }}
-          >
-            <Text style={styles.primaryBtnText}>Return to Lobby</Text>
-          </Pressable>
-          <Pressable
-            style={styles.secondaryBtn}
-            onPress={() => {
-              triggerHaptic('medium');
-              socket.emit('game:start');
-            }}
-          >
-            <Text style={styles.secondaryBtnText}>Play Again</Text>
-          </Pressable>
-        </View>
-      ) : (
-        <Text style={styles.waitNote}>Waiting for host to start next match or return to lobby…</Text>
-      )}
-    </ScrollView>
+        {/* Host Next Match Controls */}
+        {isHost ? (
+          <View style={styles.btnRow}>
+            <ArcadeButton
+              label="Play Again"
+              style={{ flex: 1 }}
+              onPress={() => socket.emit('game:start')}
+            />
+            <ArcadeButton
+              label="Switch Game / Lobby"
+              variant="secondary"
+              style={{ flex: 1 }}
+              onPress={() => socket.emit('game:return-lobby')}
+            />
+          </View>
+        ) : (
+          <Text style={styles.waitNote}>
+            Waiting for host to start another match or switch games…
+          </Text>
+        )}
+      </ScrollView>
+
+      <ChaosReceiptModal
+        open={receiptOpen}
+        onClose={() => setReceiptOpen(false)}
+        results={results}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    padding: 16,
-    gap: 16,
-    paddingBottom: 36,
-  },
-  heroCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    padding: 20,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  kicker: {
-    color: colors.orange,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1.4,
-  },
-  title: {
-    color: colors.text,
-    fontSize: 22,
-    fontWeight: '900',
-    marginTop: 4,
-  },
-  winnerBox: {
-    alignItems: 'center',
-    marginTop: 16,
-    gap: 6,
-  },
-  winnerName: {
-    color: colors.lime,
-    fontSize: 19,
-    fontWeight: '900',
-  },
-  winnerScore: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  section: {
-    backgroundColor: colors.surface,
+  container: { padding: 15, gap: 14, paddingBottom: 34 },
+  heroCard: { alignItems: 'center', gap: 5, paddingVertical: 18 },
+  trophyCircle: {
+    width: 56,
+    height: 56,
     borderRadius: 16,
-    padding: 14,
-    gap: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: 'rgba(255,101,72,0.16)',
+    borderWidth: 1.5,
+    borderColor: colors.orange,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
   },
+  kicker: { color: colors.lime, fontSize: 11, fontWeight: '900', letterSpacing: 1.4 },
+  title: { color: colors.text, fontSize: 22, fontWeight: '900' },
+  podiumRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  podiumCard: {
+    flex: 1,
+    backgroundColor: '#19191F',
+    borderRadius: 16,
+    padding: 11,
+    alignItems: 'center',
+    gap: 5,
+    borderWidth: 2,
+    borderBottomWidth: 5,
+    borderBottomColor: '#09090C',
+  },
+  podiumFirst: {
+    borderColor: colors.orange,
+    paddingVertical: 16,
+    backgroundColor: 'rgba(255,101,72,0.10)',
+  },
+  podiumSecond: {
+    borderColor: colors.purple,
+  },
+  podiumThird: {
+    borderColor: colors.lime,
+  },
+  crownIcon: { fontSize: 20, marginBottom: -4 },
+  podiumRank: { fontSize: 13, fontWeight: '900' },
+  podiumName: { color: colors.text, fontSize: 13, fontWeight: '900' },
+  podiumBadge: { color: colors.purple, fontSize: 10, fontWeight: '800' },
+  podiumPts: { color: colors.textSecondary, fontSize: 12.5, fontWeight: '900' },
   sectionTitle: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '800',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+    color: colors.textMuted,
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 1.1,
   },
   row: {
     flexDirection: 'row',
@@ -151,82 +243,22 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: 10,
     borderRadius: 12,
-    backgroundColor: colors.surfaceSecondary,
+    backgroundColor: '#15151B',
   },
-  rowMe: {
-    borderWidth: 1,
-    borderColor: colors.orange,
-  },
-  rank: {
-    color: colors.orange,
-    fontWeight: '900',
-    fontSize: 15,
-    width: 28,
-  },
-  playerName: {
-    color: colors.text,
-    fontWeight: '700',
-    fontSize: 14,
-  },
-  badgeText: {
-    color: colors.purple,
-    fontSize: 11,
-    fontWeight: '700',
-    marginTop: 2,
-  },
-  score: {
-    color: colors.lime,
-    fontWeight: '800',
-    fontSize: 14,
-  },
+  rowMe: { borderWidth: 1.5, borderColor: colors.orange },
+  rank: { color: colors.orange, fontWeight: '900', fontSize: 14, width: 28 },
+  playerName: { color: colors.text, fontWeight: '800', fontSize: 14 },
+  badgeText: { color: colors.purple, fontSize: 11, fontWeight: '800', marginTop: 2 },
+  score: { color: colors.lime, fontWeight: '900', fontSize: 14 },
   highlightCard: {
-    padding: 10,
+    padding: 11,
     borderRadius: 12,
-    backgroundColor: colors.surfaceSecondary,
-  },
-  highlightTitle: {
-    color: colors.orange,
-    fontWeight: '800',
-    fontSize: 13,
-  },
-  highlightDesc: {
-    color: colors.text,
-    fontSize: 13,
-    marginTop: 2,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  primaryBtn: {
-    flex: 1,
-    backgroundColor: colors.orange,
-    paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  primaryBtnText: {
-    color: '#fff',
-    fontWeight: '800',
-    fontSize: 15,
-  },
-  secondaryBtn: {
-    flex: 1,
-    backgroundColor: colors.surfaceSecondary,
-    paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: 'center',
+    backgroundColor: '#15151B',
     borderWidth: 1,
     borderColor: colors.border,
   },
-  secondaryBtnText: {
-    color: colors.text,
-    fontWeight: '800',
-    fontSize: 15,
-  },
-  waitNote: {
-    color: colors.textSecondary,
-    textAlign: 'center',
-    fontSize: 13,
-  },
+  highlightTitle: { color: colors.orange, fontWeight: '900', fontSize: 13 },
+  highlightDesc: { color: colors.text, fontSize: 13, marginTop: 2 },
+  btnRow: { flexDirection: 'row', gap: 10 },
+  waitNote: { color: colors.textSecondary, textAlign: 'center', fontSize: 13 },
 });
