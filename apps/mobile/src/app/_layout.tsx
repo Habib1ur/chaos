@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
-import { View } from 'react-native';
+import { AppState, Platform, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { NavigationBar } from 'expo-navigation-bar';
 import * as Notifications from 'expo-notifications';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useChaosStore } from '../stores/useChaosStore';
@@ -24,6 +25,28 @@ export default function RootLayout() {
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+
+    const applyImmersiveBar = () => {
+      try {
+        NavigationBar.setStyle('light');
+        NavigationBar.setHidden(true);
+      } catch {
+        // Fallback safe-area insets in TabsLayout & SafeAreaView handle devices
+        // where edge-to-edge ignores NavigationBar visibility changes.
+      }
+    };
+
+    applyImmersiveBar();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        applyImmersiveBar();
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     if (!user || user.isGuest) return;
@@ -68,6 +91,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <StatusBar style="light" />
+        <NavigationBar hidden style="light" />
         <InviteBanner />
         <ToastHost />
         <Stack
