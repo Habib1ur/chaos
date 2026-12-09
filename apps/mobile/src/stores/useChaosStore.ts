@@ -46,9 +46,11 @@ interface ChaosStoreState {
   chatMessages: ChatMessage[];
   reactions: ReactionPayload[];
   incomingInvite: RoomInvitePayload | null;
+  pendingAlertCount: number;
   soundEnabled: boolean;
 
   bootstrap: () => Promise<void>;
+  refreshPendingAlerts: () => Promise<void>;
   updateServerUrl: (url: string | null) => Promise<void>;
   signInGuest: (nickname: string, avatarId: string) => Promise<AuthUser>;
   signInEmail: (email: string, password: string) => Promise<AuthUser>;
@@ -98,7 +100,33 @@ export const useChaosStore = create<ChaosStoreState>((set, get) => ({
   chatMessages: [],
   reactions: [],
   incomingInvite: null,
+  pendingAlertCount: 0,
   soundEnabled: true,
+
+  refreshPendingAlerts: async () => {
+    const u = get().user;
+    if (!u || u.isGuest) {
+      set({ pendingAlertCount: 0 });
+      return;
+    }
+    try {
+      const [frRes, invRes] = await Promise.all([
+        apiFetch<{
+          ok: boolean;
+          incomingRequests?: Array<{ id: string }>;
+        }>('/api/friends').catch(() => null),
+        apiFetch<{
+          ok: boolean;
+          invites?: Array<{ id: string }>;
+        }>('/api/friends/invites').catch(() => null),
+      ]);
+      const reqCount = frRes?.ok ? (frRes.incomingRequests?.length ?? 0) : 0;
+      const invCount = invRes?.ok ? (invRes.invites?.length ?? 0) : 0;
+      set({ pendingAlertCount: reqCount + invCount });
+    } catch {
+      // ignore network error
+    }
+  },
 
   bootstrap: async () => {
     const resolvedUrl = await hydrateServerUrl();
@@ -213,7 +241,7 @@ export const useChaosStore = create<ChaosStoreState>((set, get) => ({
 
   signOut: async () => {
     await removeStoredItem(AUTH_TOKEN_KEY);
-    set({ user: null });
+    set({ user: null, pendingAlertCount: 0 });
     reconnectChaosSocket();
   },
 

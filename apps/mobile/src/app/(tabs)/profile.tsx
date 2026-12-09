@@ -14,6 +14,7 @@ import {
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import * as ExpoLinking from 'expo-linking';
+import * as Updates from 'expo-updates';
 import * as WebBrowser from 'expo-web-browser';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { AVATAR_PRESETS, type RoomInvitePayload } from '@chaos/shared';
@@ -61,6 +62,7 @@ export default function ProfileHubScreen() {
   const deleteAccount = useChaosStore((s) => s.deleteAccount);
   const signOut = useChaosStore((s) => s.signOut);
   const updateServerUrl = useChaosStore((s) => s.updateServerUrl);
+  const refreshPendingAlerts = useChaosStore((s) => s.refreshPendingAlerts);
   const setSession = useChaosStore((s) => s.setSession);
   const toast = useToastStore((s) => s.push);
 
@@ -123,10 +125,11 @@ export default function ProfileHubScreen() {
       if (invRes.ok) {
         setInvites(invRes.invites ?? []);
       }
+      void refreshPendingAlerts();
     } catch {
       // ignore
     }
-  }, [user]);
+  }, [user, refreshPendingAlerts]);
 
   useEffect(() => {
     void loadSocial();
@@ -1004,6 +1007,37 @@ export default function ProfileHubScreen() {
               }}
             />
           </View>
+
+          <ArcadeButton
+            label="Check for App Updates"
+            variant="secondary"
+            size="sm"
+            onPress={async () => {
+              if (__DEV__) {
+                toast('OTA update checks run in production builds.', 'info');
+                return;
+              }
+              try {
+                const check = await Updates.checkForUpdateAsync();
+                if (!check.isAvailable) {
+                  toast('You are on the latest version!', 'success');
+                  return;
+                }
+                toast('Downloading update…', 'info');
+                await Updates.fetchUpdateAsync();
+                Alert.alert(
+                  'Update Ready',
+                  'A new CHAOS update has been downloaded. Restart now to apply it?',
+                  [
+                    { text: 'Later', style: 'cancel' },
+                    { text: 'Restart Now', onPress: () => void Updates.reloadAsync() },
+                  ]
+                );
+              } catch {
+                toast('Could not check for updates right now.', 'error');
+              }
+            }}
+          />
 
           <Pressable
             style={styles.deleteLinkBtn}

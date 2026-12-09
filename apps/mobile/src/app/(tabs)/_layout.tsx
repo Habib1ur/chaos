@@ -2,11 +2,13 @@ import React from 'react';
 import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useChaosStore } from '../../stores/useChaosStore';
 import { colors } from '../../theme/colors';
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const bottomPad = Math.max(insets.bottom, 10);
+  const pendingAlertCount = useChaosStore((s) => s.pendingAlertCount);
 
   return (
     <Tabs
@@ -89,6 +91,13 @@ export default function TabsLayout() {
         options={{
           title: 'Profile',
           tabBarLabel: 'Profile',
+          tabBarBadge: pendingAlertCount > 0 ? pendingAlertCount : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: colors.orange,
+            color: '#101014',
+            fontWeight: '900',
+            fontSize: 10,
+          },
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? 'person-circle' : 'person-circle-outline'}

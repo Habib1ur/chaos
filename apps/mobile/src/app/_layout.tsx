@@ -22,6 +22,7 @@ export default function RootLayout() {
   const bootstrap = useChaosStore((s) => s.bootstrap);
   const user = useChaosStore((s) => s.user);
   const setIncomingInvite = useChaosStore((s) => s.setIncomingInvite);
+  const refreshPendingAlerts = useChaosStore((s) => s.refreshPendingAlerts);
 
   useEffect(() => {
     void bootstrap();
@@ -51,15 +52,23 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (!user || user.isGuest) return;
+    void refreshPendingAlerts();
     void (async () => {
       const state = await getNotificationPermissionState();
-      if (state === 'granted') {
+      if (state === 'granted' || state === 'undetermined') {
         await registerPushNotificationsAsync();
       }
     })();
-  }, [user]);
+  }, [user, refreshPendingAlerts]);
 
   useEffect(() => {
+    void Notifications.getLastNotificationResponseAsync().then((response) => {
+      const url = response?.notification?.request?.content?.data?.url;
+      if (typeof url === 'string' && url.startsWith('/')) {
+        setTimeout(() => router.push(url as never), 250);
+      }
+    });
+
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
       const url = response.notification.request.content.data?.url;
       if (typeof url === 'string' && url.startsWith('/')) {
@@ -74,6 +83,7 @@ export default function RootLayout() {
     const onInvite = (invite: Parameters<typeof setIncomingInvite>[0]) => {
       triggerHaptic('medium');
       setIncomingInvite(invite);
+      void refreshPendingAlerts();
       if (invite) {
         void scheduleLocalNotification({
           title: `${invite.hostName} invited you to CHAOS!`,
@@ -91,6 +101,7 @@ export default function RootLayout() {
       avatarId: string;
     }) => {
       triggerHaptic('success');
+      void refreshPendingAlerts();
       useToastStore
         .getState()
         .push(`${from.displayName} (@${from.username}) sent a friend request!`, 'info');
@@ -108,6 +119,7 @@ export default function RootLayout() {
       avatarId: string;
     }) => {
       triggerHaptic('success');
+      void refreshPendingAlerts();
       useToastStore
         .getState()
         .push(`${by.displayName} accepted your friend request!`, 'success');
@@ -125,7 +137,7 @@ export default function RootLayout() {
       socket.off('friend:request:received', onFriendRequest);
       socket.off('friend:request:accepted', onFriendAccepted);
     };
-  }, [setIncomingInvite]);
+  }, [setIncomingInvite, refreshPendingAlerts]);
 
   return (
     <SafeAreaProvider>
