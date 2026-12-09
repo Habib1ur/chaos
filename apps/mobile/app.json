@@ -15,6 +15,7 @@
     },
     "android": {
       "package": "ninja.habib.chaos",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#101014",
         "foregroundImage": "./assets/android-icon-foreground.png"

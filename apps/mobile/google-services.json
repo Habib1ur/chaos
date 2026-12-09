@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "940463207392",
+    "project_id": "chaos-12854",
+    "storage_bucket": "chaos-12854.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:940463207392:android:5681018e83cab118507185",
+        "android_client_info": {
+          "package_name": "ninja.habib.chaos"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCTgdDeZ3LeWKE2KHwFyLnwVHH_LxSEJO8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
