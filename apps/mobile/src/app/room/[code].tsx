@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -313,6 +314,15 @@ export default function RoomScreen() {
       },
     ]);
   };
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      handleLeaveRoom();
+      return true;
+    });
+    return () => sub.remove();
+  });
 
   const handleStartGame = () => {
     setBannerError(null);

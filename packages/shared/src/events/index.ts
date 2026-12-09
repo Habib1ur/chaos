@@ -124,6 +124,18 @@ export interface ServerToClientEvents {
     message: string;
   }) => void;
   'room:invite:received': (invite: RoomInvitePayload) => void;
+  'friend:request:received': (from: {
+    id: string;
+    username: string;
+    displayName: string;
+    avatarId: string;
+  }) => void;
+  'friend:request:accepted': (by: {
+    id: string;
+    username: string;
+    displayName: string;
+    avatarId: string;
+  }) => void;
   'game:results': (summary: GameResultSummary) => void;
   'chat:message': (message: ChatMessage) => void;
   'reaction:received': (reaction: ReactionPayload) => void;

@@ -7,7 +7,7 @@ import { GAME_CATALOG, type ClientToServerEvents, type ServerToClientEvents } fr
 import { env } from './config/env';
 import { prisma } from './db/prisma';
 import { authRouter } from './auth/authRouter';
-import { friendsRouter } from './auth/friendsRouter';
+import { friendsRouter, setFriendsSocketServer } from './auth/friendsRouter';
 import { initSocialStoreFromDb } from './auth/socialStore';
 import { RoomManager } from './rooms/roomManager';
 import { registerSocketHandlers } from './sockets/socketHandler';
@@ -91,6 +91,7 @@ export function createChaosServer() {
     pingInterval: 25_000,
   });
 
+  setFriendsSocketServer(io);
   registerSocketHandlers(io, roomManager);
 
   return { app, server, io, roomManager };

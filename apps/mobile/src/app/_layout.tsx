@@ -8,7 +8,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useChaosStore } from '../stores/useChaosStore';
 import { getChaosSocket } from '../lib/socket';
 import { InviteBanner } from '../components/InviteBanner';
-import { ToastHost } from '../components/arcade/ToastHost';
+import { SocketStatusBanner } from '../components/SocketStatusBanner';
+import { ToastHost, useToastStore } from '../components/arcade/ToastHost';
 import { colors } from '../theme/colors';
 import { triggerHaptic } from '../lib/feedback';
 import {
@@ -82,8 +83,47 @@ export default function RootLayout() {
       }
     };
     socket.on('room:invite:received', onInvite);
+
+    const onFriendRequest = (from: {
+      id: string;
+      username: string;
+      displayName: string;
+      avatarId: string;
+    }) => {
+      triggerHaptic('success');
+      useToastStore
+        .getState()
+        .push(`${from.displayName} (@${from.username}) sent a friend request!`, 'info');
+      void scheduleLocalNotification({
+        title: 'New Friend Request',
+        body: `${from.displayName} (@${from.username}) wants to be your friend on CHAOS!`,
+        url: '/profile',
+      });
+    };
+
+    const onFriendAccepted = (by: {
+      id: string;
+      username: string;
+      displayName: string;
+      avatarId: string;
+    }) => {
+      triggerHaptic('success');
+      useToastStore
+        .getState()
+        .push(`${by.displayName} accepted your friend request!`, 'success');
+      void scheduleLocalNotification({
+        title: 'Friend Request Accepted',
+        body: `${by.displayName} (@${by.username}) is now your friend on CHAOS!`,
+        url: '/profile',
+      });
+    };
+
+    socket.on('friend:request:received', onFriendRequest);
+    socket.on('friend:request:accepted', onFriendAccepted);
     return () => {
       socket.off('room:invite:received', onInvite);
+      socket.off('friend:request:received', onFriendRequest);
+      socket.off('friend:request:accepted', onFriendAccepted);
     };
   }, [setIncomingInvite]);
 
@@ -92,6 +132,7 @@ export default function RootLayout() {
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <StatusBar style="light" />
         <NavigationBar hidden style="light" />
+        <SocketStatusBanner />
         <InviteBanner />
         <ToastHost />
         <Stack

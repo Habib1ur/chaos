@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { GameResultSummary } from '@chaos/shared';
@@ -8,6 +8,7 @@ import { ConfettiBurst } from './arcade/ConfettiBurst';
 import { ChaosReceiptModal } from './room/ChaosReceiptModal';
 import { colors } from '../theme/colors';
 import { getChaosSocket } from '../lib/socket';
+import { chaosSound } from '../lib/sound';
 
 interface ResultsViewProps {
   results: GameResultSummary;
@@ -18,6 +19,10 @@ interface ResultsViewProps {
 export function ResultsView({ results, isHost, myPlayerId }: ResultsViewProps) {
   const socket = getChaosSocket();
   const [receiptOpen, setReceiptOpen] = useState(false);
+
+  useEffect(() => {
+    chaosSound.crown();
+  }, []);
 
   const first = results.rankings[0];
   const second = results.rankings[1];

@@ -67,7 +67,9 @@
         {
           "color": "#FF6548"
         }
-      ]
+      ],
+      "expo-audio",
+      "expo-asset"
     ],
     "extra": {
       "router": {

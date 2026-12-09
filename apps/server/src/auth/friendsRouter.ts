@@ -1,4 +1,6 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
+import type { Server } from 'socket.io';
+import type { ClientToServerEvents, ServerToClientEvents } from '@chaos/shared';
 import { verifyToken } from '../utils/crypto';
 import {
   findUserById,
@@ -36,6 +38,13 @@ export interface PublicFriendSummary {
 /** userId -> Set of active socketIds across the website */
 const onlineUserSockets = new Map<string, Set<string>>();
 const socketToUserId = new Map<string, string>();
+let friendsIo: Server<ClientToServerEvents, ServerToClientEvents> | null = null;
+
+export function setFriendsSocketServer(
+  io: Server<ClientToServerEvents, ServerToClientEvents>
+): void {
+  friendsIo = io;
+}
 
 export function registerUserSocket(userId: string, socketId: string): void {
   const prevUser = socketToUserId.get(socketId);
@@ -248,6 +257,12 @@ friendsRouter.post('/request', (req: AuthedRequest, res) => {
     url: '/profile',
     tag: `friend-req-${me.id}`,
   });
+  if (friendsIo) {
+    const summary = toSummary(me);
+    for (const sid of getUserSocketIds(target.id)) {
+      friendsIo.to(sid).emit('friend:request:received', summary);
+    }
+  }
   res.json({ ok: true, status: 'sent', target: toSummary(target) });
 });
 
@@ -270,6 +285,12 @@ friendsRouter.post('/accept', (req: AuthedRequest, res) => {
     url: '/profile',
     tag: `friend-acc-${me.id}`,
   });
+  if (friendsIo) {
+    const summary = toSummary(me);
+    for (const sid of getUserSocketIds(fromUserId)) {
+      friendsIo.to(sid).emit('friend:request:accepted', summary);
+    }
+  }
   res.json({ ok: true });
 });
 

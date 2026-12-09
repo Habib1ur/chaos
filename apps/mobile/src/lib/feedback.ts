@@ -1,17 +1,22 @@
 import { Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
+import { chaosSound } from './sound';
 
 export function triggerHaptic(type: 'light' | 'medium' | 'success' | 'error' = 'light'): void {
   if (Platform.OS === 'web') return;
   try {
     if (type === 'success') {
+      chaosSound.chime();
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } else if (type === 'error') {
+      chaosSound.error();
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } else if (type === 'medium') {
+      chaosSound.click();
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     } else {
+      chaosSound.click();
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
   } catch {

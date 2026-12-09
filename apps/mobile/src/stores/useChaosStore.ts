@@ -15,6 +15,7 @@ import { AUTH_TOKEN_KEY, apiFetch } from '../lib/api';
 import { getServerUrl, hydrateServerUrl, setCustomServerUrl } from '../lib/config';
 import { getChaosSocket, identifySocketWithToken, reconnectChaosSocket } from '../lib/socket';
 import { getStoredItem, removeStoredItem, setStoredItem } from '../lib/storage';
+import { setGlobalSoundEnabled } from '../lib/sound';
 
 export interface AuthUser {
   id: string;
@@ -277,7 +278,12 @@ export const useChaosStore = create<ChaosStoreState>((set, get) => ({
 
   setIncomingInvite: (incomingInvite) => set({ incomingInvite }),
 
-  toggleSound: () => set((s) => ({ soundEnabled: !s.soundEnabled })),
+  toggleSound: () =>
+    set((s) => {
+      const next = !s.soundEnabled;
+      setGlobalSoundEnabled(next);
+      return { soundEnabled: next };
+    }),
 
   clearRoom: () =>
     set({
