@@ -21,7 +21,8 @@
       },
       "permissions": [
         "INTERNET",
-        "VIBRATE"
+        "VIBRATE",
+        "POST_NOTIFICATIONS"
       ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
@@ -58,7 +59,14 @@
       "expo-router",
       "expo-secure-store",
       "expo-font",
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-web-browser",
+      [
+        "expo-notifications",
+        {
+          "color": "#FF6548"
+        }
+      ]
     ],
     "extra": {
       "router": {

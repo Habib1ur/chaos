@@ -18,7 +18,9 @@ import {
 import { dismissRoomInvite, getActiveRoomInvites } from './invitesStore';
 import {
   getVapidPublicKey,
+  removeExpoPushToken,
   removePushSubscription,
+  saveExpoPushToken,
   savePushSubscription,
   sendPushToUser,
 } from './pushStore';
@@ -320,6 +322,24 @@ friendsRouter.delete('/push/subscribe', (req: AuthedRequest, res) => {
   const me = req.authUser!;
   const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint : '';
   if (endpoint) removePushSubscription(me.id, endpoint);
+  res.json({ ok: true });
+});
+
+friendsRouter.post('/push/expo/subscribe', (req: AuthedRequest, res) => {
+  const me = req.authUser!;
+  const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+  if (!token) {
+    res.status(400).json({ ok: false, error: 'Missing Expo push token.' });
+    return;
+  }
+  saveExpoPushToken(me.id, token);
+  res.json({ ok: true });
+});
+
+friendsRouter.delete('/push/expo/subscribe', (req: AuthedRequest, res) => {
+  const me = req.authUser!;
+  const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+  if (token) removeExpoPushToken(me.id, token);
   res.json({ ok: true });
 });
 

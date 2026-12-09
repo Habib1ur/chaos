@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
 import { View } from 'react-native';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import * as Notifications from 'expo-notifications';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useChaosStore } from '../stores/useChaosStore';
 import { getChaosSocket } from '../lib/socket';
@@ -9,9 +10,15 @@ import { InviteBanner } from '../components/InviteBanner';
 import { ToastHost } from '../components/arcade/ToastHost';
 import { colors } from '../theme/colors';
 import { triggerHaptic } from '../lib/feedback';
+import {
+  getNotificationPermissionState,
+  registerPushNotificationsAsync,
+  scheduleLocalNotification,
+} from '../lib/notifications';
 
 export default function RootLayout() {
   const bootstrap = useChaosStore((s) => s.bootstrap);
+  const user = useChaosStore((s) => s.user);
   const setIncomingInvite = useChaosStore((s) => s.setIncomingInvite);
 
   useEffect(() => {
@@ -19,10 +26,37 @@ export default function RootLayout() {
   }, [bootstrap]);
 
   useEffect(() => {
+    if (!user || user.isGuest) return;
+    void (async () => {
+      const state = await getNotificationPermissionState();
+      if (state === 'granted') {
+        await registerPushNotificationsAsync();
+      }
+    })();
+  }, [user]);
+
+  useEffect(() => {
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const url = response.notification.request.content.data?.url;
+      if (typeof url === 'string' && url.startsWith('/')) {
+        router.push(url as never);
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
     const socket = getChaosSocket();
     const onInvite = (invite: Parameters<typeof setIncomingInvite>[0]) => {
       triggerHaptic('medium');
       setIncomingInvite(invite);
+      if (invite) {
+        void scheduleLocalNotification({
+          title: `${invite.hostName} invited you to CHAOS!`,
+          body: `Join room ${invite.roomCode} (${invite.gameName})`,
+          url: `/room/join?code=${invite.roomCode}`,
+        });
+      }
     };
     socket.on('room:invite:received', onInvite);
     return () => {

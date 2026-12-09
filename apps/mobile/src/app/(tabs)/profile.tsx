@@ -13,6 +13,8 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
+import * as ExpoLinking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { AVATAR_PRESETS, type RoomInvitePayload } from '@chaos/shared';
 import { ChaosHeader } from '../../components/arcade/ChaosHeader';
@@ -24,6 +26,14 @@ import { apiFetch } from '../../lib/api';
 import { getChaosSocket } from '../../lib/socket';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
+import {
+  getNotificationPermissionState,
+  registerPushNotificationsAsync,
+  scheduleLocalNotification,
+  type PushPermissionState,
+} from '../../lib/notifications';
+
+WebBrowser.maybeCompleteAuthSession();
 
 interface FriendSummary {
   id: string;
@@ -45,6 +55,7 @@ export default function ProfileHubScreen() {
   const toggleSound = useChaosStore((s) => s.toggleSound);
   const signInGuest = useChaosStore((s) => s.signInGuest);
   const signInEmail = useChaosStore((s) => s.signInEmail);
+  const signInGoogle = useChaosStore((s) => s.signInGoogle);
   const registerEmail = useChaosStore((s) => s.registerEmail);
   const updateProfile = useChaosStore((s) => s.updateProfile);
   const deleteAccount = useChaosStore((s) => s.deleteAccount);
@@ -67,6 +78,8 @@ export default function ProfileHubScreen() {
   const [customUrl, setCustomUrl] = useState(serverUrl);
   const [pingStatus, setPingStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [pushState, setPushState] = useState<PushPermissionState>('undetermined');
 
   // Friends & Invites state
   const [friends, setFriends] = useState<FriendSummary[]>([]);
@@ -82,6 +95,9 @@ export default function ProfileHubScreen() {
     if (user) {
       setDisplayName(user.displayName || user.nickname || '');
       setAvatarId(user.avatarId || 'fox');
+    }
+    if (user && !user.isGuest) {
+      void getNotificationPermissionState().then(setPushState);
     }
   }, [user]);
 
@@ -273,6 +289,72 @@ export default function ProfileHubScreen() {
     );
   };
 
+  const handleGoogleSignIn = async () => {
+    if (googleBusy || busy) return;
+    setGoogleBusy(true);
+    triggerHaptic('light');
+    try {
+      const redirectUri = ExpoLinking.createURL('auth/callback');
+      const authUrl = `https://chaos.habib.ninja/auth/mobile-google?redirect=${encodeURIComponent(
+        redirectUri
+      )}`;
+      const res = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
+      if (res.type === 'success' && res.url) {
+        const parsed = ExpoLinking.parse(res.url);
+        const credential =
+          typeof parsed.queryParams?.credential === 'string'
+            ? parsed.queryParams.credential
+            : '';
+        if (!credential) {
+          throw new Error('Google sign-in did not return a credential.');
+        }
+        await signInGoogle(credential);
+        triggerHaptic('success');
+        toast('Signed in with Google!', 'success');
+      }
+    } catch (err) {
+      triggerHaptic('error');
+      Alert.alert(
+        'Google Sign-In failed',
+        err instanceof Error ? err.message : 'Please try again.'
+      );
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
+
+  const handleEnablePush = async () => {
+    triggerHaptic('light');
+    const res = await registerPushNotificationsAsync();
+    setPushState(res.status);
+    if (res.status === 'granted') {
+      triggerHaptic('success');
+      toast(
+        res.fcmConfigured
+          ? 'Push notifications enabled!'
+          : 'Notifications enabled for invites & alerts!',
+        'success'
+      );
+    } else {
+      toast('Notifications permission denied in device settings.', 'error');
+    }
+  };
+
+  const handleTestPush = async () => {
+    triggerHaptic('light');
+    const res = await registerPushNotificationsAsync();
+    setPushState(res.status);
+    if (res.token) {
+      await apiFetch('/api/friends/push/test', { method: 'POST' }).catch(() => {});
+    }
+    await scheduleLocalNotification({
+      title: 'CHAOS Notifications Active!',
+      body: 'You will receive friend requests and room invites here.',
+      url: '/profile',
+    });
+    toast('Test notification sent!', 'success');
+  };
+
   const handleServerSave = async () => {
     setPingStatus('Checking server…');
     await updateServerUrl(customUrl.trim() || null);
@@ -331,24 +413,63 @@ export default function ProfileHubScreen() {
               </View>
 
               {!user.isGuest && (
-                <View style={styles.statsRow}>
-                  <View style={styles.statBox}>
-                    <Text style={styles.statNum}>{user.gamesPlayed ?? 0}</Text>
-                    <Text style={styles.statLabel}>MATCHES</Text>
+                <>
+                  <View style={styles.statsRow}>
+                    <View style={styles.statBox}>
+                      <Text style={styles.statNum}>{user.gamesPlayed ?? 0}</Text>
+                      <Text style={styles.statLabel}>MATCHES</Text>
+                    </View>
+                    <View style={styles.statBox}>
+                      <Text style={[styles.statNum, { color: colors.orange }]}>
+                        {user.gamesWon ?? 0}
+                      </Text>
+                      <Text style={styles.statLabel}>WINS</Text>
+                    </View>
+                    <View style={styles.statBox}>
+                      <Text style={[styles.statNum, { color: colors.purple }]}>
+                        {user.totalScore ?? 0}
+                      </Text>
+                      <Text style={styles.statLabel}>SCORE</Text>
+                    </View>
                   </View>
-                  <View style={styles.statBox}>
-                    <Text style={[styles.statNum, { color: colors.orange }]}>
-                      {user.gamesWon ?? 0}
-                    </Text>
-                    <Text style={styles.statLabel}>WINS</Text>
+
+                  <View style={styles.pushRow}>
+                    <ArcadeButton
+                      label={
+                        pushState === 'granted'
+                          ? 'Notifications On'
+                          : pushState === 'denied'
+                            ? 'Notifications Blocked'
+                            : 'Enable Notifications'
+                      }
+                      icon={
+                        <Ionicons
+                          name={
+                            pushState === 'granted'
+                              ? 'notifications'
+                              : 'notifications-outline'
+                          }
+                          size={16}
+                          color={
+                            pushState === 'granted' ? '#101014' : colors.orange
+                          }
+                        />
+                      }
+                      variant={pushState === 'granted' ? 'lime' : 'secondary'}
+                      size="sm"
+                      style={{ flex: 1 }}
+                      onPress={() => void handleEnablePush()}
+                    />
+                    {pushState === 'granted' && (
+                      <ArcadeButton
+                        label="Test"
+                        variant="secondary"
+                        size="sm"
+                        onPress={() => void handleTestPush()}
+                      />
+                    )}
                   </View>
-                  <View style={styles.statBox}>
-                    <Text style={[styles.statNum, { color: colors.purple }]}>
-                      {user.totalScore ?? 0}
-                    </Text>
-                    <Text style={styles.statLabel}>SCORE</Text>
-                  </View>
-                </View>
+                </>
               )}
             </ArcadeCard>
 
@@ -723,6 +844,26 @@ export default function ProfileHubScreen() {
               Sign in to add friends, send instant room invites, and track career victories.
             </Text>
 
+            <Pressable
+              disabled={googleBusy || busy}
+              onPress={() => void handleGoogleSignIn()}
+              style={({ pressed }) => [
+                styles.googleBtn,
+                pressed && { opacity: 0.85, transform: [{ translateY: 1 }] },
+              ]}
+            >
+              <Ionicons name="logo-google" size={18} color="#101014" />
+              <Text style={styles.googleBtnText}>
+                {googleBusy ? 'Connecting to Google...' : 'Continue with Google'}
+              </Text>
+            </Pressable>
+
+            <View style={styles.orDivider}>
+              <View style={styles.orLine} />
+              <Text style={styles.orText}>OR USE EMAIL / GUEST</Text>
+              <View style={styles.orLine} />
+            </View>
+
             <View style={styles.subTabs}>
               {(['login', 'register', 'guest'] as const).map((m) => (
                 <Pressable
@@ -990,4 +1131,43 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
   },
   privacyLinkText: { color: colors.purple, fontSize: 12, fontWeight: '800' },
+  pushRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  googleBtn: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 13,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    borderBottomWidth: 3,
+    borderBottomColor: '#CBD5E1',
+  },
+  googleBtnText: {
+    color: '#101014',
+    fontWeight: '900',
+    fontSize: 14,
+  },
+  orDivider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginVertical: 2,
+  },
+  orLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: colors.border,
+  },
+  orText: {
+    color: colors.textMuted,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+  },
 });
