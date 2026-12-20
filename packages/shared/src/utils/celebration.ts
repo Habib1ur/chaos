@@ -95,6 +95,50 @@ export function detectWinFromGameState(
     };
   }
 
+  // Connect 4
+  if (state.gameId === 'connect-4' && 'winningCells' in state && (state.phase === 'round-over' || state.phase === 'finished') && state.winnerId) {
+    return {
+      key: `c4:${state.round}:${state.winnerId}:${state.phase}`,
+      headline: `${nameOf(state.winnerId)} Wins!`,
+      subtitle: state.phase === 'finished' ? 'Connect 4 Champion!' : `Round ${state.round} Victory`,
+      avatarId: avatarOf(state.winnerId),
+      kind: state.phase === 'finished' ? 'match' : 'round',
+    };
+  }
+
+  // Hangman
+  if (state.gameId === 'hangman' && 'maskedWord' in state && (state.phase === 'round-over' || state.phase === 'finished') && state.winnerId) {
+    return {
+      key: `hm:${state.round}:${state.winnerId}`,
+      headline: `${nameOf(state.winnerId)} Saved It!`,
+      subtitle: `Word: ${state.revealedWord ?? ''}`,
+      avatarId: avatarOf(state.winnerId),
+      kind: state.phase === 'finished' ? 'match' : 'round',
+    };
+  }
+
+  // Battleship
+  if (state.gameId === 'battleship' && 'shipsRemaining' in state && state.phase === 'finished' && state.winnerId) {
+    return {
+      key: `bs:${state.winnerId}`,
+      headline: `${nameOf(state.winnerId)} Wins!`,
+      subtitle: 'All Enemy Ships Sunk!',
+      avatarId: avatarOf(state.winnerId),
+      kind: 'match',
+    };
+  }
+
+  // Checkers
+  if (state.gameId === 'checkers' && 'redCount' in state && (state.phase === 'round-over' || state.phase === 'finished') && state.winnerId) {
+    return {
+      key: `chk:${state.round}:${state.winnerId}:${state.phase}`,
+      headline: `${nameOf(state.winnerId)} Wins!`,
+      subtitle: state.phase === 'finished' ? 'Checkers Champion!' : `Round ${state.round} Victory`,
+      avatarId: avatarOf(state.winnerId),
+      kind: state.phase === 'finished' ? 'match' : 'round',
+    };
+  }
+
   // Ludo
   if (state.gameId === 'ludo' && 'turnOrder' in state && state.phase === 'finished' && state.winnerId) {
     return {

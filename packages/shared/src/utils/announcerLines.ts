@@ -135,6 +135,22 @@ const GAME_WINNER_TEMPLATES: Partial<Record<GameId, readonly string[]>> = {
     'Photographic memory! {name} wins Memory Match with {score} points!',
     'Unbelievable recall! {name} matched their way to victory with {score} points!',
   ],
+  'connect-4': [
+    'Four in a row! {name} wins Connect 4 with {score} points!',
+    'Gravity master! {name} dominates the grid with {score} points!',
+  ],
+  hangman: [
+    'Word wizard! {name} solved it and wins with {score} points!',
+    'Saved from the gallows! {name} takes Hangman with {score} points!',
+  ],
+  battleship: [
+    'Direct hit! {name} sank the entire fleet with {score} points!',
+    'Admiral of the seas! {name} wins Battleship with {score} points!',
+  ],
+  checkers: [
+    'Crown the king! {name} wins Checkers with {score} points!',
+    'Double jump domination! {name} takes Checkers with {score} points!',
+  ],
 };
 
 export function getWinnerLine(results: GameResultSummary): string {

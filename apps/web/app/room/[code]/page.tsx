@@ -104,6 +104,22 @@ const MemoryView = dynamic(
   () => import('@/components/games/memory-match/MemoryView').then((m) => m.MemoryView),
   { ssr: false }
 );
+const Connect4View = dynamic(
+  () => import('@/components/games/connect-4/Connect4View').then((m) => m.Connect4View),
+  { ssr: false }
+);
+const HangmanView = dynamic(
+  () => import('@/components/games/hangman/HangmanView').then((m) => m.HangmanView),
+  { ssr: false }
+);
+const BattleshipView = dynamic(
+  () => import('@/components/games/battleship/BattleshipView').then((m) => m.BattleshipView),
+  { ssr: false }
+);
+const CheckersView = dynamic(
+  () => import('@/components/games/checkers/CheckersView').then((m) => m.CheckersView),
+  { ssr: false }
+);
 const KingsGameView = dynamic(
   () => import('@/components/games/KingsGameView').then((m) => m.KingsGameView),
   { ssr: false }
@@ -779,6 +795,33 @@ export default function RoomPage() {
                 {gameState.gameId === 'memory-match' && 'pairCounts' in gameState && (
                   <MemoryView room={room} state={gameState} playerId={playerId} />
                 )}
+                {gameState.gameId === 'connect-4' && 'winningCells' in gameState && (
+                  <Connect4View
+                    room={room}
+                    state={gameState}
+                    playerId={playerId}
+                    isHost={isHost}
+                  />
+                )}
+                {gameState.gameId === 'hangman' && 'maskedWord' in gameState && (
+                  <HangmanView
+                    room={room}
+                    state={gameState}
+                    playerId={playerId}
+                    isHost={isHost}
+                  />
+                )}
+                {gameState.gameId === 'battleship' && 'shipsRemaining' in gameState && (
+                  <BattleshipView room={room} state={gameState} playerId={playerId} />
+                )}
+                {gameState.gameId === 'checkers' && 'redCount' in gameState && (
+                  <CheckersView
+                    room={room}
+                    state={gameState}
+                    playerId={playerId}
+                    isHost={isHost}
+                  />
+                )}
                 {gameState.gameId !== 'truth-dare' &&
                   gameState.gameId !== 'kings-game' &&
                   gameState.gameId !== 'who-said-that' &&
@@ -790,7 +833,11 @@ export default function RoomPage() {
                   gameState.gameId !== 'dots-and-boxes' &&
                   gameState.gameId !== 'chess' &&
                   gameState.gameId !== 'rock-paper-scissors' &&
-                  gameState.gameId !== 'memory-match' && (
+                  gameState.gameId !== 'memory-match' &&
+                  gameState.gameId !== 'connect-4' &&
+                  gameState.gameId !== 'hangman' &&
+                  gameState.gameId !== 'battleship' &&
+                  gameState.gameId !== 'checkers' && (
                     <PartyGameView room={room} state={gameState} playerId={playerId} />
                   )}
               </div>

@@ -21,6 +21,10 @@ import { DotsAndBoxesEngine } from '../games/dots-and-boxes/dotsAndBoxesEngine';
 import { ChessEngine } from '../games/chess/chessEngine';
 import { RpsEngine } from '../games/rock-paper-scissors/rpsEngine';
 import { MemoryMatchEngine } from '../games/memory-match/memoryEngine';
+import { Connect4Engine } from '../games/connect-4/connect4Engine';
+import { HangmanEngine } from '../games/hangman/hangmanEngine';
+import { BattleshipEngine } from '../games/battleship/battleshipEngine';
+import { CheckersEngine } from '../games/checkers/checkersEngine';
 import { DoodlEngine } from '../games/doodl/doodlEngine';
 import { UnoEngine } from '../games/uno/unoEngine';
 import { clearBotTimers, scheduleBotTurn } from '../games/botRunner';
@@ -76,6 +80,14 @@ export function createEngineForGame(gameId: GameId, imposterUsedWords: string[] 
       return new RpsEngine();
     case 'memory-match':
       return new MemoryMatchEngine();
+    case 'connect-4':
+      return new Connect4Engine();
+    case 'hangman':
+      return new HangmanEngine();
+    case 'battleship':
+      return new BattleshipEngine();
+    case 'checkers':
+      return new CheckersEngine();
     default:
       return new PartyGamesEngine(gameId);
   }

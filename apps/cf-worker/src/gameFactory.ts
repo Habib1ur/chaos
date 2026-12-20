@@ -11,6 +11,10 @@ import { DotsAndBoxesEngine } from '../../server/src/games/dots-and-boxes/dotsAn
 import { ChessEngine } from '../../server/src/games/chess/chessEngine';
 import { RpsEngine } from '../../server/src/games/rock-paper-scissors/rpsEngine';
 import { MemoryMatchEngine } from '../../server/src/games/memory-match/memoryEngine';
+import { Connect4Engine } from '../../server/src/games/connect-4/connect4Engine';
+import { HangmanEngine } from '../../server/src/games/hangman/hangmanEngine';
+import { BattleshipEngine } from '../../server/src/games/battleship/battleshipEngine';
+import { CheckersEngine } from '../../server/src/games/checkers/checkersEngine';
 import { DoodlEngine } from '../../server/src/games/doodl/doodlEngine';
 import { PartyGamesEngine } from '../../server/src/games/party-games/partyGamesEngine';
 
@@ -40,6 +44,14 @@ export function createGameEngine(gameId: GameId): GameEngine {
       return new RpsEngine();
     case 'memory-match':
       return new MemoryMatchEngine();
+    case 'connect-4':
+      return new Connect4Engine();
+    case 'hangman':
+      return new HangmanEngine();
+    case 'battleship':
+      return new BattleshipEngine();
+    case 'checkers':
+      return new CheckersEngine();
     default:
       return new PartyGamesEngine(gameId);
   }

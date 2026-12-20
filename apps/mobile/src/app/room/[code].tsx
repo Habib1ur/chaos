@@ -39,6 +39,10 @@ import {
   type ChessState,
   type RockPaperScissorsState,
   type MemoryMatchState,
+  type Connect4State,
+  type HangmanState,
+  type BattleshipState,
+  type CheckersState,
   type UnoState,
 } from '@chaos/shared';
 import { roomSessionKey, useChaosStore } from '../../stores/useChaosStore';
@@ -69,6 +73,10 @@ import { DotsAndBoxesView } from '../../components/games/DotsAndBoxesView';
 import { ChessView } from '../../components/games/ChessView';
 import { RpsView } from '../../components/games/RpsView';
 import { MemoryView } from '../../components/games/MemoryView';
+import { Connect4View } from '../../components/games/Connect4View';
+import { HangmanView } from '../../components/games/HangmanView';
+import { BattleshipView } from '../../components/games/BattleshipView';
+import { CheckersView } from '../../components/games/CheckersView';
 import { colors } from '../../theme/colors';
 import {
   speakAnnouncement,
@@ -504,6 +512,41 @@ export default function RoomScreen() {
             room={room}
             state={gameState as MemoryMatchState}
             playerId={playerId}
+          />
+        );
+      case 'connect-4':
+        return (
+          <Connect4View
+            room={room}
+            state={gameState as Connect4State}
+            playerId={playerId}
+            isHost={isHost}
+          />
+        );
+      case 'hangman':
+        return (
+          <HangmanView
+            room={room}
+            state={gameState as HangmanState}
+            playerId={playerId}
+            isHost={isHost}
+          />
+        );
+      case 'battleship':
+        return (
+          <BattleshipView
+            room={room}
+            state={gameState as BattleshipState}
+            playerId={playerId}
+          />
+        );
+      case 'checkers':
+        return (
+          <CheckersView
+            room={room}
+            state={gameState as CheckersState}
+            playerId={playerId}
+            isHost={isHost}
           />
         );
       default:

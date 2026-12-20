@@ -670,6 +670,99 @@ export interface MemoryMatchState {
   lastActionText: string;
 }
 
+export interface Connect4State {
+  gameId: 'connect-4';
+  phase: 'playing' | 'round-over' | 'finished';
+  rows: number; // 6
+  cols: number; // 7
+  /** 42 cells: row * cols + col (row 0 = top, row 5 = bottom) */
+  board: Array<1 | 2 | null>;
+  player1Id: string;
+  player2Id: string;
+  currentTurnPlayerId: string;
+  round: number;
+  targetWins: number;
+  wins: Record<string, number>;
+  draws: number;
+  winnerId: string | null;
+  isDraw: boolean;
+  winningCells: number[] | null;
+  lastMoveIndex: number | null;
+  queuePlayerIds: string[];
+  lastActionText: string;
+}
+
+export interface HangmanState {
+  gameId: 'hangman';
+  phase: 'playing' | 'round-over' | 'finished';
+  category: string;
+  wordLength: number;
+  /** Revealed letters or '_' */
+  maskedWord: string[];
+  guessedLetters: string[];
+  wrongLetters: string[];
+  maxWrong: number;
+  wrongCount: number;
+  revealedWord: string | null;
+  turnOrder: string[];
+  activePlayerId: string;
+  round: number;
+  wins: Record<string, number>;
+  winnerId: string | null;
+  isLoss: boolean;
+  lastActionText: string;
+}
+
+export interface BattleshipShip {
+  id: string;
+  name: string;
+  cells: number[];
+  hits: number[];
+}
+
+export interface BattleshipState {
+  gameId: 'battleship';
+  phase: 'playing' | 'finished';
+  size: number; // 8
+  player1Id: string;
+  player2Id: string;
+  activePlayerId: string;
+  /** Shots fired BY each player at opponent's board: cellIdx -> 'hit' | 'miss' | 'sunk' */
+  shotsByPlayer: Record<string, Record<number, 'hit' | 'miss' | 'sunk'>>;
+  /** Number of enemy ships still afloat for each player to sink */
+  shipsRemaining: Record<string, number>;
+  winnerId: string | null;
+  lastShot: { shooterId: string; cell: number; result: 'hit' | 'miss' | 'sunk' } | null;
+  lastActionText: string;
+}
+
+export type CheckersPiece = 'r' | 'R' | 'b' | 'B'; // r/b normal, R/B king
+
+export interface CheckersMoveOption {
+  from: number;
+  to: number;
+  captureIndex?: number;
+}
+
+export interface CheckersState {
+  gameId: 'checkers';
+  phase: 'playing' | 'round-over' | 'finished';
+  board: Array<CheckersPiece | null>; // 64 squares
+  redPlayerId: string;
+  blackPlayerId: string;
+  turn: 'r' | 'b';
+  currentTurnPlayerId: string;
+  legalMoves: CheckersMoveOption[];
+  redCount: number;
+  blackCount: number;
+  round: number;
+  wins: Record<string, number>;
+  winnerId: string | null;
+  lastMove: { from: number; to: number } | null;
+  queuePlayerIds: string[];
+  lastActionText: string;
+}
+
 export type ActiveGameState =
   | TruthDareState
   | KingsGameState
@@ -683,7 +776,11 @@ export type ActiveGameState =
   | DotsAndBoxesState
   | ChessState
   | RockPaperScissorsState
-  | MemoryMatchState;
+  | MemoryMatchState
+  | Connect4State
+  | HangmanState
+  | BattleshipState
+  | CheckersState;
 
 export interface GameResultSummary {
   gameId: GameId;

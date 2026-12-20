@@ -6,6 +6,7 @@ import { getGlobalTrackIndex } from './ludo/ludoEngine';
 import { findTicTacToeWinner } from './tic-tac-toe/ticTacToeEngine';
 import { countBoxSides, getAdjacentBoxes } from './dots-and-boxes/dotsAndBoxesEngine';
 import { pickBestChessMove } from './chess/chessEngine';
+import { findConnect4Winner, findDropRow } from './connect-4/connect4Engine';
 import type { UnoEngine } from './uno/unoEngine';
 
 const SAFE_TRACK_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
@@ -240,6 +241,77 @@ function runBotStep(
       .map((c) => c.index);
     if (hidden.length === 0) return;
     engine.handleAction(ctx, state.activePlayerId, 'flip', { index: pickRandom(hidden) });
+    return;
+  }
+
+  // 0.10 CONNECT 4 (Win / Block / Center AI)
+  if (state.gameId === 'connect-4' && 'winningCells' in state) {
+    if (state.phase !== 'playing') return;
+    if (!botSet.has(state.currentTurnPlayerId)) return;
+    const myMark: 1 | 2 = state.currentTurnPlayerId === state.player1Id ? 1 : 2;
+    const oppMark: 1 | 2 = myMark === 1 ? 2 : 1;
+    const validCols = [0, 1, 2, 3, 4, 5, 6].filter((c) => findDropRow(state.board, c) >= 0);
+    if (validCols.length === 0) return;
+
+    for (const c of validCols) {
+      const r = findDropRow(state.board, c);
+      const copy = [...state.board];
+      copy[r * 7 + c] = myMark;
+      if (findConnect4Winner(copy)) {
+        engine.handleAction(ctx, state.currentTurnPlayerId, 'drop', { col: c });
+        return;
+      }
+    }
+    for (const c of validCols) {
+      const r = findDropRow(state.board, c);
+      const copy = [...state.board];
+      copy[r * 7 + c] = oppMark;
+      if (findConnect4Winner(copy)) {
+        engine.handleAction(ctx, state.currentTurnPlayerId, 'drop', { col: c });
+        return;
+      }
+    }
+    const col = validCols.includes(3) ? 3 : pickRandom(validCols);
+    engine.handleAction(ctx, state.currentTurnPlayerId, 'drop', { col });
+    return;
+  }
+
+  // 0.11 HANGMAN
+  if (state.gameId === 'hangman' && 'maskedWord' in state) {
+    if (state.phase !== 'playing') return;
+    if (!botSet.has(state.activePlayerId)) return;
+    const common = 'ETAOINSHRDLCUMWFGYPBVKJXQZ'.split('');
+    const left = common.filter((ch) => !state.guessedLetters.includes(ch));
+    if (left.length === 0) return;
+    engine.handleAction(ctx, state.activePlayerId, 'guess', { letter: left[0] });
+    return;
+  }
+
+  // 0.12 BATTLESHIP
+  if (state.gameId === 'battleship' && 'shipsRemaining' in state) {
+    if (state.phase !== 'playing') return;
+    if (!botSet.has(state.activePlayerId)) return;
+    const shots = state.shotsByPlayer[state.activePlayerId] ?? {};
+    const open = Array.from({ length: state.size * state.size }, (_, i) => i).filter(
+      (i) => !shots[i]
+    );
+    if (open.length === 0) return;
+    engine.handleAction(ctx, state.activePlayerId, 'fire', { cell: pickRandom(open) });
+    return;
+  }
+
+  // 0.13 CHECKERS
+  if (state.gameId === 'checkers' && 'redCount' in state) {
+    if (state.phase !== 'playing') return;
+    if (!botSet.has(state.currentTurnPlayerId)) return;
+    if (state.legalMoves.length === 0) return;
+    const chosen =
+      state.legalMoves.find((m) => m.captureIndex !== undefined) ??
+      pickRandom(state.legalMoves);
+    engine.handleAction(ctx, state.currentTurnPlayerId, 'move', {
+      from: chosen.from,
+      to: chosen.to,
+    });
     return;
   }
 

@@ -342,8 +342,15 @@ export function MobileVoiceBar() {
     );
   }
 
+  const anySpeaking = participants.some((p) => p.isSpeaking);
+
   return (
-    <View style={styles.connectedWrap}>
+    <View
+      style={[
+        styles.connectedWrap,
+        anySpeaking && { borderColor: colors.lime, backgroundColor: 'rgba(197,243,106,0.14)' },
+      ]}
+    >
       <Pressable
         style={[styles.iconBtn, isMuted ? styles.mutedBtn : styles.liveBtn]}
         onPress={handleToggleMute}
@@ -354,7 +361,9 @@ export function MobileVoiceBar() {
           color={isMuted ? colors.textSecondary : '#101014'}
         />
       </Pressable>
-      <Text style={styles.countText}>{participants.length}</Text>
+      <Text style={[styles.countText, anySpeaking && { color: colors.lime }]}>
+        {anySpeaking ? '● ' : ''}{participants.length}
+      </Text>
       <Pressable style={styles.leaveBtn} onPress={handleLeave}>
         <Ionicons name="call" size={13} color="#FFF" />
       </Pressable>
