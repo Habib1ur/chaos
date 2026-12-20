@@ -11,7 +11,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { AVATAR_PRESETS } from '@chaos/shared';
 import { ArcadeButton, ArcadeCard } from '../../components/arcade/ArcadeUI';
-import { AvatarBadge } from '../../components/AvatarBadge';
+import { AvatarPickerButton } from '../../components/AvatarPickerButton';
 import { useChaosStore } from '../../stores/useChaosStore';
 import { getChaosSocket } from '../../lib/socket';
 import { colors } from '../../theme/colors';
@@ -133,7 +133,7 @@ export default function JoinRoomScreen() {
         />
 
         <View style={styles.playerBox}>
-          <AvatarBadge avatarId={avatarId} size="md" />
+          <AvatarPickerButton avatarId={avatarId} onChange={setAvatarId} />
           <View style={{ flex: 1 }}>
             <Text style={styles.smallLabel}>YOUR NICKNAME</Text>
             <TextInput
@@ -148,24 +148,6 @@ export default function JoinRoomScreen() {
           <Pressable style={styles.shuffleBtn} onPress={randomizeAvatar}>
             <Ionicons name="shuffle" size={18} color={colors.purple} />
           </Pressable>
-        </View>
-
-        <View style={styles.avatarGrid}>
-          {AVATAR_PRESETS.map((a) => (
-            <Pressable
-              key={a.id}
-              style={[
-                styles.avatarCell,
-                avatarId === a.id && styles.avatarCellActive,
-              ]}
-              onPress={() => {
-                triggerHaptic('light');
-                setAvatarId(a.id);
-              }}
-            >
-              <Text style={{ fontSize: 22 }}>{a.emoji}</Text>
-            </Pressable>
-          ))}
         </View>
 
         <Text style={styles.label}>ROOM PASSWORD (IF LOCKED)</Text>

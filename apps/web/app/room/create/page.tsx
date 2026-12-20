@@ -14,7 +14,7 @@ import {
 } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
 import { useChaosStore } from '@/stores/useChaosStore';
-import { AvatarBadge } from '@/components/shared/AvatarBadge';
+import { AvatarPickerButton } from '@/components/shared/AvatarPickerButton';
 
 function CreateRoomPanel() {
   const router = useRouter();
@@ -108,56 +108,35 @@ function CreateRoomPanel() {
           <h1 className="page-title font-bold text-arcade-text mt-1">Create Room</h1>
         </div>
 
-        {/* Nickname & Avatar */}
-        <div className="space-y-3">
-          <div className="flex items-center gap-3 p-3 rounded-card bg-arcade-bg-secondary border border-arcade-border">
-            <AvatarBadge avatarId={avatarId} size="md" presence="online" />
-            <div className="flex-1 min-w-0">
-              <label htmlFor="create-nickname" className="sr-only">
-                Your Nickname
-              </label>
-              <input
-                id="create-nickname"
-                name="nickname"
-                type="text"
-                required
-                minLength={2}
-                maxLength={24}
-                value={nickname}
-                onChange={(e) => setNickname(e.target.value)}
-                placeholder="Your nickname (e.g. Alex)"
-                className="arcade-input w-full"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={randomizeAvatar}
-              title="Randomize avatar"
-              aria-label="Randomize avatar"
-              className="arcade-btn-secondary px-3 shrink-0"
-            >
-              <Shuffle className="w-4 h-4 text-arcade-purple" />
-            </button>
+        {/* Nickname & Editable Avatar */}
+        <div className="flex items-center gap-4 p-3.5 rounded-card bg-arcade-bg-secondary border border-arcade-border">
+          <AvatarPickerButton avatarId={avatarId} onChange={setAvatarId} />
+          <div className="flex-1 min-w-0">
+            <label htmlFor="create-nickname" className="sr-only">
+              Your Nickname
+            </label>
+            <input
+              id="create-nickname"
+              name="nickname"
+              type="text"
+              required
+              minLength={2}
+              maxLength={24}
+              value={nickname}
+              onChange={(e) => setNickname(e.target.value)}
+              placeholder="Your nickname (e.g. Alex)"
+              className="arcade-input w-full text-base"
+            />
           </div>
-
-          <div className="grid grid-cols-4 sm:grid-cols-8 gap-2.5">
-            {AVATAR_PRESETS.map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                onClick={() => setAvatarId(a.id)}
-                title={a.label}
-                aria-label={a.label}
-                className={`h-14 rounded-btn flex items-center justify-center text-2xl sm:text-3xl transition-all ${
-                  avatarId === a.id
-                    ? 'ring-2 ring-arcade-orange bg-arcade-surface-hover scale-105 shadow-glow'
-                    : 'bg-arcade-bg-secondary border border-arcade-border hover:border-white/20'
-                }`}
-              >
-                {a.emoji}
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            onClick={randomizeAvatar}
+            title="Randomize avatar"
+            aria-label="Randomize avatar"
+            className="arcade-btn-secondary px-3.5 shrink-0"
+          >
+            <Shuffle className="w-4 h-4 text-arcade-purple" />
+          </button>
         </div>
 
         {/* Room Name & Game */}

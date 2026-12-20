@@ -6,6 +6,7 @@ import { DoorOpen, Shuffle } from 'lucide-react';
 import { AVATAR_PRESETS } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
 import { useChaosStore } from '@/stores/useChaosStore';
+import { AvatarPickerButton } from '@/components/shared/AvatarPickerButton';
 
 function JoinRoomForm() {
   const router = useRouter();
@@ -102,27 +103,11 @@ function JoinRoomForm() {
         </div>
 
         <form onSubmit={handleJoin} className="space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="join-room-code" className="block text-sm font-semibold mb-1.5">
-                Room Code
-              </label>
-              <input
-                id="join-room-code"
-                name="roomCode"
-                type="text"
-                required
-                minLength={4}
-                maxLength={10}
-                value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
-                placeholder="X7K9P2"
-                className="arcade-input w-full text-center text-xl font-mono font-extrabold tracking-[0.25em] uppercase"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="join-nickname" className="block text-sm font-semibold mb-1.5">
+          {/* Editable Avatar & Nickname */}
+          <div className="flex items-center gap-4 p-3.5 rounded-card bg-arcade-bg-secondary border border-arcade-border">
+            <AvatarPickerButton avatarId={avatarId} onChange={setAvatarId} />
+            <div className="flex-1 min-w-0">
+              <label htmlFor="join-nickname" className="block text-xs font-semibold text-arcade-text-muted mb-1">
                 Your Nickname
               </label>
               <input
@@ -135,40 +120,36 @@ function JoinRoomForm() {
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
                 placeholder="e.g. Sam"
-                className="arcade-input w-full"
+                className="arcade-input w-full text-base"
               />
             </div>
+            <button
+              type="button"
+              onClick={randomizeAvatar}
+              title="Randomize avatar"
+              aria-label="Randomize avatar"
+              className="arcade-btn-secondary px-3.5 shrink-0"
+            >
+              <Shuffle className="w-4 h-4 text-arcade-purple" />
+            </button>
           </div>
 
           <div>
-            <div className="flex items-center justify-between mb-2.5">
-              <span className="text-sm font-semibold">Pick Avatar</span>
-              <button
-                type="button"
-                onClick={randomizeAvatar}
-                className="text-xs font-semibold text-arcade-purple hover:underline inline-flex items-center gap-1"
-              >
-                <Shuffle className="w-3 h-3" /> Random
-              </button>
-            </div>
-            <div className="grid grid-cols-4 sm:grid-cols-8 gap-3">
-              {AVATAR_PRESETS.map((a) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  onClick={() => setAvatarId(a.id)}
-                  title={a.label}
-                  aria-label={a.label}
-                  className={`aspect-square rounded-btn flex items-center justify-center text-2xl sm:text-3xl transition-all ${
-                    avatarId === a.id
-                      ? 'ring-2 ring-arcade-orange bg-arcade-surface-hover scale-105 shadow-glow'
-                      : 'bg-arcade-bg-secondary border border-arcade-border hover:border-white/20'
-                  }`}
-                >
-                  {a.emoji}
-                </button>
-              ))}
-            </div>
+            <label htmlFor="join-room-code" className="block text-sm font-semibold mb-1.5">
+              Room Code
+            </label>
+            <input
+              id="join-room-code"
+              name="roomCode"
+              type="text"
+              required
+              minLength={4}
+              maxLength={10}
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              placeholder="X7K9P2"
+              className="arcade-input w-full text-center text-xl font-mono font-extrabold tracking-[0.25em] uppercase"
+            />
           </div>
 
           <div>

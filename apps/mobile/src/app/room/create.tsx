@@ -20,7 +20,7 @@ import {
 } from '@chaos/shared';
 import { ArcadeButton, ArcadeCard } from '../../components/arcade/ArcadeUI';
 import { GameArtwork } from '../../components/arcade/GameArtwork';
-import { AvatarBadge } from '../../components/AvatarBadge';
+import { AvatarPickerButton } from '../../components/AvatarPickerButton';
 import { useChaosStore } from '../../stores/useChaosStore';
 import { getChaosSocket } from '../../lib/socket';
 import { colors } from '../../theme/colors';
@@ -132,9 +132,9 @@ export default function CreateRoomScreen() {
             )}
           </View>
 
-          {/* Nickname & Shuffle */}
+          {/* Nickname & Editable Avatar */}
           <View style={styles.playerBox}>
-            <AvatarBadge avatarId={avatarId} size="md" />
+            <AvatarPickerButton avatarId={avatarId} onChange={setAvatarId} />
             <View style={{ flex: 1 }}>
               <Text style={styles.miniLabel}>YOUR NICKNAME</Text>
               <TextInput
@@ -149,25 +149,6 @@ export default function CreateRoomScreen() {
             <Pressable style={styles.shuffleBtn} onPress={randomizeAvatar}>
               <Ionicons name="shuffle" size={18} color={colors.purple} />
             </Pressable>
-          </View>
-
-          {/* Full 16-Avatar Grid */}
-          <View style={styles.avatarGrid}>
-            {AVATAR_PRESETS.map((a) => (
-              <Pressable
-                key={a.id}
-                style={[
-                  styles.avatarCell,
-                  avatarId === a.id && styles.avatarCellActive,
-                ]}
-                onPress={() => {
-                  triggerHaptic('light');
-                  setAvatarId(a.id);
-                }}
-              >
-                <Text style={{ fontSize: 22 }}>{a.emoji}</Text>
-              </Pressable>
-            ))}
           </View>
 
           <Text style={styles.label}>ROOM NAME</Text>
