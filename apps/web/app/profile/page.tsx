@@ -2,9 +2,26 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Script from 'next/script';
-import { Bell, BellRing, Check, LogOut, Mail, Pencil, ShieldCheck, User, UserPlus, Users } from 'lucide-react';
+import Link from 'next/link';
+import {
+  Bell,
+  BellRing,
+  Check,
+  Copy,
+  ExternalLink,
+  LogOut,
+  Mail,
+  Pencil,
+  Server,
+  Settings,
+  ShieldCheck,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
 import { AVATAR_PRESETS, type RoomInvitePayload } from '@chaos/shared';
 import { apiFetch } from '@/lib/api';
+import { getActiveBackendKind } from '@/lib/backendResolver';
 import { enablePushNotifications, isPushSupported } from '@/lib/push';
 import { useChaosStore, type AuthUser } from '@/stores/useChaosStore';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
@@ -44,26 +61,24 @@ export default function ProfilePage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [copiedHandle, setCopiedHandle] = useState(false);
   const [editName, setEditName] = useState('');
   const [editAvatarId, setEditAvatarId] = useState('fox');
   const [profileSaving, setProfileSaving] = useState(false);
-  const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'profile' | 'friends' | 'invites'>('profile');
+  const [socialTab, setSocialTab] = useState<'friends' | 'invites'>('friends');
   const [inviteCount, setInviteCount] = useState(0);
   const [pushState, setPushState] = useState<'default' | 'granted' | 'denied' | 'unsupported'>('unsupported');
+  const [backendLabel, setBackendLabel] = useState<'Render' | 'Cloudflare Edge'>('Render');
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (isPushSupported()) {
       setPushState(Notification.permission);
     }
-  }, []);
-
-  useEffect(() => {
-    const savedTab = sessionStorage.getItem('chaos_profile_tab');
-    if (savedTab === 'friends' || savedTab === 'profile' || savedTab === 'invites') {
-      setActiveTab(savedTab);
-    }
+    setBackendLabel(getActiveBackendKind() === 'cloudflare' ? 'Cloudflare Edge' : 'Render');
   }, []);
 
   useEffect(() => {
@@ -86,11 +101,6 @@ export default function ProfilePage() {
     };
   }, [user]);
 
-  const switchTab = (tab: 'profile' | 'friends' | 'invites') => {
-    setActiveTab(tab);
-    sessionStorage.setItem('chaos_profile_tab', tab);
-  };
-
   useEffect(() => {
     if (user) {
       setEditName(user.displayName || user.nickname || '');
@@ -102,7 +112,6 @@ export default function ProfilePage() {
     e.preventDefault();
     if (!user || user.isGuest) return;
     setProfileSaving(true);
-    setProfileSavedMsg(null);
     setError(null);
     try {
       const token = localStorage.getItem('chaos_auth_token');
@@ -117,10 +126,9 @@ export default function ProfilePage() {
       localStorage.setItem('chaos_auth_token', res.token);
       localStorage.setItem('chaos_auth_user', JSON.stringify(res.user));
       setUser(res.user);
-      setProfileSavedMsg('Profile updated!');
-      setTimeout(() => setProfileSavedMsg(null), 2000);
+      setEditOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update profile.');
+      setError(err instanceof Error ? err.message : 'Failed to update profile');
     } finally {
       setProfileSaving(false);
     }
@@ -178,29 +186,18 @@ export default function ProfilePage() {
     setError(null);
     setLoading(true);
     try {
-      if (mode === 'register') {
-        const res = await apiFetch<{ ok: boolean; user: AuthUser; token: string }>(
-          '/api/auth/register',
-          {
-            method: 'POST',
-            body: JSON.stringify({ email, username, displayName, password }),
-          }
-        );
-        localStorage.setItem('chaos_auth_token', res.token);
-        localStorage.setItem('chaos_auth_user', JSON.stringify(res.user));
-        setUser(res.user);
-      } else {
-        const res = await apiFetch<{ ok: boolean; user: AuthUser; token: string }>(
-          '/api/auth/login',
-          {
-            method: 'POST',
-            body: JSON.stringify({ email, password }),
-          }
-        );
-        localStorage.setItem('chaos_auth_token', res.token);
-        localStorage.setItem('chaos_auth_user', JSON.stringify(res.user));
-        setUser(res.user);
-      }
+      const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
+      const body =
+        mode === 'register'
+          ? { email, username, displayName, password }
+          : { email, password };
+      const res = await apiFetch<{ ok: boolean; user: AuthUser; token: string }>(endpoint, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+      localStorage.setItem('chaos_auth_token', res.token);
+      localStorage.setItem('chaos_auth_user', JSON.stringify(res.user));
+      setUser(res.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed');
     } finally {
@@ -212,273 +209,398 @@ export default function ProfilePage() {
     localStorage.removeItem('chaos_auth_token');
     localStorage.removeItem('chaos_auth_user');
     setUser(null);
+    setSettingsOpen(false);
+  };
+
+  const copyUsername = async () => {
+    if (!user?.username) return;
+    await navigator.clipboard.writeText(`@${user.username}`);
+    setCopiedHandle(true);
+    setTimeout(() => setCopiedHandle(false), 1600);
   };
 
   if (user) {
     return (
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
-        <div className="arcade-card p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <AvatarBadge avatarId={user.avatarId} size="lg" presence="online" />
-            <div>
-              <span className="font-mono text-[11px] font-bold uppercase text-arcade-lime">
-                Player Identity
-              </span>
-              <h1 className="font-display text-2xl font-bold text-arcade-text">
-                {user.displayName || user.nickname}
-              </h1>
-              <p className="text-sm text-arcade-text-secondary">
-                {user.isGuest ? 'Guest Session' : `@${user.username} · ${user.email}`}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {!user.isGuest && pushState !== 'unsupported' && (
-              <button
-                type="button"
-                onClick={async () => {
-                  const res = await enablePushNotifications();
-                  setPushState(res);
-                }}
-                className={`arcade-btn-secondary text-xs px-3 py-2 inline-flex items-center gap-1.5 ${
-                  pushState === 'granted' ? 'border-arcade-lime/50 text-arcade-lime' : ''
-                }`}
-              >
-                {pushState === 'granted' ? (
-                  <>
-                    <BellRing className="w-4 h-4" />
-                    <span>Notifications On</span>
-                  </>
-                ) : (
-                  <>
-                    <Bell className="w-4 h-4 text-arcade-orange" />
-                    <span>{pushState === 'denied' ? 'Notifications Blocked' : 'Enable Notifications'}</span>
-                  </>
-                )}
-              </button>
-            )}
-            {!user.isGuest && pushState === 'granted' && (
-              <button
-                type="button"
-                onClick={async () => {
-                  await enablePushNotifications();
-                  const token = localStorage.getItem('chaos_auth_token');
-                  if (token) {
-                    await apiFetch('/api/friends/push/test', {
-                      method: 'POST',
-                      headers: { Authorization: `Bearer ${token}` },
-                    }).catch(() => {});
-                  }
-                }}
-                className="arcade-btn-secondary text-xs px-2.5 py-2"
-                title="Send a test phone notification"
-              >
-                Test
-              </button>
-            )}
-            <button type="button" onClick={handleLogout} className="arcade-btn-secondary">
-              <LogOut className="w-4 h-4" />
-              <span>Sign Out</span>
-            </button>
-          </div>
-        </div>
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-5">
+        {/* Clean Hero Player Card */}
+        <div className="arcade-card p-6 sm:p-8 relative flex flex-col items-center text-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setBackendLabel(getActiveBackendKind() === 'cloudflare' ? 'Cloudflare Edge' : 'Render');
+              setSettingsOpen(true);
+            }}
+            aria-label="Settings"
+            className="absolute top-4 right-4 w-9 h-9 rounded-btn bg-arcade-bg-secondary border border-arcade-border flex items-center justify-center text-arcade-text-secondary hover:text-arcade-text hover:border-white/25 transition-colors"
+          >
+            <Settings className="w-4 h-4" />
+          </button>
 
-        {/* Dedicated Profile / Friends / Invites Section Switcher */}
-        {!user.isGuest && (
-          <div className="grid grid-cols-3 gap-2 p-1.5 rounded-card bg-arcade-bg-secondary border border-arcade-border">
+          <button
+            type="button"
+            onClick={() => {
+              if (user.isGuest) return;
+              setEditName(user.displayName || user.nickname || '');
+              setEditAvatarId(user.avatarId || 'fox');
+              setError(null);
+              setEditOpen(true);
+            }}
+            className={`relative group ${user.isGuest ? 'cursor-default' : 'cursor-pointer'}`}
+            title={user.isGuest ? undefined : 'Edit profile'}
+          >
+            <AvatarBadge avatarId={user.avatarId} size="lg" presence="online" />
+            {!user.isGuest && (
+              <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-arcade-orange border-2 border-[#19191F] flex items-center justify-center text-[#101014] group-hover:scale-110 transition-transform">
+                <Pencil className="w-3 h-3" />
+              </span>
+            )}
+          </button>
+
+          <h1 className="font-display text-2xl sm:text-3xl font-black text-arcade-text">
+            {user.displayName || user.nickname}
+          </h1>
+
+          {user.isGuest ? (
+            <span className="px-3 py-1 rounded-full bg-arcade-bg-secondary border border-arcade-border text-xs font-semibold text-arcade-text-secondary">
+              Guest Session
+            </span>
+          ) : (
             <button
               type="button"
-              onClick={() => switchTab('profile')}
-              className={`py-2.5 rounded-btn font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all ${
-                activeTab === 'profile'
-                  ? 'bg-arcade-orange text-arcade-bg shadow-sm'
-                  : 'text-arcade-text-secondary hover:text-arcade-text'
-              }`}
+              onClick={copyUsername}
+              className="px-3 py-1 rounded-full bg-arcade-bg-secondary border border-arcade-border hover:border-arcade-lime/50 inline-flex items-center gap-1.5 text-xs font-mono font-bold text-arcade-text-secondary hover:text-arcade-text transition-colors"
             >
-              <User className="w-4 h-4" />
-              <span>Profile</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => switchTab('friends')}
-              className={`py-2.5 rounded-btn font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all ${
-                activeTab === 'friends'
-                  ? 'bg-arcade-orange text-arcade-bg shadow-sm'
-                  : 'text-arcade-text-secondary hover:text-arcade-text'
-              }`}
-            >
-              <Users className="w-4 h-4" />
-              <span>Friends</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => switchTab('invites')}
-              className={`py-2.5 rounded-btn font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all ${
-                activeTab === 'invites'
-                  ? 'bg-arcade-orange text-arcade-bg shadow-sm'
-                  : 'text-arcade-text-secondary hover:text-arcade-text'
-              }`}
-            >
-              <Mail className="w-4 h-4" />
-              <span>Invites</span>
-              {inviteCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-arcade-purple text-white">
-                  {inviteCount}
-                </span>
+              <span>{copiedHandle ? 'Copied!' : `@${user.username}`}</span>
+              {copiedHandle ? (
+                <Check className="w-3.5 h-3.5 text-arcade-lime" />
+              ) : (
+                <Copy className="w-3 h-3 text-arcade-lime" />
               )}
             </button>
-          </div>
-        )}
+          )}
 
-        {(user.isGuest || activeTab === 'profile') && (
-          <>
-            <div className="grid grid-cols-3 gap-4">
-              <div className="arcade-card p-5 text-center">
-                <p className="font-mono text-2xl font-extrabold text-arcade-orange">
+          {!user.isGuest && (
+            <div className="grid grid-cols-3 divide-x divide-arcade-border w-full mt-3 pt-4 border-t border-arcade-border">
+              <div>
+                <p className="font-mono text-xl sm:text-2xl font-black text-arcade-lime">
                   {user.gamesPlayed ?? 0}
                 </p>
-                <p className="text-xs text-arcade-text-secondary mt-1">Games Played</p>
+                <p className="text-[10px] font-mono uppercase tracking-wider text-arcade-text-muted mt-0.5">
+                  Matches
+                </p>
               </div>
-              <div className="arcade-card p-5 text-center">
-                <p className="font-mono text-2xl font-extrabold text-arcade-lime">
+              <div>
+                <p className="font-mono text-xl sm:text-2xl font-black text-arcade-orange">
                   {user.gamesWon ?? 0}
                 </p>
-                <p className="text-xs text-arcade-text-secondary mt-1">Games Won</p>
+                <p className="text-[10px] font-mono uppercase tracking-wider text-arcade-text-muted mt-0.5">
+                  Wins
+                </p>
               </div>
-              <div className="arcade-card p-5 text-center">
-                <p className="font-mono text-2xl font-extrabold text-arcade-purple">
+              <div>
+                <p className="font-mono text-xl sm:text-2xl font-black text-arcade-purple">
                   {user.totalScore ?? 0}
                 </p>
-                <p className="text-xs text-arcade-text-secondary mt-1">Total Score</p>
+                <p className="text-[10px] font-mono uppercase tracking-wider text-arcade-text-muted mt-0.5">
+                  Score
+                </p>
               </div>
             </div>
+          )}
+        </div>
 
-            {!user.isGuest && (
-              <form onSubmit={handleSaveProfile} className="arcade-card p-6 sm:p-8 space-y-5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Pencil className="w-5 h-5 text-arcade-orange" />
-                    <h2 className="font-display text-xl font-bold text-arcade-text">
-                      Customize Name &amp; Avatar
-                    </h2>
-                  </div>
-                  {profileSavedMsg && (
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-arcade-lime">
-                      <Check className="w-4 h-4" />
-                      {profileSavedMsg}
-                    </span>
-                  )}
-                </div>
-
-                <div>
-                  <label htmlFor="profile-display-name" className="block text-sm font-semibold mb-1.5">
-                    Display Name (used in rooms)
-                  </label>
-                  <input
-                    id="profile-display-name"
-                    type="text"
-                    required
-                    minLength={2}
-                    maxLength={24}
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    className="arcade-input w-full"
-                  />
-                </div>
-
-                <div>
-                  <span className="block text-sm font-semibold mb-2">Choose Avatar</span>
-                  <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
-                    {AVATAR_PRESETS.map((av) => {
-                      const selected = editAvatarId === av.id;
-                      return (
-                        <button
-                          key={av.id}
-                          type="button"
-                          onClick={() => setEditAvatarId(av.id)}
-                          title={av.label}
-                          className={`p-2 rounded-btn border flex flex-col items-center justify-center transition-all ${
-                            selected
-                              ? 'border-arcade-orange bg-arcade-orange/15 scale-105'
-                              : 'border-arcade-border bg-arcade-bg-secondary hover:border-white/25'
-                          }`}
-                        >
-                          <span className="text-2xl leading-none">{av.emoji}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {error && (
-                  <p className="text-xs text-arcade-error bg-arcade-error/15 px-3 py-2 rounded-btn">
-                    {error}
-                  </p>
+        {/* Focused 2-Tab Social Area */}
+        {user.isGuest ? (
+          <div className="arcade-card p-6 text-center space-y-3">
+            <Users className="w-7 h-7 text-arcade-orange mx-auto" />
+            <h2 className="font-display text-lg font-bold text-arcade-text">
+              Friends &amp; Invites Locked
+            </h2>
+            <p className="text-sm text-arcade-text-secondary max-w-sm mx-auto">
+              Sign out of Guest mode and sign in with Google or Email to add friends, receive room invites, and save your stats.
+            </p>
+            <button type="button" onClick={handleLogout} className="arcade-btn-primary text-sm">
+              Sign Out of Guest
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-card bg-arcade-bg-secondary border border-arcade-border">
+              <button
+                type="button"
+                onClick={() => setSocialTab('friends')}
+                className={`py-2.5 rounded-btn font-display font-bold text-sm flex items-center justify-center gap-2 transition-all ${
+                  socialTab === 'friends'
+                    ? 'bg-arcade-orange text-arcade-bg shadow-sm'
+                    : 'text-arcade-text-secondary hover:text-arcade-text'
+                }`}
+              >
+                <Users className="w-4 h-4" />
+                <span>Friends</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSocialTab('invites')}
+                className={`py-2.5 rounded-btn font-display font-bold text-sm flex items-center justify-center gap-2 transition-all ${
+                  socialTab === 'invites'
+                    ? 'bg-arcade-orange text-arcade-bg shadow-sm'
+                    : 'text-arcade-text-secondary hover:text-arcade-text'
+                }`}
+              >
+                <Mail className="w-4 h-4" />
+                <span>Invites</span>
+                {inviteCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-arcade-purple text-white">
+                    {inviteCount}
+                  </span>
                 )}
+              </button>
+            </div>
 
-                <button
-                  type="submit"
-                  disabled={profileSaving}
-                  className="arcade-btn-primary px-5 py-2.5 text-sm"
-                >
-                  {profileSaving ? 'Saving...' : 'Save Name & Avatar'}
-                </button>
-              </form>
+            {socialTab === 'friends' ? (
+              <FriendsSection myUsername={user.username} />
+            ) : (
+              <InvitesSection onCountChange={setInviteCount} />
             )}
           </>
         )}
 
-        {!user.isGuest && activeTab === 'friends' && (
-          <FriendsSection myUsername={user.username} />
+        {/* Edit Profile Modal */}
+        {editOpen && (
+          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <form
+              onSubmit={handleSaveProfile}
+              className="arcade-card p-6 w-full max-w-md space-y-5"
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-xl font-bold text-arcade-text">Edit Profile</h2>
+                <button
+                  type="button"
+                  onClick={() => setEditOpen(false)}
+                  className="text-arcade-text-muted hover:text-arcade-text"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="profile-display-name"
+                  className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-muted mb-1.5"
+                >
+                  Display Name
+                </label>
+                <input
+                  id="profile-display-name"
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={24}
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="arcade-input w-full"
+                />
+              </div>
+
+              <div>
+                <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-muted mb-2">
+                  Avatar
+                </span>
+                <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                  {AVATAR_PRESETS.map((av) => {
+                    const selected = editAvatarId === av.id;
+                    return (
+                      <button
+                        key={av.id}
+                        type="button"
+                        onClick={() => setEditAvatarId(av.id)}
+                        title={av.label}
+                        className={`p-2 rounded-btn border flex items-center justify-center transition-all ${
+                          selected
+                            ? 'border-arcade-orange bg-arcade-orange/15 scale-105'
+                            : 'border-arcade-border bg-arcade-bg-secondary hover:border-white/25'
+                        }`}
+                      >
+                        <span className="text-2xl leading-none">{av.emoji}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {error && (
+                <p className="text-xs text-arcade-error bg-arcade-error/15 px-3 py-2 rounded-btn">
+                  {error}
+                </p>
+              )}
+
+              <button type="submit" disabled={profileSaving} className="arcade-btn-primary w-full">
+                {profileSaving ? 'Saving...' : 'Save Changes'}
+              </button>
+            </form>
+          </div>
         )}
 
-        {!user.isGuest && activeTab === 'invites' && (
-          <InvitesSection onCountChange={setInviteCount} />
+        {/* Settings Modal */}
+        {settingsOpen && (
+          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="arcade-card p-6 w-full max-w-md space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-xl font-bold text-arcade-text">Settings</h2>
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(false)}
+                  className="text-arcade-text-muted hover:text-arcade-text"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="space-y-2.5">
+                {!user.isGuest && pushState !== 'unsupported' && (
+                  <div className="flex items-center justify-between gap-3 p-3 rounded-btn bg-arcade-bg-secondary border border-arcade-border">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {pushState === 'granted' ? (
+                        <BellRing className="w-5 h-5 text-arcade-lime shrink-0" />
+                      ) : (
+                        <Bell className="w-5 h-5 text-arcade-orange shrink-0" />
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-arcade-text">Notifications</p>
+                        <p className="text-xs text-arcade-text-muted">
+                          {pushState === 'granted'
+                            ? 'Enabled for requests & invites'
+                            : pushState === 'denied'
+                              ? 'Blocked in browser settings'
+                              : 'Turn on friend & room alerts'}
+                        </p>
+                      </div>
+                    </div>
+                    {pushState === 'granted' ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await enablePushNotifications();
+                          const token = localStorage.getItem('chaos_auth_token');
+                          if (token) {
+                            await apiFetch('/api/friends/push/test', {
+                              method: 'POST',
+                              headers: { Authorization: `Bearer ${token}` },
+                            }).catch(() => {});
+                          }
+                        }}
+                        className="arcade-btn-secondary text-xs px-3 py-1.5"
+                      >
+                        Test
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await enablePushNotifications();
+                          setPushState(res);
+                        }}
+                        className="arcade-btn-primary text-xs px-3 py-1.5"
+                      >
+                        Enable
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-3 p-3 rounded-btn bg-arcade-bg-secondary border border-arcade-border">
+                  <div className="flex items-center gap-3">
+                    <Server className="w-5 h-5 text-arcade-text-secondary shrink-0" />
+                    <div>
+                      <p className="text-sm font-bold text-arcade-text">Server Connection</p>
+                      <p className="text-xs text-arcade-text-muted">Active: {backendLabel}</p>
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+                      backendLabel === 'Cloudflare Edge'
+                        ? 'bg-arcade-purple/20 text-arcade-purple'
+                        : 'bg-arcade-lime/20 text-arcade-lime'
+                    }`}
+                  >
+                    ONLINE
+                  </span>
+                </div>
+
+                <Link
+                  href="/privacy"
+                  onClick={() => setSettingsOpen(false)}
+                  className="flex items-center justify-between gap-3 p-3 rounded-btn bg-arcade-bg-secondary border border-arcade-border hover:border-white/25 transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <ShieldCheck className="w-5 h-5 text-arcade-purple shrink-0" />
+                    <div>
+                      <p className="text-sm font-bold text-arcade-text">Privacy Policy</p>
+                      <p className="text-xs text-arcade-text-muted">chaos.habib.ninja/privacy</p>
+                    </div>
+                  </div>
+                  <ExternalLink className="w-4 h-4 text-arcade-text-muted" />
+                </Link>
+              </div>
+
+              <div className="pt-3 border-t border-arcade-border">
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="arcade-btn-secondary w-full inline-flex items-center justify-center gap-2"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     );
   }
 
   return (
-    <div className="max-w-md mx-auto px-4 sm:px-6 py-10">
+    <div className="max-w-md mx-auto px-4 py-12 space-y-6">
       <Script
         src="https://accounts.google.com/gsi/client"
         strategy="afterInteractive"
         onLoad={initGoogleButton}
       />
-      <div className="arcade-card p-6 sm:p-8 space-y-5">
-        <div className="text-center space-y-1">
-          <span className="font-mono text-xs font-bold uppercase tracking-wider text-arcade-purple">
-            Optional Account
+
+      <div className="text-center space-y-2">
+        <span className="font-mono text-xs font-bold uppercase tracking-widest text-arcade-orange">
+          Optional Account
+        </span>
+        <h1 className="font-display text-3xl font-extrabold text-arcade-text">
+          {mode === 'login' ? 'Sign In to CHAOS' : 'Create CHAOS Account'}
+        </h1>
+        <p className="text-sm text-arcade-text-secondary">
+          Save your stats, add friends, and get instant room invite alerts.
+        </p>
+      </div>
+
+      <div className="arcade-card p-6 sm:p-7 space-y-5">
+        <div className="flex justify-center min-h-[44px]">
+          <div ref={googleBtnRef} />
+        </div>
+
+        <div className="flex items-center gap-3">
+          <div className="flex-1 h-px bg-arcade-border" />
+          <span className="font-mono text-[10px] uppercase tracking-widest text-arcade-text-muted">
+            OR
           </span>
-          <h1 className="font-display text-2xl font-bold text-arcade-text">
-            {mode === 'login' ? 'Sign In to CHAOS' : 'Create CHAOS Account'}
-          </h1>
-          <p className="text-sm text-arcade-text-secondary">
-            You can always play as a guest without registering.
-          </p>
+          <div className="flex-1 h-px bg-arcade-border" />
         </div>
 
-        {/* Google Sign-In */}
-        <div className="space-y-3">
-          <div ref={googleBtnRef} className="flex justify-center min-h-[44px]" />
-          <div className="flex items-center gap-3">
-            <div className="h-px flex-1 bg-arcade-divider" />
-            <span className="font-mono text-[10px] uppercase tracking-wider text-arcade-text-muted">
-              or with email
-            </span>
-            <div className="h-px flex-1 bg-arcade-divider" />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 p-1 rounded-btn bg-arcade-bg-secondary border border-arcade-border">
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-btn bg-arcade-bg-secondary border border-arcade-border">
           <button
             type="button"
             onClick={() => setMode('login')}
-            className={`py-2 rounded-lg text-sm font-semibold transition-colors ${
+            className={`py-2 rounded-btn text-xs font-bold transition-all ${
               mode === 'login'
-                ? 'bg-arcade-surface text-arcade-text shadow-sm'
-                : 'text-arcade-text-secondary'
+                ? 'bg-arcade-orange text-arcade-bg'
+                : 'text-arcade-text-secondary hover:text-arcade-text'
             }`}
           >
             Sign In
@@ -486,104 +608,74 @@ export default function ProfilePage() {
           <button
             type="button"
             onClick={() => setMode('register')}
-            className={`py-2 rounded-lg text-sm font-semibold transition-colors ${
+            className={`py-2 rounded-btn text-xs font-bold transition-all ${
               mode === 'register'
-                ? 'bg-arcade-surface text-arcade-text shadow-sm'
-                : 'text-arcade-text-secondary'
+                ? 'bg-arcade-orange text-arcade-bg'
+                : 'text-arcade-text-secondary hover:text-arcade-text'
             }`}
           >
             Register
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="auth-email" className="block text-sm font-semibold mb-1.5">
-              Email
-            </label>
-            <input
-              id="auth-email"
-              name="email"
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="arcade-input w-full"
-              placeholder="you@example.com"
-            />
-          </div>
+        <form onSubmit={handleSubmit} className="space-y-3.5">
+          <input
+            type="email"
+            required
+            placeholder="Email address"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="arcade-input w-full"
+          />
 
           {mode === 'register' && (
             <>
-              <div>
-                <label htmlFor="auth-username" className="block text-sm font-semibold mb-1.5">
-                  Username
-                </label>
-                <input
-                  id="auth-username"
-                  name="username"
-                  type="text"
-                  required
-                  autoComplete="username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className="arcade-input w-full"
-                  placeholder="chaos_legend"
-                />
-              </div>
-              <div>
-                <label htmlFor="auth-display-name" className="block text-sm font-semibold mb-1.5">
-                  Display Name
-                </label>
-                <input
-                  id="auth-display-name"
-                  name="displayName"
-                  type="text"
-                  required
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  className="arcade-input w-full"
-                  placeholder="Alex"
-                />
-              </div>
+              <input
+                type="text"
+                required
+                placeholder="Username (e.g. chaos_legend)"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="arcade-input w-full"
+              />
+              <input
+                type="text"
+                required
+                placeholder="Display name"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                className="arcade-input w-full"
+              />
             </>
           )}
 
-          <div>
-            <label htmlFor="auth-password" className="block text-sm font-semibold mb-1.5">
-              Password
-            </label>
-            <input
-              id="auth-password"
-              name="password"
-              type="password"
-              required
-              minLength={8}
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="arcade-input w-full"
-              placeholder="••••••••"
-            />
-          </div>
+          <input
+            type="password"
+            required
+            minLength={6}
+            placeholder="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="arcade-input w-full"
+          />
 
           {error && (
-            <p className="text-sm text-arcade-error font-medium" role="alert">
+            <p className="text-xs text-arcade-error bg-arcade-error/15 px-3 py-2 rounded-btn">
               {error}
             </p>
           )}
 
-          <button type="submit" disabled={loading} className="arcade-btn-primary w-full">
-            <UserPlus className="w-4 h-4" />
-            <span>{loading ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Account'}</span>
+          <button type="submit" disabled={loading} className="arcade-btn-primary w-full inline-flex items-center justify-center gap-2">
+            {mode === 'register' && <UserPlus className="w-4 h-4" />}
+            <span>
+              {loading
+                ? 'Please wait...'
+                : mode === 'login'
+                  ? 'Sign In →'
+                  : 'Create Account →'}
+            </span>
           </button>
         </form>
-
-        <div className="pt-3 border-t border-arcade-divider flex items-center gap-2 text-xs text-arcade-text-muted">
-          <ShieldCheck className="w-4 h-4 text-arcade-lime shrink-0" />
-          <span>Salted scrypt password hashing · {AVATAR_PRESETS.length} avatars included.</span>
-        </div>
       </div>
     </div>
   );
