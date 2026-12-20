@@ -13,9 +13,11 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
-import * as ExpoLinking from 'expo-linking';
 import * as Updates from 'expo-updates';
-import * as WebBrowser from 'expo-web-browser';
+import {
+  GoogleSignin,
+  statusCodes,
+} from '@react-native-google-signin/google-signin';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { AVATAR_PRESETS, type RoomInvitePayload } from '@chaos/shared';
 import { ChaosHeader } from '../../components/arcade/ChaosHeader';
@@ -34,7 +36,14 @@ import {
   type PushPermissionState,
 } from '../../lib/notifications';
 
-WebBrowser.maybeCompleteAuthSession();
+const GOOGLE_WEB_CLIENT_ID =
+  process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID ||
+  '562248930551-g3kb71fb1ld26rgfn1ddocet6349h0ij.apps.googleusercontent.com';
+
+GoogleSignin.configure({
+  webClientId: GOOGLE_WEB_CLIENT_ID,
+  offlineAccess: false,
+});
 
 interface FriendSummary {
   id: string;
@@ -297,30 +306,31 @@ export default function ProfileHubScreen() {
     setGoogleBusy(true);
     triggerHaptic('light');
     try {
-      const redirectUri = ExpoLinking.createURL('auth/callback');
-      const authUrl = `https://chaos.habib.ninja/auth/mobile-google?redirect=${encodeURIComponent(
-        redirectUri
-      )}`;
-      const res = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
-      if (res.type === 'success' && res.url) {
-        const parsed = ExpoLinking.parse(res.url);
-        const credential =
-          typeof parsed.queryParams?.credential === 'string'
-            ? parsed.queryParams.credential
-            : '';
-        if (!credential) {
-          throw new Error('Google sign-in did not return a credential.');
-        }
-        await signInGoogle(credential);
-        triggerHaptic('success');
-        toast('Signed in with Google!', 'success');
+      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      const res = await GoogleSignin.signIn();
+      if (res.type === 'cancelled') {
+        return;
       }
+      const idToken = res.data?.idToken;
+      if (!idToken) {
+        throw new Error('Google Sign-In did not return an ID token.');
+      }
+      await signInGoogle(idToken);
+      triggerHaptic('success');
+      toast('Signed in with Google!', 'success');
     } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === statusCodes.SIGN_IN_CANCELLED || code === statusCodes.IN_PROGRESS) {
+        return;
+      }
       triggerHaptic('error');
-      Alert.alert(
-        'Google Sign-In failed',
-        err instanceof Error ? err.message : 'Please try again.'
-      );
+      const message =
+        code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE
+          ? 'Google Play Services is not available on this device.'
+          : err instanceof Error
+            ? err.message
+            : 'Please try again.';
+      Alert.alert('Google Sign-In failed', message);
     } finally {
       setGoogleBusy(false);
     }
