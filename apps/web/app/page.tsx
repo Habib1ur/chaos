@@ -175,9 +175,6 @@ export default function HomePage() {
             >
               <div className="relative h-[58%] w-full overflow-hidden shrink-0">
                 <GameArtwork gameId={game.id} />
-                <span className="absolute bottom-1.5 left-2 font-mono text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-black/65 backdrop-blur-sm text-arcade-lime border border-white/10">
-                  {game.badge ?? 'Party'}
-                </span>
               </div>
               <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between min-h-0">
                 <h3 className="font-display font-bold text-sm text-arcade-text group-hover:text-arcade-orange transition-colors truncate leading-tight">

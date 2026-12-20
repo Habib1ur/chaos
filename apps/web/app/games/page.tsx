@@ -157,9 +157,6 @@ export default function GamesPage() {
                       }`}
                     />
                   </button>
-                  <span className="absolute bottom-1.5 left-2 font-mono text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-black/65 backdrop-blur-sm text-arcade-lime border border-white/10">
-                    {game.badge ?? game.categories[0]}
-                  </span>
                 </div>
 
                 <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between min-h-0">
