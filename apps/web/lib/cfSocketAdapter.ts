@@ -51,6 +51,33 @@ export class CfWebSocketAdapter {
     return this;
   }
 
+  public removeListener(event: string, listener?: Listener): this {
+    return this.off(event, listener);
+  }
+
+  public removeAllListeners(event?: string): this {
+    if (event) this.listeners.delete(event);
+    else this.listeners.clear();
+    return this;
+  }
+
+  public once(event: string, listener: Listener): this {
+    const wrapper: Listener = (...args) => {
+      this.off(event, wrapper);
+      listener(...args);
+    };
+    return this.on(event, wrapper);
+  }
+
+  public connect(): this {
+    return this;
+  }
+
+  public close(): this {
+    this.disconnect();
+    return this;
+  }
+
   private ensureRoomConnection(roomCode: string): Promise<WebSocket> {
     const upper = roomCode.trim().toUpperCase();
     if (this.ws && this.activeRoomCode === upper && this.ws.readyState === WebSocket.OPEN) {

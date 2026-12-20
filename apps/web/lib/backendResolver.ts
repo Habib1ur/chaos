@@ -10,8 +10,27 @@ const CF_BACKUP_URL = (
 
 export type BackendKind = 'render' | 'cloudflare';
 
-let activeUrl = PRIMARY_URL;
-let activeKind: BackendKind = 'render';
+const CACHE_KEY = 'chaos_active_backend_v1';
+const CACHE_TTL_MS = 5 * 60 * 1000;
+
+function readCachedBackend(): { kind: BackendKind; url: string } | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { kind: BackendKind; url: string; ts: number };
+    if (Date.now() - parsed.ts < CACHE_TTL_MS && parsed.url) {
+      return { kind: parsed.kind, url: parsed.url };
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+const initialCache = readCachedBackend();
+let activeUrl = initialCache?.url || PRIMARY_URL;
+let activeKind: BackendKind = initialCache?.kind || 'render';
 let probePromise: Promise<string> | null = null;
 let listeners: Array<(kind: BackendKind, url: string) => void> = [];
 
@@ -34,6 +53,13 @@ function setActive(kind: BackendKind, url: string): void {
   const changed = activeUrl !== url || activeKind !== kind;
   activeKind = kind;
   activeUrl = url;
+  if (typeof window !== 'undefined') {
+    try {
+      sessionStorage.setItem(CACHE_KEY, JSON.stringify({ kind, url, ts: Date.now() }));
+    } catch {
+      // ignore
+    }
+  }
   if (changed) {
     for (const cb of listeners) {
       try {
@@ -73,6 +99,13 @@ async function isHealthyJson(url: string, timeoutMs = 4500): Promise<boolean> {
  */
 export async function probeAndResolveBackend(force = false): Promise<string> {
   if (!CF_BACKUP_URL) return PRIMARY_URL;
+  if (!force) {
+    const cached = readCachedBackend();
+    if (cached) {
+      setActive(cached.kind, cached.url);
+      return cached.url;
+    }
+  }
   if (probePromise && !force) return probePromise;
 
   probePromise = (async () => {
