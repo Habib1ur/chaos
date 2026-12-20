@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, Flame, Sparkles, Users } from 'lucide-react';
+import { ArrowRight, Flame, Users } from 'lucide-react';
 import { GAME_CATALOG } from '@chaos/shared';
 import { HeroArtwork } from '@/components/shared/HeroArtwork';
 import { QuickRoomAccess } from '@/components/shared/QuickRoomAccess';
@@ -16,19 +16,14 @@ export default function HomePage() {
       <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 pt-8 pb-8 sm:pt-12 sm:pb-12">
         <div className="grid lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-6 min-w-0 space-y-5 text-center lg:text-left">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-btn bg-arcade-purple/15 border border-arcade-purple/40 text-xs font-mono font-bold uppercase tracking-wider text-arcade-purple">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>The Internet&apos;s Messiest Game Night</span>
-            </div>
-
             <h1 className="hero-title font-bold text-arcade-text">
               FRIENDS. SECRETS.{' '}
               <span className="text-arcade-orange block sm:inline -rotate-1">ZERO CHILL.</span>
             </h1>
 
             <p className="text-base sm:text-lg text-arcade-text-secondary max-w-xl mx-auto lg:mx-0">
-              Create a private room, drop the invite code in group chat, and play 11 real-time
-              party games—no downloads, no sign-ups, pure chaos.
+              Create a private room, drop the invite code in group chat, and play{' '}
+              {GAME_CATALOG.length} real-time party games—no downloads, no sign-ups, pure chaos.
             </p>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3 pt-1">
@@ -37,7 +32,7 @@ export default function HomePage() {
                 <span>START PARTY ROOM</span>
               </Link>
               <Link href="/games" className="arcade-btn-secondary text-base px-6 py-3.5">
-                <span>BROWSE 11 GAMES</span>
+                <span>BROWSE ALL GAMES</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
