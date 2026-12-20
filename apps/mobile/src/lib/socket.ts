@@ -1,25 +1,47 @@
 import { io, type Socket } from 'socket.io-client';
 import type { ClientToServerEvents, ServerToClientEvents } from '@chaos/shared';
-import { getServerUrl } from './config';
 import { AUTH_TOKEN_KEY } from './api';
 import { getStoredItem } from './storage';
+import { CfWebSocketAdapter } from './cfSocketAdapter';
+import {
+  getActiveBackendKind,
+  getActiveBackendUrl,
+  onBackendChanged,
+  probeAndResolveBackend,
+  resetResolvedBackend,
+} from './backendResolver';
 
-let socketInstance: Socket<ServerToClientEvents, ClientToServerEvents> | null = null;
+type ChaosSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
+
+let socketInstance: ChaosSocket | null = null;
 let activeSocketUrl: string | null = null;
 
-export function getChaosSocket(): Socket<ServerToClientEvents, ClientToServerEvents> {
-  const targetUrl = getServerUrl();
+onBackendChanged(() => {
+  if (socketInstance) {
+    socketInstance.disconnect();
+    socketInstance = null;
+    activeSocketUrl = null;
+  }
+});
+
+export function getChaosSocket(): ChaosSocket {
+  const targetUrl = getActiveBackendUrl();
+  const kind = getActiveBackendKind();
   if (!socketInstance || activeSocketUrl !== targetUrl) {
     if (socketInstance) {
       socketInstance.disconnect();
     }
     activeSocketUrl = targetUrl;
-    socketInstance = io(targetUrl, {
-      autoConnect: true,
-      transports: ['websocket', 'polling'],
-      reconnectionAttempts: 15,
-      reconnectionDelay: 1000,
-    });
+    if (kind === 'cloudflare') {
+      socketInstance = new CfWebSocketAdapter(targetUrl) as unknown as ChaosSocket;
+    } else {
+      socketInstance = io(targetUrl, {
+        autoConnect: true,
+        transports: ['websocket', 'polling'],
+        reconnectionAttempts: 15,
+        reconnectionDelay: 1000,
+      });
+    }
 
     socketInstance.on('connect', () => {
       void getStoredItem(AUTH_TOKEN_KEY).then((token) => {
@@ -32,7 +54,8 @@ export function getChaosSocket(): Socket<ServerToClientEvents, ClientToServerEve
   return socketInstance;
 }
 
-export function reconnectChaosSocket(): Socket<ServerToClientEvents, ClientToServerEvents> {
+export function reconnectChaosSocket(): ChaosSocket {
+  resetResolvedBackend();
   if (socketInstance) {
     socketInstance.disconnect();
     socketInstance = null;
@@ -47,7 +70,7 @@ export function identifySocketWithToken(token: string | null): void {
 }
 
 export function warmUpChaosServer(): void {
-  const url = getServerUrl();
-  fetch(`${url}/health`, { method: 'GET' }).catch(() => {});
-  getChaosSocket();
+  void probeAndResolveBackend().then(() => {
+    getChaosSocket();
+  });
 }

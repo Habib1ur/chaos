@@ -1,0 +1,31 @@
+import type { GameId } from '@chaos/shared';
+import type { GameEngine } from '../../server/src/games/engine';
+import { TruthDareEngine } from '../../server/src/games/truth-dare/truthDareEngine';
+import { KingsGameEngine } from '../../server/src/games/kings-game/kingsGameEngine';
+import { WhoSaidThatEngine } from '../../server/src/games/who-said-that/whoSaidThatEngine';
+import { ImposterEngine } from '../../server/src/games/imposter/imposterEngine';
+import { UnoEngine } from '../../server/src/games/uno/unoEngine';
+import { LudoEngine } from '../../server/src/games/ludo/ludoEngine';
+import { DoodlEngine } from '../../server/src/games/doodl/doodlEngine';
+import { PartyGamesEngine } from '../../server/src/games/party-games/partyGamesEngine';
+
+export function createGameEngine(gameId: GameId): GameEngine {
+  switch (gameId) {
+    case 'truth-dare':
+      return new TruthDareEngine();
+    case 'kings-game':
+      return new KingsGameEngine();
+    case 'who-said-that':
+      return new WhoSaidThatEngine();
+    case 'imposter':
+      return new ImposterEngine();
+    case 'uno':
+      return new UnoEngine();
+    case 'ludo':
+      return new LudoEngine();
+    case 'doodl':
+      return new DoodlEngine();
+    default:
+      return new PartyGamesEngine(gameId);
+  }
+}

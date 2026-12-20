@@ -1,0 +1,123 @@
+import { GAME_CATALOG } from '@chaos/shared';
+import { generateRoomCode } from './crypto';
+import type { Env } from './types';
+
+export { RoomDurableObject } from './roomDO';
+export { SocialDurableObject } from './socialDO';
+
+function corsHeaders(req: Request, env: Env): Record<string, string> {
+  const origin = req.headers.get('Origin') || '';
+  const allowed = (env.FRONTEND_URL || 'https://chaos.habib.ninja,http://localhost:3000')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const allowOrigin = !origin || allowed.includes(origin) ? origin || '*' : allowed[0] || '*';
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Credentials': 'true',
+    'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type,Authorization',
+  };
+}
+
+function withCors(res: Response, headers: Record<string, string>): Response {
+  const next = new Response(res.body, res);
+  for (const [k, v] of Object.entries(headers)) {
+    next.headers.set(k, v);
+  }
+  return next;
+}
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const cors = corsHeaders(req, env);
+    if (req.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: cors });
+    }
+
+    const url = new URL(req.url);
+    const p = url.pathname;
+
+    if (p === '/health') {
+      return withCors(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            service: 'chaos-cf-worker',
+            timestamp: new Date().toISOString(),
+          }),
+          { headers: { 'Content-Type': 'application/json' } }
+        ),
+        cors
+      );
+    }
+
+    if (p === '/health/db') {
+      return withCors(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            db: 'do-sqlite',
+            timestamp: new Date().toISOString(),
+          }),
+          { headers: { 'Content-Type': 'application/json' } }
+        ),
+        cors
+      );
+    }
+
+    if (p === '/api/games') {
+      return withCors(
+        new Response(JSON.stringify({ ok: true, games: GAME_CATALOG }), {
+          headers: { 'Content-Type': 'application/json' },
+        }),
+        cors
+      );
+    }
+
+    // Reserve a unique room code for WebSocket room creation
+    if (p === '/api/rooms/new-code' && req.method === 'GET') {
+      return withCors(
+        new Response(JSON.stringify({ ok: true, code: generateRoomCode() }), {
+          headers: { 'Content-Type': 'application/json' },
+        }),
+        cors
+      );
+    }
+
+    // WebSocket gateway -> per-room Durable Object
+    if (p === '/ws') {
+      const code = (url.searchParams.get('room') || '').trim().toUpperCase();
+      if (!code || code.length < 4) {
+        return withCors(
+          new Response(JSON.stringify({ ok: false, error: 'Missing room code.' }), {
+            status: 400,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+          cors
+        );
+      }
+      const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+      return stub.fetch(req);
+    }
+
+    // Delegate Auth, Friends, Invites, Expo Push, and Public Rooms to SocialDurableObject
+    if (
+      p === '/api/rooms/public' ||
+      p.startsWith('/api/auth/') ||
+      p.startsWith('/api/friends')
+    ) {
+      const stub = env.SOCIAL.get(env.SOCIAL.idFromName('global'));
+      const res = await stub.fetch(req);
+      return withCors(res, cors);
+    }
+
+    return withCors(
+      new Response(JSON.stringify({ ok: false, error: 'Not found' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+      cors
+    );
+  },
+};

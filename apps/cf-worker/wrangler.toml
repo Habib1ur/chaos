@@ -1,0 +1,26 @@
+name = "chaos-cf-worker"
+main = "src/index.ts"
+compatibility_date = "2025-02-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Free-tier SQLite-backed Durable Objects (no paid plan required!)
+[durable_objects]
+bindings = [
+  { name = "ROOMS", class_name = "RoomDurableObject" },
+  { name = "SOCIAL", class_name = "SocialDurableObject" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomDurableObject", "SocialDurableObject"]
+
+[alias]
+"../config/env" = "./src/envStub.ts"
+
+[vars]
+FRONTEND_URL = "https://chaos.habib.ninja,http://localhost:3000"
+GOOGLE_CLIENT_ID = "562248930551-g3kb71fb1ld26rgfn1ddocet6349h0ij.apps.googleusercontent.com"
+
+# Set sensitive secrets with:
+#   npx wrangler secret put SESSION_SECRET
+# (Use the EXACT same SESSION_SECRET as Render so login tokens work on both!)
