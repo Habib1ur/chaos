@@ -460,81 +460,115 @@ export default function ProfileHubScreen() {
       >
         {user ? (
           <>
-            {/* CLEAN HERO PLAYER CARD */}
-            <ArcadeCard style={styles.heroCard}>
-              <Pressable
-                style={styles.gearBtn}
-                onPress={() => {
-                  triggerHaptic('light');
-                  setSettingsOpen(true);
-                }}
-                accessibilityLabel="Open settings"
-              >
-                <Ionicons name="settings-outline" size={20} color={colors.textSecondary} />
-              </Pressable>
+            {/* REDESIGNED SLEEK BANNER PLAYER CARD */}
+            <View style={styles.bannerCard}>
+              <View style={styles.bannerTop}>
+                <View style={styles.bannerGlowLeft} />
+                <View style={styles.bannerGlowRight} />
 
-              <Pressable
-                style={styles.heroAvatarWrap}
-                onPress={() => {
-                  triggerHaptic('light');
-                  setDisplayName(user.displayName || user.nickname || '');
-                  setAvatarId(user.avatarId || 'fox');
-                  setEditOpen(true);
-                }}
-              >
-                <AvatarBadge avatarId={user.avatarId} size="lg" isOnline />
-                <View style={styles.editBadge}>
-                  <Ionicons name="pencil" size={12} color="#101014" />
+                <View style={styles.bannerActions}>
+                  {!user.isGuest && (
+                    <Pressable
+                      style={styles.bannerPillBtn}
+                      onPress={() => {
+                        triggerHaptic('light');
+                        setDisplayName(user.displayName || user.nickname || '');
+                        setAvatarId(user.avatarId || 'fox');
+                        setEditOpen(true);
+                      }}
+                    >
+                      <Ionicons name="pencil" size={12} color={colors.orange} />
+                      <Text style={styles.bannerPillText}>Edit</Text>
+                    </Pressable>
+                  )}
+                  <Pressable
+                    style={styles.bannerIconBtn}
+                    onPress={() => {
+                      triggerHaptic('light');
+                      setSettingsOpen(true);
+                    }}
+                    accessibilityLabel="Open settings"
+                  >
+                    <Ionicons name="settings-outline" size={18} color="#FFFFFF" />
+                  </Pressable>
                 </View>
-              </Pressable>
+              </View>
 
-              <Text style={styles.heroName} numberOfLines={1}>
-                {user.displayName || user.nickname}
-              </Text>
+              <View style={styles.bannerBody}>
+                <View style={styles.bannerIdentityRow}>
+                  <Pressable
+                    style={styles.avatarRing}
+                    onPress={() => {
+                      if (user.isGuest) return;
+                      triggerHaptic('light');
+                      setDisplayName(user.displayName || user.nickname || '');
+                      setAvatarId(user.avatarId || 'fox');
+                      setEditOpen(true);
+                    }}
+                  >
+                    <AvatarBadge avatarId={user.avatarId} size="lg" isOnline />
+                  </Pressable>
 
-              {user.isGuest ? (
-                <View style={styles.handlePill}>
-                  <Ionicons name="person-outline" size={12} color={colors.textSecondary} />
-                  <Text style={styles.handlePillText}>Guest Session</Text>
-                </View>
-              ) : (
-                <Pressable
-                  style={styles.handlePill}
-                  onPress={async () => {
-                    if (!user.username) return;
-                    await Clipboard.setStringAsync(`@${user.username}`);
-                    triggerHaptic('light');
-                    toast(`Copied @${user.username}`, 'success');
-                  }}
-                >
-                  <Text style={styles.handlePillText}>@{user.username}</Text>
-                  <Ionicons name="copy-outline" size={12} color={colors.lime} />
-                </Pressable>
-              )}
+                  <View style={{ flex: 1, paddingBottom: 2 }}>
+                    <View style={styles.nameRow}>
+                      <Text style={styles.heroName} numberOfLines={1}>
+                        {user.displayName || user.nickname}
+                      </Text>
+                      <View style={styles.liveTag}>
+                        <Text style={styles.liveTagText}>LIVE</Text>
+                      </View>
+                    </View>
 
-              {!user.isGuest && (
-                <View style={styles.statsStrip}>
-                  <View style={styles.statCol}>
-                    <Text style={styles.statNum}>{user.gamesPlayed ?? 0}</Text>
-                    <Text style={styles.statLabel}>MATCHES</Text>
-                  </View>
-                  <View style={styles.statDivider} />
-                  <View style={styles.statCol}>
-                    <Text style={[styles.statNum, { color: colors.orange }]}>
-                      {user.gamesWon ?? 0}
-                    </Text>
-                    <Text style={styles.statLabel}>WINS</Text>
-                  </View>
-                  <View style={styles.statDivider} />
-                  <View style={styles.statCol}>
-                    <Text style={[styles.statNum, { color: colors.purple }]}>
-                      {user.totalScore ?? 0}
-                    </Text>
-                    <Text style={styles.statLabel}>SCORE</Text>
+                    {user.isGuest ? (
+                      <Text style={styles.handleInline}>Guest Session</Text>
+                    ) : (
+                      <Pressable
+                        style={styles.handleInlineBtn}
+                        onPress={async () => {
+                          if (!user.username) return;
+                          await Clipboard.setStringAsync(`@${user.username}`);
+                          triggerHaptic('light');
+                          toast(`Copied @${user.username}`, 'success');
+                        }}
+                      >
+                        <Text style={styles.handleInline}>@{user.username}</Text>
+                        <Ionicons name="copy-outline" size={12} color={colors.lime} />
+                      </Pressable>
+                    )}
                   </View>
                 </View>
-              )}
-            </ArcadeCard>
+
+                {!user.isGuest && (
+                  <View style={styles.statPillsRow}>
+                    <View style={[styles.statPill, { borderColor: 'rgba(197,243,106,0.22)' }]}>
+                      <Ionicons name="game-controller" size={15} color={colors.lime} />
+                      <View>
+                        <Text style={styles.statNum}>{user.gamesPlayed ?? 0}</Text>
+                        <Text style={styles.statLabel}>MATCHES</Text>
+                      </View>
+                    </View>
+                    <View style={[styles.statPill, { borderColor: 'rgba(255,101,72,0.22)' }]}>
+                      <Ionicons name="trophy" size={15} color={colors.orange} />
+                      <View>
+                        <Text style={[styles.statNum, { color: colors.orange }]}>
+                          {user.gamesWon ?? 0}
+                        </Text>
+                        <Text style={styles.statLabel}>WINS</Text>
+                      </View>
+                    </View>
+                    <View style={[styles.statPill, { borderColor: 'rgba(131,84,245,0.24)' }]}>
+                      <Ionicons name="flash" size={15} color={colors.purple} />
+                      <View>
+                        <Text style={[styles.statNum, { color: colors.purple }]}>
+                          {user.totalScore ?? 0}
+                        </Text>
+                        <Text style={styles.statLabel}>SCORE</Text>
+                      </View>
+                    </View>
+                  </View>
+                )}
+              </View>
+            </View>
 
             {/* FOCUSED 2-TAB SOCIAL AREA */}
             {user.isGuest ? (
@@ -1181,25 +1215,155 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 14, gap: 14, paddingBottom: 38 },
 
-  // Hero Player Card
-  heroCard: {
-    alignItems: 'center',
-    paddingVertical: 20,
-    gap: 8,
-    position: 'relative',
+  // Redesigned Banner Player Card
+  bannerCard: {
+    backgroundColor: '#16161D',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+    borderBottomWidth: 5,
+    borderBottomColor: '#0A0A0E',
+    overflow: 'hidden',
   },
-  gearBtn: {
+  bannerTop: {
+    height: 76,
+    backgroundColor: '#251D35',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  bannerGlowLeft: {
+    position: 'absolute',
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    backgroundColor: 'rgba(255,101,72,0.28)',
+    top: -90,
+    left: -40,
+  },
+  bannerGlowRight: {
+    position: 'absolute',
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    backgroundColor: 'rgba(131,84,245,0.30)',
+    bottom: -95,
+    right: -20,
+  },
+  bannerActions: {
     position: 'absolute',
     top: 12,
     right: 12,
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: '#22212A',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  bannerPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0,0,0,0.45)',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'rgba(255,255,255,0.16)',
+  },
+  bannerPillText: {
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  bannerIconBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.16)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  bannerBody: {
+    paddingHorizontal: 14,
+    paddingBottom: 15,
+  },
+  bannerIdentityRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 12,
+    marginTop: -30,
+  },
+  avatarRing: {
+    borderRadius: 999,
+    padding: 3,
+    backgroundColor: '#16161D',
+    borderWidth: 2,
+    borderColor: 'rgba(255,101,72,0.65)',
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  liveTag: {
+    backgroundColor: 'rgba(197,243,106,0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(197,243,106,0.35)',
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  liveTagText: {
+    color: colors.lime,
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+  },
+  heroName: {
+    color: colors.text,
+    fontSize: 21,
+    fontWeight: '900',
+    flexShrink: 1,
+  },
+  handleInlineBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 2,
+  },
+  handleInline: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  statPillsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 14,
+  },
+  statPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 9,
+    paddingVertical: 9,
+    borderRadius: 14,
+    backgroundColor: '#1F1F28',
+    borderWidth: 1,
+  },
+  statNum: {
+    color: colors.lime,
+    fontSize: 16,
+    fontWeight: '900',
+    lineHeight: 18,
+  },
+  statLabel: {
+    color: colors.textMuted,
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    marginTop: 1,
   },
   gearInlineBtn: {
     width: 36,
@@ -1210,74 +1374,6 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  heroAvatarWrap: {
-    position: 'relative',
-  },
-  editBadge: {
-    position: 'absolute',
-    bottom: -2,
-    right: -2,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: colors.orange,
-    borderWidth: 2,
-    borderColor: '#19191F',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroName: {
-    color: colors.text,
-    fontSize: 22,
-    fontWeight: '900',
-    marginTop: 2,
-  },
-  handlePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: '#15151B',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  handlePillText: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  statsStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    width: '100%',
-    marginTop: 8,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  statCol: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  statDivider: {
-    width: 1,
-    height: 28,
-    backgroundColor: colors.border,
-  },
-  statNum: {
-    color: colors.lime,
-    fontSize: 20,
-    fontWeight: '900',
-  },
-  statLabel: {
-    color: colors.textMuted,
-    fontSize: 9.5,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-    marginTop: 2,
   },
 
   // Segmented Social Tabs

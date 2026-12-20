@@ -6,22 +6,31 @@ import Link from 'next/link';
 import {
   Bell,
   BellRing,
+  BookOpen,
   Check,
   Copy,
   ExternalLink,
+  Gamepad2,
+  Layers,
   LogOut,
   Mail,
   Pencil,
+  RefreshCw,
   Server,
   Settings,
   ShieldCheck,
+  Trash2,
+  Trophy,
   UserPlus,
   Users,
+  Volume2,
+  VolumeX,
   X,
+  Zap,
 } from 'lucide-react';
 import { AVATAR_PRESETS, type RoomInvitePayload } from '@chaos/shared';
 import { apiFetch } from '@/lib/api';
-import { getActiveBackendKind } from '@/lib/backendResolver';
+import { getActiveBackendKind, probeAndResolveBackend } from '@/lib/backendResolver';
 import { enablePushNotifications, isPushSupported } from '@/lib/push';
 import { useChaosStore, type AuthUser } from '@/stores/useChaosStore';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
@@ -72,6 +81,9 @@ export default function ProfilePage() {
   const [inviteCount, setInviteCount] = useState(0);
   const [pushState, setPushState] = useState<'default' | 'granted' | 'denied' | 'unsupported'>('unsupported');
   const [backendLabel, setBackendLabel] = useState<'Render' | 'Cloudflare Edge'>('Render');
+  const [checkingServer, setCheckingServer] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [compactCards, setCompactCards] = useState(false);
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -79,6 +91,10 @@ export default function ProfilePage() {
       setPushState(Notification.permission);
     }
     setBackendLabel(getActiveBackendKind() === 'cloudflare' ? 'Cloudflare Edge' : 'Render');
+    if (typeof window !== 'undefined') {
+      setSoundEnabled(localStorage.getItem('chaos_sound_muted') !== '1');
+      setCompactCards(localStorage.getItem('chaos_compact_ui') === '1');
+    }
   }, []);
 
   useEffect(() => {
@@ -219,94 +235,170 @@ export default function ProfilePage() {
     setTimeout(() => setCopiedHandle(false), 1600);
   };
 
+  const toggleSoundPref = () => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      localStorage.setItem('chaos_sound_muted', next ? '0' : '1');
+      return next;
+    });
+  };
+
+  const toggleCompactPref = () => {
+    setCompactCards((prev) => {
+      const next = !prev;
+      localStorage.setItem('chaos_compact_ui', next ? '1' : '0');
+      return next;
+    });
+  };
+
+  const recheckServer = async () => {
+    setCheckingServer(true);
+    try {
+      await probeAndResolveBackend(true);
+      setBackendLabel(getActiveBackendKind() === 'cloudflare' ? 'Cloudflare Edge' : 'Render');
+    } finally {
+      setCheckingServer(false);
+    }
+  };
+
   if (user) {
     return (
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-5">
-        {/* Clean Hero Player Card */}
-        <div className="arcade-card p-6 sm:p-8 relative flex flex-col items-center text-center gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              setBackendLabel(getActiveBackendKind() === 'cloudflare' ? 'Cloudflare Edge' : 'Render');
-              setSettingsOpen(true);
-            }}
-            aria-label="Settings"
-            className="absolute top-4 right-4 w-9 h-9 rounded-btn bg-arcade-bg-secondary border border-arcade-border flex items-center justify-center text-arcade-text-secondary hover:text-arcade-text hover:border-white/25 transition-colors"
-          >
-            <Settings className="w-4 h-4" />
-          </button>
+        {/* Redesigned Sleek Arcade Banner Card */}
+        <div className="relative rounded-3xl overflow-hidden bg-[#16161D] border border-white/10 shadow-[0_14px_40px_rgba(0,0,0,0.45),0_6px_0_#0A0A0E]">
+          {/* Decorative Gradient Top Banner */}
+          <div className="relative h-24 sm:h-28 bg-gradient-to-r from-[#FF6548]/30 via-[#8354F5]/30 to-[#191923] overflow-hidden">
+            <div className="absolute -top-12 -left-10 w-44 h-44 rounded-full bg-arcade-orange/25 blur-3xl" />
+            <div className="absolute -bottom-10 right-6 w-44 h-44 rounded-full bg-arcade-purple/25 blur-3xl" />
+            <div className="absolute inset-0 opacity-15 bg-[radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] [background-size:16px_16px]" />
 
-          <button
-            type="button"
-            onClick={() => {
-              if (user.isGuest) return;
-              setEditName(user.displayName || user.nickname || '');
-              setEditAvatarId(user.avatarId || 'fox');
-              setError(null);
-              setEditOpen(true);
-            }}
-            className={`relative group ${user.isGuest ? 'cursor-default' : 'cursor-pointer'}`}
-            title={user.isGuest ? undefined : 'Edit profile'}
-          >
-            <AvatarBadge avatarId={user.avatarId} size="lg" presence="online" />
-            {!user.isGuest && (
-              <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-arcade-orange border-2 border-[#19191F] flex items-center justify-center text-[#101014] group-hover:scale-110 transition-transform">
-                <Pencil className="w-3 h-3" />
-              </span>
-            )}
-          </button>
-
-          <h1 className="font-display text-2xl sm:text-3xl font-black text-arcade-text">
-            {user.displayName || user.nickname}
-          </h1>
-
-          {user.isGuest ? (
-            <span className="px-3 py-1 rounded-full bg-arcade-bg-secondary border border-arcade-border text-xs font-semibold text-arcade-text-secondary">
-              Guest Session
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={copyUsername}
-              className="px-3 py-1 rounded-full bg-arcade-bg-secondary border border-arcade-border hover:border-arcade-lime/50 inline-flex items-center gap-1.5 text-xs font-mono font-bold text-arcade-text-secondary hover:text-arcade-text transition-colors"
-            >
-              <span>{copiedHandle ? 'Copied!' : `@${user.username}`}</span>
-              {copiedHandle ? (
-                <Check className="w-3.5 h-3.5 text-arcade-lime" />
-              ) : (
-                <Copy className="w-3 h-3 text-arcade-lime" />
+            {/* Top-Right Actions */}
+            <div className="absolute top-3.5 right-3.5 flex items-center gap-2">
+              {!user.isGuest && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditName(user.displayName || user.nickname || '');
+                    setEditAvatarId(user.avatarId || 'fox');
+                    setError(null);
+                    setEditOpen(true);
+                  }}
+                  className="px-3 py-1.5 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/15 text-xs font-bold text-white inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Pencil className="w-3.5 h-3.5 text-arcade-orange" />
+                  <span>Edit</span>
+                </button>
               )}
-            </button>
-          )}
+              <button
+                type="button"
+                onClick={() => {
+                  setBackendLabel(getActiveBackendKind() === 'cloudflare' ? 'Cloudflare Edge' : 'Render');
+                  setSettingsOpen(true);
+                }}
+                aria-label="Settings"
+                className="w-8 h-8 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/15 flex items-center justify-center text-white/90 hover:text-white transition-colors"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
 
-          {!user.isGuest && (
-            <div className="grid grid-cols-3 divide-x divide-arcade-border w-full mt-3 pt-4 border-t border-arcade-border">
-              <div>
-                <p className="font-mono text-xl sm:text-2xl font-black text-arcade-lime">
-                  {user.gamesPlayed ?? 0}
-                </p>
-                <p className="text-[10px] font-mono uppercase tracking-wider text-arcade-text-muted mt-0.5">
-                  Matches
-                </p>
-              </div>
-              <div>
-                <p className="font-mono text-xl sm:text-2xl font-black text-arcade-orange">
-                  {user.gamesWon ?? 0}
-                </p>
-                <p className="text-[10px] font-mono uppercase tracking-wider text-arcade-text-muted mt-0.5">
-                  Wins
-                </p>
-              </div>
-              <div>
-                <p className="font-mono text-xl sm:text-2xl font-black text-arcade-purple">
-                  {user.totalScore ?? 0}
-                </p>
-                <p className="text-[10px] font-mono uppercase tracking-wider text-arcade-text-muted mt-0.5">
-                  Score
-                </p>
+          {/* Horizontal Profile Identity + Overlapping Avatar */}
+          <div className="px-5 sm:px-7 pb-6">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-10 sm:-mt-11">
+              <div className="flex items-end gap-4 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (user.isGuest) return;
+                    setEditName(user.displayName || user.nickname || '');
+                    setEditAvatarId(user.avatarId || 'fox');
+                    setEditOpen(true);
+                  }}
+                  className="relative shrink-0 rounded-full p-1 bg-[#16161D] ring-2 ring-arcade-orange/60 shadow-xl"
+                >
+                  <AvatarBadge avatarId={user.avatarId} size="lg" presence="online" />
+                </button>
+
+                <div className="min-w-0 pb-1">
+                  <div className="flex items-center gap-2">
+                    <h1 className="font-display text-2xl sm:text-3xl font-black text-arcade-text truncate">
+                      {user.displayName || user.nickname}
+                    </h1>
+                    <span className="px-2 py-0.5 rounded-full bg-arcade-lime/15 border border-arcade-lime/35 text-[9px] font-mono font-bold uppercase text-arcade-lime shrink-0">
+                      Live
+                    </span>
+                  </div>
+
+                  {user.isGuest ? (
+                    <span className="text-xs font-semibold text-arcade-text-secondary">
+                      Guest Session
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={copyUsername}
+                      className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-mono font-bold text-arcade-text-secondary hover:text-arcade-lime transition-colors"
+                    >
+                      <span>{copiedHandle ? 'Copied!' : `@${user.username}`}</span>
+                      {copiedHandle ? (
+                        <Check className="w-3.5 h-3.5 text-arcade-lime" />
+                      ) : (
+                        <Copy className="w-3 h-3 opacity-80" />
+                      )}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
-          )}
+
+            {/* Distinct Raised Stat Pills */}
+            {!user.isGuest && (
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-3 mt-5">
+                <div className="rounded-2xl bg-[#1F1F28] border border-arcade-lime/20 p-3 sm:p-3.5 flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-arcade-lime/15 flex items-center justify-center shrink-0">
+                    <Gamepad2 className="w-4 h-4 text-arcade-lime" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-mono text-lg sm:text-xl font-black text-arcade-lime leading-none">
+                      {user.gamesPlayed ?? 0}
+                    </p>
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-arcade-text-muted mt-1">
+                      Matches
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-[#1F1F28] border border-arcade-orange/20 p-3 sm:p-3.5 flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-arcade-orange/15 flex items-center justify-center shrink-0">
+                    <Trophy className="w-4 h-4 text-arcade-orange" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-mono text-lg sm:text-xl font-black text-arcade-orange leading-none">
+                      {user.gamesWon ?? 0}
+                    </p>
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-arcade-text-muted mt-1">
+                      Wins
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-[#1F1F28] border border-arcade-purple/20 p-3 sm:p-3.5 flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-arcade-purple/15 flex items-center justify-center shrink-0">
+                    <Zap className="w-4 h-4 text-arcade-purple" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-mono text-lg sm:text-xl font-black text-arcade-purple leading-none">
+                      {user.totalScore ?? 0}
+                    </p>
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-arcade-text-muted mt-1">
+                      Score
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Focused 2-Tab Social Area */}
@@ -325,13 +417,13 @@ export default function ProfilePage() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-card bg-arcade-bg-secondary border border-arcade-border">
+            <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-[#16161D] border border-white/10">
               <button
                 type="button"
                 onClick={() => setSocialTab('friends')}
-                className={`py-2.5 rounded-btn font-display font-bold text-sm flex items-center justify-center gap-2 transition-all ${
+                className={`py-2.5 rounded-xl font-display font-bold text-sm flex items-center justify-center gap-2 transition-all ${
                   socialTab === 'friends'
-                    ? 'bg-arcade-orange text-arcade-bg shadow-sm'
+                    ? 'bg-arcade-orange text-[#101014] shadow-sm'
                     : 'text-arcade-text-secondary hover:text-arcade-text'
                 }`}
               >
@@ -341,9 +433,9 @@ export default function ProfilePage() {
               <button
                 type="button"
                 onClick={() => setSocialTab('invites')}
-                className={`py-2.5 rounded-btn font-display font-bold text-sm flex items-center justify-center gap-2 transition-all ${
+                className={`py-2.5 rounded-xl font-display font-bold text-sm flex items-center justify-center gap-2 transition-all ${
                   socialTab === 'invites'
-                    ? 'bg-arcade-orange text-arcade-bg shadow-sm'
+                    ? 'bg-arcade-orange text-[#101014] shadow-sm'
                     : 'text-arcade-text-secondary hover:text-arcade-text'
                 }`}
               >
@@ -370,7 +462,7 @@ export default function ProfilePage() {
           <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
             <form
               onSubmit={handleSaveProfile}
-              className="arcade-card p-6 w-full max-w-md space-y-5"
+              className="arcade-card p-6 w-full max-w-md space-y-5 rounded-3xl"
             >
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-xl font-bold text-arcade-text">Edit Profile</h2>
@@ -415,7 +507,7 @@ export default function ProfilePage() {
                         type="button"
                         onClick={() => setEditAvatarId(av.id)}
                         title={av.label}
-                        className={`p-2 rounded-btn border flex items-center justify-center transition-all ${
+                        className={`p-2 rounded-xl border flex items-center justify-center transition-all ${
                           selected
                             ? 'border-arcade-orange bg-arcade-orange/15 scale-105'
                             : 'border-arcade-border bg-arcade-bg-secondary hover:border-white/25'
@@ -441,10 +533,10 @@ export default function ProfilePage() {
           </div>
         )}
 
-        {/* Settings Modal */}
+        {/* Expanded Settings Modal */}
         {settingsOpen && (
           <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="arcade-card p-6 w-full max-w-md space-y-4">
+            <div className="arcade-card p-6 w-full max-w-md space-y-4 rounded-3xl max-h-[88vh] overflow-y-auto">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-xl font-bold text-arcade-text">Settings</h2>
                 <button
@@ -456,9 +548,29 @@ export default function ProfilePage() {
                 </button>
               </div>
 
-              <div className="space-y-2.5">
+              {/* Account Summary */}
+              {!user.isGuest && (
+                <div className="p-3 rounded-2xl bg-[#13131A] border border-white/10 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-arcade-text-muted">
+                      Signed In Account
+                    </p>
+                    <p className="text-sm font-bold text-arcade-text truncate">{user.email}</p>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-arcade-lime/15 text-[10px] font-mono font-bold text-arcade-lime shrink-0">
+                    @{user.username}
+                  </span>
+                </div>
+              )}
+
+              {/* Experience Preferences */}
+              <div className="space-y-2">
+                <p className="text-[10px] font-mono font-bold uppercase tracking-widest text-arcade-text-muted">
+                  Preferences
+                </p>
+
                 {!user.isGuest && pushState !== 'unsupported' && (
-                  <div className="flex items-center justify-between gap-3 p-3 rounded-btn bg-arcade-bg-secondary border border-arcade-border">
+                  <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-arcade-bg-secondary border border-arcade-border">
                     <div className="flex items-center gap-3 min-w-0">
                       {pushState === 'granted' ? (
                         <BellRing className="w-5 h-5 text-arcade-lime shrink-0" />
@@ -466,13 +578,13 @@ export default function ProfilePage() {
                         <Bell className="w-5 h-5 text-arcade-orange shrink-0" />
                       )}
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-arcade-text">Notifications</p>
+                        <p className="text-sm font-bold text-arcade-text">Push Notifications</p>
                         <p className="text-xs text-arcade-text-muted">
                           {pushState === 'granted'
-                            ? 'Enabled for requests & invites'
+                            ? 'Active for requests & invites'
                             : pushState === 'denied'
                               ? 'Blocked in browser settings'
-                              : 'Turn on friend & room alerts'}
+                              : 'Enable real-time game alerts'}
                         </p>
                       </div>
                     </div>
@@ -508,29 +620,105 @@ export default function ProfilePage() {
                   </div>
                 )}
 
-                <div className="flex items-center justify-between gap-3 p-3 rounded-btn bg-arcade-bg-secondary border border-arcade-border">
-                  <div className="flex items-center gap-3">
-                    <Server className="w-5 h-5 text-arcade-text-secondary shrink-0" />
+                <button
+                  type="button"
+                  onClick={toggleSoundPref}
+                  className="w-full flex items-center justify-between gap-3 p-3 rounded-2xl bg-arcade-bg-secondary border border-arcade-border hover:border-white/20 transition-colors"
+                >
+                  <div className="flex items-center gap-3 text-left">
+                    {soundEnabled ? (
+                      <Volume2 className="w-5 h-5 text-arcade-orange shrink-0" />
+                    ) : (
+                      <VolumeX className="w-5 h-5 text-arcade-text-muted shrink-0" />
+                    )}
                     <div>
-                      <p className="text-sm font-bold text-arcade-text">Server Connection</p>
-                      <p className="text-xs text-arcade-text-muted">Active: {backendLabel}</p>
+                      <p className="text-sm font-bold text-arcade-text">Sound Effects</p>
+                      <p className="text-xs text-arcade-text-muted">
+                        Game clicks, chimes, and turn alerts
+                      </p>
                     </div>
                   </div>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
-                      backendLabel === 'Cloudflare Edge'
-                        ? 'bg-arcade-purple/20 text-arcade-purple'
-                        : 'bg-arcade-lime/20 text-arcade-lime'
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold ${
+                      soundEnabled
+                        ? 'bg-arcade-lime/20 text-arcade-lime'
+                        : 'bg-white/10 text-arcade-text-muted'
                     }`}
                   >
-                    ONLINE
+                    {soundEnabled ? 'ON' : 'MUTED'}
                   </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={toggleCompactPref}
+                  className="w-full flex items-center justify-between gap-3 p-3 rounded-2xl bg-arcade-bg-secondary border border-arcade-border hover:border-white/20 transition-colors"
+                >
+                  <div className="flex items-center gap-3 text-left">
+                    <Layers className="w-5 h-5 text-arcade-purple shrink-0" />
+                    <div>
+                      <p className="text-sm font-bold text-arcade-text">Compact Cards Mode</p>
+                      <p className="text-xs text-arcade-text-muted">
+                        Fit more cards on screen in games
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold ${
+                      compactCards
+                        ? 'bg-arcade-purple/25 text-arcade-purple'
+                        : 'bg-white/10 text-arcade-text-muted'
+                    }`}
+                  >
+                    {compactCards ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+              </div>
+
+              {/* Shortcuts & Server */}
+              <div className="space-y-2">
+                <p className="text-[10px] font-mono font-bold uppercase tracking-widest text-arcade-text-muted">
+                  System &amp; Links
+                </p>
+
+                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-arcade-bg-secondary border border-arcade-border">
+                  <div className="flex items-center gap-3">
+                    <Server className="w-5 h-5 text-arcade-text-secondary shrink-0" />
+                    <div>
+                      <p className="text-sm font-bold text-arcade-text">Active Server</p>
+                      <p className="text-xs text-arcade-text-muted">{backendLabel}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={checkingServer}
+                    onClick={() => void recheckServer()}
+                    className="arcade-btn-secondary text-xs px-2.5 py-1.5 inline-flex items-center gap-1"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${checkingServer ? 'animate-spin' : ''}`} />
+                    <span>Check</span>
+                  </button>
                 </div>
+
+                <Link
+                  href="/how-to-play"
+                  onClick={() => setSettingsOpen(false)}
+                  className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-arcade-bg-secondary border border-arcade-border hover:border-white/25 transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <BookOpen className="w-5 h-5 text-arcade-orange shrink-0" />
+                    <div>
+                      <p className="text-sm font-bold text-arcade-text">How to Play</p>
+                      <p className="text-xs text-arcade-text-muted">Rules for all 15 party games</p>
+                    </div>
+                  </div>
+                  <ExternalLink className="w-4 h-4 text-arcade-text-muted" />
+                </Link>
 
                 <Link
                   href="/privacy"
                   onClick={() => setSettingsOpen(false)}
-                  className="flex items-center justify-between gap-3 p-3 rounded-btn bg-arcade-bg-secondary border border-arcade-border hover:border-white/25 transition-colors"
+                  className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-arcade-bg-secondary border border-arcade-border hover:border-white/25 transition-colors"
                 >
                   <div className="flex items-center gap-3">
                     <ShieldCheck className="w-5 h-5 text-arcade-purple shrink-0" />
@@ -543,7 +731,7 @@ export default function ProfilePage() {
                 </Link>
               </div>
 
-              <div className="pt-3 border-t border-arcade-border">
+              <div className="pt-3 border-t border-arcade-border space-y-2">
                 <button
                   type="button"
                   onClick={handleLogout}
@@ -551,6 +739,17 @@ export default function ProfilePage() {
                 >
                   <LogOut className="w-4 h-4" />
                   <span>Sign Out</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sessionStorage.clear();
+                    window.location.reload();
+                  }}
+                  className="w-full py-2 text-xs font-semibold text-arcade-text-muted hover:text-arcade-text inline-flex items-center justify-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Clear Cached Session</span>
                 </button>
               </div>
             </div>
@@ -580,7 +779,7 @@ export default function ProfilePage() {
         </p>
       </div>
 
-      <div className="arcade-card p-6 sm:p-7 space-y-5">
+      <div className="arcade-card p-6 sm:p-7 space-y-5 rounded-3xl">
         <div className="flex justify-center min-h-[44px]">
           <div ref={googleBtnRef} />
         </div>
@@ -593,13 +792,13 @@ export default function ProfilePage() {
           <div className="flex-1 h-px bg-arcade-border" />
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-btn bg-arcade-bg-secondary border border-arcade-border">
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-arcade-bg-secondary border border-arcade-border">
           <button
             type="button"
             onClick={() => setMode('login')}
-            className={`py-2 rounded-btn text-xs font-bold transition-all ${
+            className={`py-2 rounded-lg text-xs font-bold transition-all ${
               mode === 'login'
-                ? 'bg-arcade-orange text-arcade-bg'
+                ? 'bg-arcade-orange text-[#101014]'
                 : 'text-arcade-text-secondary hover:text-arcade-text'
             }`}
           >
@@ -608,9 +807,9 @@ export default function ProfilePage() {
           <button
             type="button"
             onClick={() => setMode('register')}
-            className={`py-2 rounded-btn text-xs font-bold transition-all ${
+            className={`py-2 rounded-lg text-xs font-bold transition-all ${
               mode === 'register'
-                ? 'bg-arcade-orange text-arcade-bg'
+                ? 'bg-arcade-orange text-[#101014]'
                 : 'text-arcade-text-secondary hover:text-arcade-text'
             }`}
           >
