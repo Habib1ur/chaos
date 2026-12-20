@@ -264,13 +264,56 @@ export default function ProfilePage() {
   if (user) {
     return (
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-5">
-        {/* Redesigned Sleek Arcade Banner Card */}
-        <div className="relative rounded-3xl overflow-hidden bg-[#16161D] border border-white/10 shadow-[0_14px_40px_rgba(0,0,0,0.45),0_6px_0_#0A0A0E]">
-          {/* Clean Solid Top Banner */}
-          <div className="relative h-24 sm:h-28 bg-[#22212A] border-b border-white/10">
+        {/* Single-Color Sleek Player Card */}
+        <div className="relative rounded-3xl p-5 sm:p-6 bg-[#19191F] border border-white/10 shadow-[0_14px_40px_rgba(0,0,0,0.45),0_6px_0_#0A0A0E] space-y-5">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-4 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  if (user.isGuest) return;
+                  setEditName(user.displayName || user.nickname || '');
+                  setEditAvatarId(user.avatarId || 'fox');
+                  setError(null);
+                  setEditOpen(true);
+                }}
+                className="relative shrink-0 rounded-full p-1 bg-[#19191F] ring-2 ring-arcade-orange/60 shadow-xl"
+              >
+                <AvatarBadge avatarId={user.avatarId} size="lg" presence="online" />
+              </button>
 
-            {/* Top-Right Actions */}
-            <div className="absolute top-3.5 right-3.5 flex items-center gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h1 className="font-display text-2xl sm:text-3xl font-black text-arcade-text truncate">
+                    {user.displayName || user.nickname}
+                  </h1>
+                  <span className="px-2 py-0.5 rounded-full bg-arcade-lime/15 border border-arcade-lime/35 text-[9px] font-mono font-bold uppercase text-arcade-lime shrink-0">
+                    Live
+                  </span>
+                </div>
+
+                {user.isGuest ? (
+                  <span className="text-xs font-semibold text-arcade-text-secondary">
+                    Guest Session
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={copyUsername}
+                    className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-mono font-bold text-arcade-text-secondary hover:text-arcade-lime transition-colors"
+                  >
+                    <span>{copiedHandle ? 'Copied!' : `@${user.username}`}</span>
+                    {copiedHandle ? (
+                      <Check className="w-3.5 h-3.5 text-arcade-lime" />
+                    ) : (
+                      <Copy className="w-3 h-3 opacity-80" />
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0 self-start">
               {!user.isGuest && (
                 <button
                   type="button"
@@ -280,10 +323,10 @@ export default function ProfilePage() {
                     setError(null);
                     setEditOpen(true);
                   }}
-                  className="px-3 py-1.5 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/15 text-xs font-bold text-white inline-flex items-center gap-1.5 transition-colors"
+                  className="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-white inline-flex items-center gap-1.5 transition-colors"
                 >
                   <Pencil className="w-3.5 h-3.5 text-arcade-orange" />
-                  <span>Edit</span>
+                  <span className="hidden sm:inline">Edit</span>
                 </button>
               )}
               <button
@@ -293,109 +336,59 @@ export default function ProfilePage() {
                   setSettingsOpen(true);
                 }}
                 aria-label="Settings"
-                className="w-8 h-8 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/15 flex items-center justify-center text-white/90 hover:text-white transition-colors"
+                className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 border border-white/15 flex items-center justify-center text-white/90 hover:text-white transition-colors"
               >
                 <Settings className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          {/* Horizontal Profile Identity + Overlapping Avatar */}
-          <div className="px-5 sm:px-7 pb-6">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-10 sm:-mt-11">
-              <div className="flex items-end gap-4 min-w-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (user.isGuest) return;
-                    setEditName(user.displayName || user.nickname || '');
-                    setEditAvatarId(user.avatarId || 'fox');
-                    setEditOpen(true);
-                  }}
-                  className="relative shrink-0 rounded-full p-1 bg-[#16161D] ring-2 ring-arcade-orange/60 shadow-xl"
-                >
-                  <AvatarBadge avatarId={user.avatarId} size="lg" presence="online" />
-                </button>
+          {/* Distinct Raised Stat Pills */}
+          {!user.isGuest && (
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+              <div className="rounded-2xl bg-[#1F1F28] border border-arcade-lime/20 p-3 sm:p-3.5 flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-arcade-lime/15 flex items-center justify-center shrink-0">
+                  <Gamepad2 className="w-4 h-4 text-arcade-lime" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-mono text-lg sm:text-xl font-black text-arcade-lime leading-none">
+                    {user.gamesPlayed ?? 0}
+                  </p>
+                  <p className="text-[10px] font-mono uppercase tracking-wider text-arcade-text-muted mt-1">
+                    Matches
+                  </p>
+                </div>
+              </div>
 
-                <div className="min-w-0 pb-1">
-                  <div className="flex items-center gap-2">
-                    <h1 className="font-display text-2xl sm:text-3xl font-black text-arcade-text truncate">
-                      {user.displayName || user.nickname}
-                    </h1>
-                    <span className="px-2 py-0.5 rounded-full bg-arcade-lime/15 border border-arcade-lime/35 text-[9px] font-mono font-bold uppercase text-arcade-lime shrink-0">
-                      Live
-                    </span>
-                  </div>
+              <div className="rounded-2xl bg-[#1F1F28] border border-arcade-orange/20 p-3 sm:p-3.5 flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-arcade-orange/15 flex items-center justify-center shrink-0">
+                  <Trophy className="w-4 h-4 text-arcade-orange" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-mono text-lg sm:text-xl font-black text-arcade-orange leading-none">
+                    {user.gamesWon ?? 0}
+                  </p>
+                  <p className="text-[10px] font-mono uppercase tracking-wider text-arcade-text-muted mt-1">
+                    Wins
+                  </p>
+                </div>
+              </div>
 
-                  {user.isGuest ? (
-                    <span className="text-xs font-semibold text-arcade-text-secondary">
-                      Guest Session
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={copyUsername}
-                      className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-mono font-bold text-arcade-text-secondary hover:text-arcade-lime transition-colors"
-                    >
-                      <span>{copiedHandle ? 'Copied!' : `@${user.username}`}</span>
-                      {copiedHandle ? (
-                        <Check className="w-3.5 h-3.5 text-arcade-lime" />
-                      ) : (
-                        <Copy className="w-3 h-3 opacity-80" />
-                      )}
-                    </button>
-                  )}
+              <div className="rounded-2xl bg-[#1F1F28] border border-arcade-purple/20 p-3 sm:p-3.5 flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-arcade-purple/15 flex items-center justify-center shrink-0">
+                  <Zap className="w-4 h-4 text-arcade-purple" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-mono text-lg sm:text-xl font-black text-arcade-purple leading-none">
+                    {user.totalScore ?? 0}
+                  </p>
+                  <p className="text-[10px] font-mono uppercase tracking-wider text-arcade-text-muted mt-1">
+                    Score
+                  </p>
                 </div>
               </div>
             </div>
-
-            {/* Distinct Raised Stat Pills */}
-            {!user.isGuest && (
-              <div className="grid grid-cols-3 gap-2.5 sm:gap-3 mt-5">
-                <div className="rounded-2xl bg-[#1F1F28] border border-arcade-lime/20 p-3 sm:p-3.5 flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-arcade-lime/15 flex items-center justify-center shrink-0">
-                    <Gamepad2 className="w-4 h-4 text-arcade-lime" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="font-mono text-lg sm:text-xl font-black text-arcade-lime leading-none">
-                      {user.gamesPlayed ?? 0}
-                    </p>
-                    <p className="text-[10px] font-mono uppercase tracking-wider text-arcade-text-muted mt-1">
-                      Matches
-                    </p>
-                  </div>
-                </div>
-
-                <div className="rounded-2xl bg-[#1F1F28] border border-arcade-orange/20 p-3 sm:p-3.5 flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-arcade-orange/15 flex items-center justify-center shrink-0">
-                    <Trophy className="w-4 h-4 text-arcade-orange" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="font-mono text-lg sm:text-xl font-black text-arcade-orange leading-none">
-                      {user.gamesWon ?? 0}
-                    </p>
-                    <p className="text-[10px] font-mono uppercase tracking-wider text-arcade-text-muted mt-1">
-                      Wins
-                    </p>
-                  </div>
-                </div>
-
-                <div className="rounded-2xl bg-[#1F1F28] border border-arcade-purple/20 p-3 sm:p-3.5 flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-arcade-purple/15 flex items-center justify-center shrink-0">
-                    <Zap className="w-4 h-4 text-arcade-purple" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="font-mono text-lg sm:text-xl font-black text-arcade-purple leading-none">
-                      {user.totalScore ?? 0}
-                    </p>
-                    <p className="text-[10px] font-mono uppercase tracking-wider text-arcade-text-muted mt-1">
-                      Score
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
+          )}
         </div>
 
         {/* Focused 2-Tab Social Area */}
