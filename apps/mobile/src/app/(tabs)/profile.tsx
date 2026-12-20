@@ -463,9 +463,6 @@ export default function ProfileHubScreen() {
             {/* REDESIGNED SLEEK BANNER PLAYER CARD */}
             <View style={styles.bannerCard}>
               <View style={styles.bannerTop}>
-                <View style={styles.bannerGlowLeft} />
-                <View style={styles.bannerGlowRight} />
-
                 <View style={styles.bannerActions}>
                   {!user.isGuest && (
                     <Pressable
@@ -1227,27 +1224,10 @@ const styles = StyleSheet.create({
   },
   bannerTop: {
     height: 76,
-    backgroundColor: '#251D35',
+    backgroundColor: '#22212A',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.10)',
     position: 'relative',
-    overflow: 'hidden',
-  },
-  bannerGlowLeft: {
-    position: 'absolute',
-    width: 180,
-    height: 180,
-    borderRadius: 90,
-    backgroundColor: 'rgba(255,101,72,0.28)',
-    top: -90,
-    left: -40,
-  },
-  bannerGlowRight: {
-    position: 'absolute',
-    width: 180,
-    height: 180,
-    borderRadius: 90,
-    backgroundColor: 'rgba(131,84,245,0.30)',
-    bottom: -95,
-    right: -20,
   },
   bannerActions: {
     position: 'absolute',

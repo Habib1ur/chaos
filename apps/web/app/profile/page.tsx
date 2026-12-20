@@ -266,11 +266,8 @@ export default function ProfilePage() {
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-5">
         {/* Redesigned Sleek Arcade Banner Card */}
         <div className="relative rounded-3xl overflow-hidden bg-[#16161D] border border-white/10 shadow-[0_14px_40px_rgba(0,0,0,0.45),0_6px_0_#0A0A0E]">
-          {/* Decorative Gradient Top Banner */}
-          <div className="relative h-24 sm:h-28 bg-gradient-to-r from-[#FF6548]/30 via-[#8354F5]/30 to-[#191923] overflow-hidden">
-            <div className="absolute -top-12 -left-10 w-44 h-44 rounded-full bg-arcade-orange/25 blur-3xl" />
-            <div className="absolute -bottom-10 right-6 w-44 h-44 rounded-full bg-arcade-purple/25 blur-3xl" />
-            <div className="absolute inset-0 opacity-15 bg-[radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] [background-size:16px_16px]" />
+          {/* Clean Solid Top Banner */}
+          <div className="relative h-24 sm:h-28 bg-[#22212A] border-b border-white/10">
 
             {/* Top-Right Actions */}
             <div className="absolute top-3.5 right-3.5 flex items-center gap-2">
