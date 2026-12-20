@@ -166,30 +166,30 @@ export default function HomePage() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
           {GAME_CATALOG.slice(0, 8).map((game) => (
             <Link
               key={game.id}
               href={`/room/create?game=${game.id}`}
-              className="arcade-card arcade-card-interactive overflow-hidden flex flex-col justify-between group"
+              className="arcade-card arcade-card-interactive aspect-square overflow-hidden flex flex-col justify-between group"
             >
-              <div>
-                <div className="h-24 overflow-hidden">
-                  <GameArtwork gameId={game.id} />
-                </div>
-                <div className="p-4 space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-arcade-lime">
-                      {game.badge ?? 'Party'}
-                    </span>
-                    <span className="font-mono text-[11px] text-arcade-text-muted">
-                      {game.minPlayers}–{game.maxPlayers}p
-                    </span>
-                  </div>
-                  <h3 className="font-display font-bold text-base text-arcade-text group-hover:text-arcade-orange transition-colors truncate">
-                    {game.name}
-                  </h3>
-                  <p className="text-xs text-arcade-text-secondary line-clamp-2">{game.tagline}</p>
+              <div className="relative h-[58%] w-full overflow-hidden shrink-0">
+                <GameArtwork gameId={game.id} />
+                <span className="absolute bottom-1.5 left-2 font-mono text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-black/65 backdrop-blur-sm text-arcade-lime border border-white/10">
+                  {game.badge ?? 'Party'}
+                </span>
+              </div>
+              <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between min-h-0">
+                <h3 className="font-display font-bold text-sm text-arcade-text group-hover:text-arcade-orange transition-colors truncate leading-tight">
+                  {game.name}
+                </h3>
+                <div className="flex items-center justify-between gap-1">
+                  <p className="text-[10.5px] text-arcade-text-secondary truncate">
+                    {game.tagline}
+                  </p>
+                  <span className="font-mono text-[10px] text-arcade-text-muted shrink-0">
+                    {game.minPlayers}–{game.maxPlayers}p
+                  </span>
                 </div>
               </div>
             </Link>

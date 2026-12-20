@@ -280,8 +280,10 @@ export default function HomeScreen() {
                 router.push({ pathname: '/room/create', params: { game: game.id } });
               }}
             >
-              <ArcadeCard noPadding>
-                <GameArtwork gameId={game.id} compact height={84} />
+              <ArcadeCard noPadding style={styles.cabinetSquareCard}>
+                <View style={styles.cabinetArtWrap}>
+                  <GameArtwork gameId={game.id} compact height={94} />
+                </View>
                 <View style={styles.cabinetBody}>
                   <View style={styles.sigMetaRow}>
                     <Text style={styles.cabinetBadge} numberOfLines={1}>
@@ -294,7 +296,7 @@ export default function HomeScreen() {
                   <Text style={styles.cabinetName} numberOfLines={1}>
                     {game.name}
                   </Text>
-                  <Text style={styles.cabinetTagline} numberOfLines={2}>
+                  <Text style={styles.cabinetTagline} numberOfLines={1}>
                     {game.tagline}
                   </Text>
                 </View>
@@ -532,15 +534,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    rowGap: 12,
+    rowGap: 10,
   },
   cabinetCol: {
-    width: '48.4%',
+    width: '48.3%',
+    aspectRatio: 1,
+  },
+  cabinetSquareCard: {
+    flex: 1,
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+  },
+  cabinetArtWrap: {
+    height: '58%',
+    overflow: 'hidden',
   },
   cabinetBody: {
-    padding: 11,
-    gap: 4,
-    minHeight: 88,
+    flex: 1,
+    padding: 9,
+    justifyContent: 'space-between',
   },
   cabinetBadge: {
     color: colors.lime,

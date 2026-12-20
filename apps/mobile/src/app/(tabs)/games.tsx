@@ -155,7 +155,7 @@ export default function GamesScreen() {
           })}
         </ScrollView>
 
-        {/* Games List */}
+        {/* Games 2-Column Square Grid */}
         {filteredGames.length === 0 ? (
           <ArcadeCard style={{ alignItems: 'center', paddingVertical: 28, gap: 6 }}>
             <Text style={styles.emptyTitle}>Nothing chaotic found.</Text>
@@ -164,63 +164,66 @@ export default function GamesScreen() {
             </Text>
           </ArcadeCard>
         ) : (
-          filteredGames.map((game) => {
-            const isFav = favorites.includes(game.id);
-            return (
-              <Pressable
-                key={game.id}
-                onPress={() => {
-                  triggerHaptic('light');
-                  setSelectedGame(game);
-                }}
-              >
-                <ArcadeCard noPadding>
-                  <GameArtwork gameId={game.id} height={134} />
-                  <View style={styles.cardBody}>
-                    <View style={styles.cardTopRow}>
-                      <ArcadeBadge label={game.badge ?? game.categories[0] ?? 'Party'} />
+          <View style={styles.gamesGrid}>
+            {filteredGames.map((game) => {
+              const isFav = favorites.includes(game.id);
+              return (
+                <Pressable
+                  key={game.id}
+                  style={styles.gameCol}
+                  onPress={() => {
+                    triggerHaptic('light');
+                    setSelectedGame(game);
+                  }}
+                >
+                  <ArcadeCard noPadding style={styles.squareCard}>
+                    <View style={styles.artWrap}>
+                      <GameArtwork gameId={game.id} compact height={94} />
                       <Pressable
                         onPress={() => toggleFavorite(game.id)}
-                        hitSlop={10}
-                        style={styles.heartBtn}
+                        hitSlop={8}
+                        style={styles.favOverlayBtn}
                       >
                         <Ionicons
                           name={isFav ? 'heart' : 'heart-outline'}
-                          size={20}
-                          color={isFav ? colors.error : colors.textMuted}
+                          size={15}
+                          color={isFav ? colors.error : '#FFFFFF'}
                         />
                       </Pressable>
                     </View>
 
-                    <Text style={styles.gameName}>{game.name}</Text>
-                    <Text style={styles.gameTagline}>{game.tagline}</Text>
-                    <Text style={styles.gameDesc} numberOfLines={2}>
-                      {game.description}
-                    </Text>
+                    <View style={styles.squareBody}>
+                      <View>
+                        <Text style={styles.squareName} numberOfLines={1}>
+                          {game.name}
+                        </Text>
+                        <Text style={styles.squareTagline} numberOfLines={1}>
+                          {game.tagline}
+                        </Text>
+                      </View>
 
-                    <View style={styles.cardFooter}>
-                      <View style={styles.metaGroup}>
-                        <Text style={styles.metaText}>
+                      <View style={styles.squareFooter}>
+                        <Text style={styles.squareMeta}>
                           👥 {game.minPlayers}–{game.maxPlayers}
                         </Text>
-                        <Text style={styles.metaText}>⏱ {game.estimatedMinutes}</Text>
+                        <Pressable
+                          style={styles.miniPlayBtn}
+                          onPress={() =>
+                            router.push({
+                              pathname: '/room/create',
+                              params: { game: game.id },
+                            })
+                          }
+                        >
+                          <Text style={styles.miniPlayText}>Play</Text>
+                        </Pressable>
                       </View>
-                      <ArcadeButton
-                        label="Play"
-                        size="sm"
-                        onPress={() =>
-                          router.push({
-                            pathname: '/room/create',
-                            params: { game: game.id },
-                          })
-                        }
-                      />
                     </View>
-                  </View>
-                </ArcadeCard>
-              </Pressable>
-            );
-          })
+                  </ArcadeCard>
+                </Pressable>
+              );
+            })}
+          </View>
         )}
       </ScrollView>
 
@@ -369,6 +372,78 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { color: colors.text, fontSize: 17, fontWeight: '900' },
   emptySub: { color: colors.textSecondary, fontSize: 13 },
+  gamesGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 10,
+  },
+  gameCol: {
+    width: '48.3%',
+    aspectRatio: 1,
+  },
+  squareCard: {
+    flex: 1,
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+  },
+  artWrap: {
+    position: 'relative',
+    height: '56%',
+    overflow: 'hidden',
+  },
+  favOverlayBtn: {
+    position: 'absolute',
+    top: 7,
+    right: 7,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(0,0,0,0.58)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  squareBody: {
+    flex: 1,
+    padding: 9,
+    justifyContent: 'space-between',
+  },
+  squareName: {
+    color: colors.text,
+    fontSize: 13.5,
+    fontWeight: '900',
+  },
+  squareTagline: {
+    color: colors.textSecondary,
+    fontSize: 10.5,
+    marginTop: 1,
+  },
+  squareFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 4,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.08)',
+  },
+  squareMeta: {
+    color: colors.textMuted,
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
+  miniPlayBtn: {
+    backgroundColor: colors.orange,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  miniPlayText: {
+    color: '#101014',
+    fontSize: 10.5,
+    fontWeight: '900',
+  },
   cardBody: { padding: 15, gap: 7 },
   cardTopRow: {
     flexDirection: 'row',

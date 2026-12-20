@@ -126,7 +126,7 @@ export default function GamesPage() {
           </p>
         </div>
       ) : (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
           {filteredGames.map((game) => {
             const isFav = favorites.includes(game.id);
             return (
@@ -141,55 +141,52 @@ export default function GamesPage() {
                     setSelectedGame(game);
                   }
                 }}
-                className="arcade-card arcade-card-interactive flex flex-col justify-between cursor-pointer text-left"
+                className="arcade-card arcade-card-interactive aspect-square flex flex-col justify-between cursor-pointer text-left overflow-hidden relative group"
               >
-                <div>
+                <div className="relative h-[54%] w-full overflow-hidden shrink-0">
                   <GameArtwork gameId={game.id} />
-                  <div className="p-5 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-arcade-purple/15 text-arcade-purple">
-                        {game.badge ?? game.categories[0]}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => toggleFavorite(e, game.id)}
-                        aria-label={isFav ? 'Remove from favorites' : 'Add to favorites'}
-                        className="p-2 rounded-btn hover:bg-arcade-surface-hover"
-                      >
-                        <Heart
-                          className={`w-4 h-4 ${
-                            isFav ? 'fill-arcade-error text-arcade-error' : 'text-arcade-text-muted'
-                          }`}
-                        />
-                      </button>
-                    </div>
-                    <h2 className="font-display font-bold text-xl text-arcade-text">
-                      {game.name}
-                    </h2>
-                    <p className="text-sm text-arcade-text-secondary line-clamp-2">
-                      {game.description}
-                    </p>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => toggleFavorite(e, game.id)}
+                    aria-label={isFav ? 'Remove from favorites' : 'Add to favorites'}
+                    className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/55 backdrop-blur-sm border border-white/15 flex items-center justify-center hover:bg-black/80 transition-colors"
+                  >
+                    <Heart
+                      className={`w-3.5 h-3.5 ${
+                        isFav ? 'fill-arcade-error text-arcade-error' : 'text-white/80'
+                      }`}
+                    />
+                  </button>
+                  <span className="absolute bottom-1.5 left-2 font-mono text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-black/65 backdrop-blur-sm text-arcade-lime border border-white/10">
+                    {game.badge ?? game.categories[0]}
+                  </span>
                 </div>
 
-                <div className="px-5 pb-5 pt-3 border-t border-arcade-divider flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 font-mono text-xs text-arcade-text-muted">
-                    <span className="inline-flex items-center gap-1">
-                      <Users className="w-3.5 h-3.5" />
-                      {game.minPlayers}–{game.maxPlayers}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5" />
-                      {game.estimatedMinutes}
-                    </span>
+                <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between min-h-0">
+                  <div className="min-w-0">
+                    <h2 className="font-display font-bold text-sm sm:text-[15px] text-arcade-text truncate group-hover:text-arcade-orange transition-colors leading-tight">
+                      {game.name}
+                    </h2>
+                    <p className="text-[11px] text-arcade-text-secondary truncate mt-0.5">
+                      {game.tagline}
+                    </p>
                   </div>
-                  <Link
-                    href={`/room/create?game=${game.id}`}
-                    onClick={(e) => e.stopPropagation()}
-                    className="arcade-btn-primary text-xs px-4 py-2 min-h-[38px]"
-                  >
-                    Play
-                  </Link>
+
+                  <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-arcade-divider">
+                    <div className="flex items-center gap-2 font-mono text-[10px] text-arcade-text-muted">
+                      <span className="inline-flex items-center gap-0.5">
+                        <Users className="w-3 h-3" />
+                        {game.minPlayers}–{game.maxPlayers}
+                      </span>
+                    </div>
+                    <Link
+                      href={`/room/create?game=${game.id}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="arcade-btn-primary text-[10px] sm:text-xs px-2.5 py-1 min-h-0 rounded-lg"
+                    >
+                      Play
+                    </Link>
+                  </div>
                 </div>
               </div>
             );
