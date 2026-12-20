@@ -50,6 +50,7 @@ import { AvatarBadge } from '../../components/AvatarBadge';
 import { ResultsView } from '../../components/ResultsView';
 import { LaunchCountdownOverlay } from '../../components/room/LaunchCountdownOverlay';
 import { VictoryCelebration } from '../../components/room/VictoryCelebration';
+import { MobileVoiceBar } from '../../components/room/MobileVoiceBar';
 import { QrInviteModal } from '../../components/room/QrInviteModal';
 import { InviteFriendsModal } from '../../components/room/InviteFriendsModal';
 import { ImposterLobbySettings } from '../../components/games/lobby/ImposterLobbySettings';
@@ -553,6 +554,7 @@ export default function RoomScreen() {
                 {copied ? '✓ COPIED' : `#${room.code}`}
               </Text>
             </Pressable>
+            <MobileVoiceBar />
             <Pressable
               style={styles.miniActionBtn}
               onPress={() => {
