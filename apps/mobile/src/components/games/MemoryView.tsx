@@ -20,6 +20,8 @@ export function MemoryView({ room, state, playerId }: Props) {
 
   const isMyTurn = state.phase === 'playing' && state.activePlayerId === playerId;
   const matchedPairs = state.cards.filter((c) => c.matchedBy !== null).length / 2;
+  const totalPairs = state.cards.length / 2;
+  const isSix = state.gridCols === 6;
 
   const handleFlip = (index: number) => {
     if (!isMyTurn) return;
@@ -43,7 +45,7 @@ export function MemoryView({ room, state, playerId }: Props) {
           <Text style={[styles.metaText, { color: state.themeAccent }]}>
             {state.themeBackIcon} {state.themeName.toUpperCase()}
           </Text>
-          <Text style={[styles.metaText, { color: colors.lime }]}>{matchedPairs} / 8</Text>
+          <Text style={[styles.metaText, { color: colors.lime }]}>{matchedPairs} / {totalPairs}</Text>
         </View>
 
         <View style={styles.playersGrid}>
@@ -115,6 +117,7 @@ export function MemoryView({ room, state, playerId }: Props) {
                 onPress={() => handleFlip(card.index)}
                 style={({ pressed }) => [
                   styles.card,
+                  isSix && { width: '15.2%', borderRadius: 10 },
                   card.isFlipped && !card.matchedBy && styles.cardFlipped,
                   !card.isFlipped && canTap && { borderColor: `${state.themeAccent}55` },
                   ownerColor
@@ -124,7 +127,7 @@ export function MemoryView({ room, state, playerId }: Props) {
                 ]}
               >
                 {card.isFlipped && card.symbol ? (
-                  <Text style={styles.symbol}>{card.symbol}</Text>
+                  <Text style={[styles.symbol, isSix && { fontSize: 20 }]}>{card.symbol}</Text>
                 ) : (
                   <View
                     style={[

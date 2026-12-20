@@ -29,6 +29,7 @@ import {
 import {
   CONTENT_INTENSITIES,
   GAME_CATALOG,
+  MEMORY_DECK_THEMES,
   REACTION_EMOJIS,
   detectWinFromGameState,
   detectWinFromResults,
@@ -1210,6 +1211,108 @@ export default function RoomPage() {
                           />
                           Reveal authors
                         </label>
+                      )}
+                      {room.selectedGame === 'memory-match' && (
+                        <div className="w-full space-y-3 pt-2 border-t border-arcade-divider">
+                          <div className="space-y-1.5">
+                            <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
+                              Memory Board Size
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {(['4x4', '4x6', '6x6'] as const).map((sz) => {
+                                const active = (room.settings.memorySettings?.gridSize ?? '4x4') === sz;
+                                const label = sz === '4x4' ? '4×4 Easy' : sz === '4x6' ? '4×6 Med' : '6×6 Hard';
+                                return (
+                                  <button
+                                    key={sz}
+                                    type="button"
+                                    onClick={() =>
+                                      socket.emit('room:settings:update', {
+                                        memorySettings: {
+                                          gridSize: sz,
+                                          themeId: room.settings.memorySettings?.themeId ?? 'random',
+                                        },
+                                      })
+                                    }
+                                    className={`px-3 py-1.5 rounded-btn font-mono text-xs font-bold border transition-colors ${
+                                      active
+                                        ? 'bg-arcade-lime text-[#101014] border-arcade-lime'
+                                        : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary'
+                                    }`}
+                                  >
+                                    {label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                          <div className="space-y-1.5">
+                            <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
+                              Card Theme
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {[{ id: 'random', name: '🎲 Random' }, ...MEMORY_DECK_THEMES].map((t) => {
+                                const active = (room.settings.memorySettings?.themeId ?? 'random') === t.id;
+                                return (
+                                  <button
+                                    key={t.id}
+                                    type="button"
+                                    onClick={() =>
+                                      socket.emit('room:settings:update', {
+                                        memorySettings: {
+                                          gridSize: room.settings.memorySettings?.gridSize ?? '4x4',
+                                          themeId: t.id,
+                                        },
+                                      })
+                                    }
+                                    className={`px-2.5 py-1 rounded-btn text-[11px] font-bold border transition-colors ${
+                                      active
+                                        ? 'bg-arcade-purple text-white border-arcade-purple'
+                                        : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary'
+                                    }`}
+                                  >
+                                    {t.name}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                      {room.selectedGame === 'chess' && (
+                        <div className="w-full space-y-1.5 pt-2 border-t border-arcade-divider">
+                          <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-secondary">
+                            Chess Blitz Clock
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              { v: 0, l: 'No Clock' },
+                              { v: 60, l: '1 min' },
+                              { v: 180, l: '3 min' },
+                              { v: 300, l: '5 min' },
+                            ].map((opt) => {
+                              const active = (room.settings.chessTimeControlSec ?? 0) === opt.v;
+                              return (
+                                <button
+                                  key={opt.v}
+                                  type="button"
+                                  onClick={() =>
+                                    socket.emit('room:settings:update', {
+                                      chessTimeControlSec: opt.v,
+                                    })
+                                  }
+                                  className={`px-3 py-1.5 rounded-btn font-mono text-xs font-bold border transition-colors ${
+                                    active
+                                      ? 'bg-arcade-orange text-[#101014] border-arcade-orange'
+                                      : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary'
+                                  }`}
+                                >
+                                  {opt.l}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
                       )}
                       <label className="inline-flex items-center gap-2 cursor-pointer">
                         <input

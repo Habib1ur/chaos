@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -38,11 +38,35 @@ interface Props {
   isHost: boolean;
 }
 
+function formatClock(ms: number): string {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 export function ChessView({ room, state, playerId, isHost }: Props) {
   const socket = getChaosSocket();
   const [selectedSq, setSelectedSq] = useState<number | null>(null);
   const [pendingPromo, setPendingPromo] = useState<{ from: number; to: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (state.phase !== 'playing' || !state.timeControlSec) return;
+    const t = setInterval(() => setNowMs(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [state.phase, state.timeControlSec]);
+
+  const liveClock = (color: 'w' | 'b'): number | null => {
+    if (!state.timeControlSec || state.timeControlSec <= 0) return null;
+    const base = color === 'w' ? state.whiteTimeMs : state.blackTimeMs;
+    if (base === undefined) return null;
+    if (state.phase !== 'playing' || state.turn !== color || !state.clockUpdatedAt) return base;
+    return Math.max(0, base - Math.max(0, nowMs - state.clockUpdatedAt));
+  };
+  const topClockMs = liveClock(playerId === state.blackPlayerId ? 'w' : 'b');
+  const bottomClockMs = liveClock(playerId === state.blackPlayerId ? 'b' : 'w');
 
   const whitePlayer = room.players.find((p) => p.id === state.whitePlayerId);
   const blackPlayer = room.players.find((p) => p.id === state.blackPlayerId);
@@ -201,6 +225,11 @@ export function ChessView({ room, state, playerId, isHost }: Props) {
             {topCaptured.map((p) => pieceGlyph(p)).join(' ')}
           </Text>
         </View>
+        {topClockMs !== null && (
+          <Text style={[styles.clockPill, topClockMs < 15000 && styles.clockLow]}>
+            {formatClock(topClockMs)}
+          </Text>
+        )}
         <Text style={styles.winCount}>{topWins}W</Text>
       </View>
 
@@ -280,6 +309,11 @@ export function ChessView({ room, state, playerId, isHost }: Props) {
             {bottomCaptured.map((p) => pieceGlyph(p)).join(' ')}
           </Text>
         </View>
+        {bottomClockMs !== null && (
+          <Text style={[styles.clockPill, bottomClockMs < 15000 && styles.clockLow]}>
+            {formatClock(bottomClockMs)}
+          </Text>
+        )}
         <Text style={styles.winCount}>{bottomWins}W</Text>
       </View>
 
@@ -400,6 +434,23 @@ const styles = StyleSheet.create({
   colorTag: { color: colors.textMuted, fontSize: 10, fontWeight: '800' },
   capturedText: { color: colors.textSecondary, fontSize: 12, height: 16 },
   winCount: { color: colors.lime, fontSize: 12, fontWeight: '900' },
+  clockPill: {
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '900',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    overflow: 'hidden',
+  },
+  clockLow: {
+    color: '#FCA5A5',
+    backgroundColor: 'rgba(239,68,68,0.22)',
+    borderColor: 'rgba(248,113,113,0.55)',
+  },
   boardCard: { padding: 6, backgroundColor: '#0F0F14' },
   board: {
     width: '100%',

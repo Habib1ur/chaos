@@ -31,8 +31,33 @@ export class MemoryMatchEngine implements GameEngine<MemoryMatchState> {
       pairCounts[id] = 0;
     });
 
-    const theme = MEMORY_DECK_THEMES[crypto.randomInt(0, MEMORY_DECK_THEMES.length)]!;
-    const pickedSymbols = shuffle([...theme.symbols]).slice(0, 8);
+    const settings = ctx.settings.memorySettings;
+    const gridSize = settings?.gridSize ?? '4x4';
+    const pairCount = gridSize === '6x6' ? 18 : gridSize === '4x6' ? 12 : 8;
+    const gridCols = gridSize === '6x6' ? 6 : 4;
+
+    const chosenTheme =
+      (settings?.themeId && settings.themeId !== 'random'
+        ? MEMORY_DECK_THEMES.find((t) => t.id === settings.themeId)
+        : undefined) ??
+      MEMORY_DECK_THEMES[crypto.randomInt(0, MEMORY_DECK_THEMES.length)]!;
+
+    const pool = [...chosenTheme.symbols];
+    if (pool.length < pairCount) {
+      const used = new Set(pool);
+      for (const other of MEMORY_DECK_THEMES) {
+        for (const sym of other.symbols) {
+          if (!used.has(sym)) {
+            pool.push(sym);
+            used.add(sym);
+            if (pool.length >= pairCount) break;
+          }
+        }
+        if (pool.length >= pairCount) break;
+      }
+    }
+
+    const pickedSymbols = shuffle(pool).slice(0, pairCount);
     this.deck = shuffle([...pickedSymbols, ...pickedSymbols]);
     this.matchedBy = Array<null>(this.deck.length).fill(null);
 
@@ -47,10 +72,11 @@ export class MemoryMatchEngine implements GameEngine<MemoryMatchState> {
     this.state = {
       gameId: 'memory-match',
       phase: 'playing',
-      themeId: theme.id,
-      themeName: theme.name,
-      themeAccent: theme.accent,
-      themeBackIcon: theme.backIcon,
+      themeId: chosenTheme.id,
+      themeName: chosenTheme.name,
+      themeAccent: chosenTheme.accent,
+      themeBackIcon: chosenTheme.backIcon,
+      gridCols,
       turnOrder,
       activePlayerId: firstId,
       playerColors,

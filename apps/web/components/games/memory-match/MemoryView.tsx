@@ -20,6 +20,8 @@ export function MemoryView({ room, state, playerId }: Props) {
 
   const isMyTurn = state.phase === 'playing' && state.activePlayerId === playerId;
   const matchedPairs = state.cards.filter((c) => c.matchedBy !== null).length / 2;
+  const totalPairs = state.cards.length / 2;
+  const isSix = state.gridCols === 6;
 
   const handleFlip = (index: number) => {
     if (!isMyTurn) return;
@@ -43,7 +45,7 @@ export function MemoryView({ room, state, playerId }: Props) {
           <span style={{ color: state.themeAccent }}>
             {state.themeBackIcon} {state.themeName} Deck
           </span>
-          <span className="text-arcade-lime">{matchedPairs} / 8 Pairs</span>
+          <span className="text-arcade-lime">{matchedPairs} / {totalPairs} Pairs</span>
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
@@ -93,7 +95,7 @@ export function MemoryView({ room, state, playerId }: Props) {
 
       {/* 4x4 Memory Card Grid */}
       <div className="arcade-card p-3.5 sm:p-5 bg-[#0F0F14] border-white/10">
-        <div className="grid grid-cols-4 gap-2.5 sm:gap-3 aspect-square max-w-[380px] mx-auto">
+        <div className={`grid gap-2 sm:gap-2.5 aspect-square mx-auto ${isSix ? 'grid-cols-6 max-w-[440px]' : 'grid-cols-4 max-w-[380px]'}`}>
           {state.cards.map((card) => {
             const ownerColor = card.matchedBy
               ? state.playerColors[card.matchedBy] ?? '#C5F36A'
@@ -132,7 +134,7 @@ export function MemoryView({ room, state, playerId }: Props) {
                     initial={{ scale: 0.4, rotateY: 90, opacity: 0 }}
                     animate={{ scale: 1, rotateY: 0, opacity: 1 }}
                     transition={{ duration: 0.2 }}
-                    className="text-3xl sm:text-4xl leading-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]"
+                    className={`${isSix ? 'text-xl sm:text-2xl' : 'text-3xl sm:text-4xl'} leading-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]`}
                   >
                     {card.symbol}
                   </motion.span>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Flag, RotateCcw, Trophy, Users } from 'lucide-react';
 import type { ChessPiece, ChessState, RoomState } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
@@ -30,11 +30,35 @@ interface Props {
   isHost: boolean;
 }
 
+function formatClock(ms: number): string {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 export function ChessView({ room, state, playerId, isHost }: Props) {
   const socket = getChaosSocket();
   const [selectedSq, setSelectedSq] = useState<number | null>(null);
   const [pendingPromo, setPendingPromo] = useState<{ from: number; to: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (state.phase !== 'playing' || !state.timeControlSec) return;
+    const t = setInterval(() => setNowMs(Date.now()), 250);
+    return () => clearInterval(t);
+  }, [state.phase, state.timeControlSec]);
+
+  const liveClock = (color: 'w' | 'b'): number | null => {
+    if (!state.timeControlSec || state.timeControlSec <= 0) return null;
+    const base = color === 'w' ? state.whiteTimeMs : state.blackTimeMs;
+    if (base === undefined) return null;
+    if (state.phase !== 'playing' || state.turn !== color || !state.clockUpdatedAt) return base;
+    return Math.max(0, base - Math.max(0, nowMs - state.clockUpdatedAt));
+  };
+  const topClockMs = liveClock(playerId === state.blackPlayerId ? 'w' : 'b');
+  const bottomClockMs = liveClock(playerId === state.blackPlayerId ? 'b' : 'w');
 
   const whitePlayer = room.players.find((p) => p.id === state.whitePlayerId);
   const blackPlayer = room.players.find((p) => p.id === state.blackPlayerId);
@@ -192,6 +216,17 @@ export function ChessView({ room, state, playerId, isHost }: Props) {
             {topCaptured.map((p) => pieceGlyph(p)).join(' ')}
           </p>
         </div>
+        {topClockMs !== null && (
+          <span
+            className={`font-mono text-xs font-black px-2 py-0.5 rounded-lg border ${
+              topClockMs < 15000
+                ? 'bg-red-500/20 border-red-400/50 text-red-300'
+                : 'bg-white/5 border-white/15 text-white'
+            }`}
+          >
+            {formatClock(topClockMs)}
+          </span>
+        )}
         <span className="font-mono text-xs font-black text-arcade-lime">{topWins}W</span>
       </div>
 
@@ -321,6 +356,17 @@ export function ChessView({ room, state, playerId, isHost }: Props) {
             {bottomCaptured.map((p) => pieceGlyph(p)).join(' ')}
           </p>
         </div>
+        {bottomClockMs !== null && (
+          <span
+            className={`font-mono text-xs font-black px-2 py-0.5 rounded-lg border ${
+              bottomClockMs < 15000
+                ? 'bg-red-500/20 border-red-400/50 text-red-300'
+                : 'bg-white/5 border-white/15 text-white'
+            }`}
+          >
+            {formatClock(bottomClockMs)}
+          </span>
+        )}
         <span className="font-mono text-xs font-black text-arcade-lime">{bottomWins}W</span>
       </div>
 

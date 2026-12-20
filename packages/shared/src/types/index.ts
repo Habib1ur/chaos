@@ -51,6 +51,8 @@ export interface RoomSettings {
   imposterSettings?: ImposterSettings;
   doodlSettings?: DoodlSettings;
   unoSettings?: UnoSettings;
+  memorySettings?: { gridSize: '4x4' | '4x6' | '6x6'; themeId?: string };
+  chessTimeControlSec?: number; // 0 = no clock, 60 | 180 | 300
 }
 
 export interface ChatMessage {
@@ -620,7 +622,11 @@ export interface ChessState {
   draws: number;
   winnerId: string | null;
   isDraw: boolean;
-  endReason: 'checkmate' | 'stalemate' | 'resign' | 'draw' | 'insufficient' | '50-move' | null;
+  endReason: 'checkmate' | 'stalemate' | 'resign' | 'draw' | 'insufficient' | '50-move' | 'timeout' | null;
+  timeControlSec?: number;
+  whiteTimeMs?: number;
+  blackTimeMs?: number;
+  clockUpdatedAt?: number;
   queuePlayerIds: string[];
   lastActionText: string;
 }
@@ -660,6 +666,7 @@ export interface MemoryMatchState {
   themeName: string;
   themeAccent: string;
   themeBackIcon: string;
+  gridCols: number; // 4 for 4x4/4x6, 6 for 6x6
   turnOrder: string[];
   activePlayerId: string;
   playerColors: Record<string, string>;
