@@ -23,6 +23,8 @@ import {
   CONTENT_INTENSITIES,
   GAME_CATALOG,
   REACTION_EMOJIS,
+  detectWinFromGameState,
+  detectWinFromResults,
   type ActiveGameState,
   type ContentIntensity,
   type DoodlState,
@@ -44,6 +46,7 @@ import { GameArtwork } from '../../components/arcade/GameArtwork';
 import { AvatarBadge } from '../../components/AvatarBadge';
 import { ResultsView } from '../../components/ResultsView';
 import { LaunchCountdownOverlay } from '../../components/room/LaunchCountdownOverlay';
+import { VictoryCelebration } from '../../components/room/VictoryCelebration';
 import { QrInviteModal } from '../../components/room/QrInviteModal';
 import { InviteFriendsModal } from '../../components/room/InviteFriendsModal';
 import { ImposterLobbySettings } from '../../components/games/lobby/ImposterLobbySettings';
@@ -358,6 +361,8 @@ export default function RoomScreen() {
   }
 
   const selectedGameMeta = GAME_CATALOG.find((g) => g.id === room.selectedGame);
+  const celebrationEvent =
+    detectWinFromResults(results) ?? detectWinFromGameState(gameState, room);
 
   const renderActiveGame = () => {
     if (!gameState) {
@@ -481,6 +486,9 @@ export default function RoomScreen() {
         gameName={selectedGameMeta?.name}
         onDone={() => setLaunchSplash(false)}
       />
+
+      {/* Global Victory Celebration Overlay (all games) */}
+      <VictoryCelebration event={celebrationEvent} />
 
       {/* QR & Invite Friends Modals */}
       <QrInviteModal

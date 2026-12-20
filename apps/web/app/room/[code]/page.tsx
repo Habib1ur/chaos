@@ -30,6 +30,8 @@ import {
   CONTENT_INTENSITIES,
   GAME_CATALOG,
   REACTION_EMOJIS,
+  detectWinFromGameState,
+  detectWinFromResults,
   type ContentIntensity,
   type DoodlPrivateState,
   type GameId,
@@ -56,6 +58,10 @@ import { VoiceFloatingBar } from '@/components/voice/VoiceFloatingBar';
 
 const LaunchCountdownOverlay = dynamic(
   () => import('@/components/room/LaunchCountdownOverlay').then((m) => m.LaunchCountdownOverlay),
+  { ssr: false }
+);
+const VictoryCelebration = dynamic(
+  () => import('@/components/shared/VictoryCelebration').then((m) => m.VictoryCelebration),
   { ssr: false }
 );
 const QrInviteModal = dynamic(
@@ -468,6 +474,8 @@ export default function RoomPage() {
   const me = room.players.find((p) => p.id === playerId);
   const selectedGameMeta = GAME_CATALOG.find((g) => g.id === room.selectedGame);
   const isLudoPlaying = room.status === 'playing' && gameState?.gameId === 'ludo';
+  const celebrationEvent =
+    detectWinFromResults(results) ?? detectWinFromGameState(gameState, room);
   const socket = getChaosSocket();
 
   const startGame = () => {
@@ -479,6 +487,7 @@ export default function RoomPage() {
 
   return (
     <VoiceProvider>
+      <VictoryCelebration event={celebrationEvent} />
       <div
         className={
           isLudoPlaying
