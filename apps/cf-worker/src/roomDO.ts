@@ -638,7 +638,81 @@ export class RoomDurableObject extends DurableObject<Env> {
     }
 
     if (e.startsWith('doodl:drawing:')) {
-      this.broadcast(e, d);
+      const doodl = this.engine as {
+        gameId?: string;
+        startStroke?: (playerId: string, payload: Record<string, unknown>) => unknown;
+        appendPoint?: (playerId: string, strokeId: string, point: unknown) => boolean;
+        undoStroke?: (playerId: string) => boolean;
+        redoStroke?: (playerId: string) => boolean;
+        clearStrokes?: (playerId: string) => boolean;
+        getStrokes?: () => unknown[];
+      } | null;
+
+      if (!doodl || doodl.gameId !== 'doodl') {
+        reply({ ok: false });
+        return;
+      }
+
+      if (e === 'doodl:drawing:start' && doodl.startStroke) {
+        const stroke = doodl.startStroke(peer.playerId, d);
+        if (stroke) {
+          for (const [sock, info] of this.peers.entries()) {
+            if (info.playerId && info.playerId !== peer.playerId) {
+              this.send(sock, { e: 'doodl:drawing:start', d: stroke });
+            }
+          }
+        }
+        reply({ ok: !!stroke });
+        return;
+      }
+
+      if (e === 'doodl:drawing:move' && doodl.appendPoint) {
+        const ok = doodl.appendPoint(peer.playerId, String(d.strokeId || ''), d.point);
+        if (ok) {
+          for (const [sock, info] of this.peers.entries()) {
+            if (info.playerId && info.playerId !== peer.playerId) {
+              this.send(sock, { e: 'doodl:drawing:move', d: { strokeId: d.strokeId, point: d.point } });
+            }
+          }
+        }
+        reply({ ok });
+        return;
+      }
+
+      if (e === 'doodl:drawing:end') {
+        for (const [sock, info] of this.peers.entries()) {
+          if (info.playerId && info.playerId !== peer.playerId) {
+            this.send(sock, { e: 'doodl:drawing:end', d: { strokeId: d.strokeId } });
+          }
+        }
+        reply({ ok: true });
+        return;
+      }
+
+      if (e === 'doodl:drawing:undo' && doodl.undoStroke && doodl.getStrokes) {
+        if (doodl.undoStroke(peer.playerId)) {
+          this.broadcast('doodl:drawing:sync', { strokes: doodl.getStrokes() });
+        }
+        reply({ ok: true });
+        return;
+      }
+
+      if (e === 'doodl:drawing:redo' && doodl.redoStroke && doodl.getStrokes) {
+        if (doodl.redoStroke(peer.playerId)) {
+          this.broadcast('doodl:drawing:sync', { strokes: doodl.getStrokes() });
+        }
+        reply({ ok: true });
+        return;
+      }
+
+      if (e === 'doodl:drawing:clear' && doodl.clearStrokes) {
+        if (doodl.clearStrokes(peer.playerId)) {
+          this.broadcast('doodl:drawing:clear', {});
+        }
+        reply({ ok: true });
+        return;
+      }
+
       reply({ ok: true });
       return;
     }

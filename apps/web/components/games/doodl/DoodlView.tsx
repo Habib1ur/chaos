@@ -68,12 +68,14 @@ export function DoodlView({
   // Listen for live drawing & guess feedback events
   useEffect(() => {
     const onStart = (stroke: DoodlStroke) => {
+      if (!stroke || !stroke.id || !Array.isArray(stroke.points)) return;
       setActiveStrokes((prev) => ({ ...prev, [stroke.id]: stroke }));
     };
     const onMove = ({ strokeId, point }: { strokeId: string; point: DoodlPoint }) => {
+      if (!strokeId || !point) return;
       setActiveStrokes((prev) => {
         const cur = prev[strokeId];
-        if (!cur) return prev;
+        if (!cur || !Array.isArray(cur.points)) return prev;
         return {
           ...prev,
           [strokeId]: { ...cur, points: [...cur.points, point] },

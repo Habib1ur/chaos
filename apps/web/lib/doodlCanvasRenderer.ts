@@ -125,7 +125,7 @@ export function drawDoodlStroke(
   width: number,
   height: number
 ) {
-  if (stroke.points.length === 0 || width <= 0 || height <= 0) return;
+  if (!stroke || !Array.isArray(stroke.points) || stroke.points.length === 0 || width <= 0 || height <= 0) return;
 
   if (stroke.tool === 'fill') {
     const p = stroke.points[0]!;
