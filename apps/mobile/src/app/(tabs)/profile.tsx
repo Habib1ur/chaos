@@ -1122,60 +1122,19 @@ export default function ProfileHubScreen() {
                 <Ionicons name="open-outline" size={16} color={colors.textMuted} />
               </Pressable>
 
-              {/* Collapsible Advanced Server Section */}
-              <Pressable
-                style={styles.settingRow}
-                onPress={() => setAdvancedOpen((o) => !o)}
-              >
+              {/* Active Server Status (Automatic Failover) */}
+              <View style={styles.settingRow}>
                 <Ionicons name="server-outline" size={20} color={colors.textSecondary} />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.rowTitle}>Advanced Connection</Text>
+                  <Text style={styles.rowTitle}>Server Connection</Text>
                   <Text style={styles.rowSub}>
                     {backendKind === 'cloudflare'
-                      ? 'Backup: Cloudflare Edge'
-                      : 'Primary: Render'}
+                      ? 'Backup: Cloudflare Edge (Auto)'
+                      : 'Primary: Render (Auto)'}
                   </Text>
                 </View>
-                <Ionicons
-                  name={advancedOpen ? 'chevron-up' : 'chevron-down'}
-                  size={18}
-                  color={colors.textMuted}
-                />
-              </Pressable>
-
-              {advancedOpen && (
-                <View style={styles.advancedBox}>
-                  <Text style={styles.sectionLabel}>CUSTOM SERVER URL</Text>
-                  <TextInput
-                    value={customUrl}
-                    onChangeText={setCustomUrl}
-                    autoCapitalize="none"
-                    placeholder="https://chaos-xagx.onrender.com"
-                    placeholderTextColor={colors.textMuted}
-                    style={styles.input}
-                  />
-                  {pingStatus ? <Text style={styles.rowSub}>{pingStatus}</Text> : null}
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <ArcadeButton
-                      label="Save & Test"
-                      variant="secondary"
-                      size="sm"
-                      style={{ flex: 1 }}
-                      onPress={handleServerSave}
-                    />
-                    <ArcadeButton
-                      label="Reset Auto"
-                      variant="ghost"
-                      size="sm"
-                      onPress={async () => {
-                        await updateServerUrl(null);
-                        setCustomUrl(useChaosStore.getState().serverUrl);
-                        setPingStatus('Reset to default auto failover');
-                      }}
-                    />
-                  </View>
-                </View>
-              )}
+                <Text style={styles.badgeLime}>AUTO</Text>
+              </View>
 
               {/* Account Actions */}
               {user && (
