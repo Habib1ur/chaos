@@ -7,6 +7,7 @@ import { AvatarBadge } from '../AvatarBadge';
 import { ArcadeCard } from '../arcade/ArcadeUI';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
+import { chaosSound } from '../../lib/sound';
 
 interface Props {
   room: RoomState;
@@ -29,7 +30,7 @@ export function DotsAndBoxesView({ room, state, playerId }: Props) {
     const arr = kind === 'h' ? state.hLines : state.vLines;
     if (arr[index] !== null) return;
     setError(null);
-    triggerHaptic('medium');
+    chaosSound.move();
     socket.emit('game:action', { action: 'draw-line', data: { kind, index } }, (res) => {
       if (res && !res.ok && res.error) {
         triggerHaptic('error');

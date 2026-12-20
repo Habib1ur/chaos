@@ -13,6 +13,7 @@ import { AvatarBadge } from '../AvatarBadge';
 import { ArcadeButton, ArcadeCard } from '../arcade/ArcadeUI';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
+import { chaosSound } from '../../lib/sound';
 
 const FILES = 'abcdefgh';
 const RANKS = '87654321';
@@ -78,7 +79,8 @@ export function ChessView({ room, state, playerId, isHost }: Props) {
     setError(null);
     setSelectedSq(null);
     setPendingPromo(null);
-    triggerHaptic('medium');
+    if (state.board[to] !== null) chaosSound.capture();
+    else chaosSound.move();
     socket.emit('game:action', { action: 'move', data: { from, to, promotion } }, (res) => {
       if (res && !res.ok && res.error) {
         triggerHaptic('error');

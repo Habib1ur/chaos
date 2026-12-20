@@ -74,7 +74,7 @@ export function VictoryCelebration({ event }: { event: WinCelebrationEvent | nul
     lastKeyRef.current = event.key;
     setActiveEvent(event);
 
-    chaosSound.crown();
+    chaosSound.victory();
     const soundEnabled = useChaosStore.getState().soundEnabled;
     speakAnnouncement(
       getWinnerLineFromBanner(event.headline, event.subtitle, event.kind),

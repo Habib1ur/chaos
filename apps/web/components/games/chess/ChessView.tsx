@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Flag, RotateCcw, Trophy, Users } from 'lucide-react';
 import type { ChessPiece, ChessState, RoomState } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
+import { chaosSound } from '@/lib/sound';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
 
 const FILES = 'abcdefgh';
@@ -70,8 +71,14 @@ export function ChessView({ room, state, playerId, isHost }: Props) {
     setError(null);
     setSelectedSq(null);
     setPendingPromo(null);
+    const isCap = state.board[to] !== null;
+    if (isCap) chaosSound.capture();
+    else chaosSound.move();
     socket.emit('game:action', { action: 'move', data: { from, to, promotion } }, (res) => {
-      if (res && !res.ok && res.error) setError(res.error);
+      if (res && !res.ok && res.error) {
+        chaosSound.error();
+        setError(res.error);
+      }
     });
   };
 

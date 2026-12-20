@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { DotsAndBoxesState, RoomState } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
+import { chaosSound } from '@/lib/sound';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
 
 interface Props {
@@ -27,6 +28,7 @@ export function DotsAndBoxesView({ room, state, playerId }: Props) {
     const arr = kind === 'h' ? state.hLines : state.vLines;
     if (arr[index] !== null) return;
     setError(null);
+    chaosSound.lineDraw();
     socket.emit('game:action', { action: 'draw-line', data: { kind, index } }, (res) => {
       if (res && !res.ok && res.error) setError(res.error);
     });

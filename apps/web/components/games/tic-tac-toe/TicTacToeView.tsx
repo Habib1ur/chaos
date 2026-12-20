@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { RotateCcw, Trophy, Users } from 'lucide-react';
 import type { RoomState, TicTacToeState } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
+import { chaosSound } from '@/lib/sound';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
 
 interface Props {
@@ -32,8 +33,12 @@ export function TicTacToeView({ room, state, playerId, isHost }: Props) {
   const handleMove = (index: number) => {
     if (!isMyTurn || state.board[index] !== null) return;
     setError(null);
+    chaosSound.move();
     socket.emit('game:action', { action: 'move', data: { index } }, (res) => {
-      if (res && !res.ok && res.error) setError(res.error);
+      if (res && !res.ok && res.error) {
+        chaosSound.error();
+        setError(res.error);
+      }
     });
   };
 

@@ -7,6 +7,7 @@ import { AvatarBadge } from '../AvatarBadge';
 import { ArcadeButton, ArcadeCard } from '../arcade/ArcadeUI';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
+import { chaosSound } from '../../lib/sound';
 
 interface Props {
   room: RoomState;
@@ -33,7 +34,7 @@ export function TicTacToeView({ room, state, playerId, isHost }: Props) {
   const handleMove = (index: number) => {
     if (!isMyTurn || state.board[index] !== null) return;
     setError(null);
-    triggerHaptic('medium');
+    chaosSound.move();
     socket.emit('game:action', { action: 'move', data: { index } }, (res) => {
       if (res && !res.ok && res.error) {
         triggerHaptic('error');

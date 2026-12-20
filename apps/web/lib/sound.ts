@@ -101,5 +101,72 @@ export const chaosSound = {
     tone(220, 0.1, 'sawtooth', 0, 0.06);
     tone(587.33, 0.14, 'triangle', 0.07, 0.08);
     tone(880, 0.2, 'triangle', 0.14, 0.08);
+    vibrate([25, 35, 25]);
+  },
+  error: () => {
+    tone(190, 0.11, 'sawtooth', 0, 0.06);
+    tone(145, 0.16, 'sawtooth', 0.08, 0.055);
+    vibrate([30, 30, 30]);
+  },
+  move: () => {
+    tone(320, 0.05, 'triangle', 0, 0.07);
+    tone(520, 0.04, 'sine', 0.015, 0.04);
+    vibrate(12);
+  },
+  lineDraw: () => {
+    tone(420, 0.05, 'sine', 0, 0.06);
+    tone(680, 0.045, 'triangle', 0.02, 0.045);
+    vibrate(10);
+  },
+  boxClaim: () => {
+    tone(523.25, 0.08, 'triangle', 0, 0.075);
+    tone(659.25, 0.08, 'triangle', 0.05, 0.075);
+    tone(783.99, 0.14, 'sine', 0.1, 0.08);
+    vibrate([18, 25, 25]);
+  },
+  check: () => {
+    tone(698.46, 0.12, 'sawtooth', 0, 0.055);
+    tone(880, 0.2, 'triangle', 0.09, 0.075);
+    vibrate([35, 45, 35]);
+  },
+  checkmate: () => {
+    tone(392, 0.1, 'triangle', 0, 0.075);
+    tone(523.25, 0.1, 'triangle', 0.09, 0.08);
+    tone(659.25, 0.12, 'triangle', 0.18, 0.085);
+    tone(783.99, 0.14, 'triangle', 0.28, 0.09);
+    tone(1046.5, 0.36, 'triangle', 0.4, 0.11);
+    vibrate([40, 50, 40, 50, 90]);
+  },
+  draw: () => {
+    tone(440, 0.14, 'sine', 0, 0.065);
+    tone(392, 0.22, 'sine', 0.12, 0.06);
+    vibrate(25);
+  },
+  tick: () => {
+    tone(880, 0.035, 'square', 0, 0.03);
+  },
+  go: () => {
+    tone(523.25, 0.08, 'triangle', 0, 0.08);
+    tone(1046.5, 0.24, 'triangle', 0.06, 0.1);
+    vibrate([25, 30, 55]);
+  },
+  join: () => {
+    tone(493.88, 0.08, 'sine', 0, 0.06);
+    tone(739.99, 0.14, 'sine', 0.06, 0.065);
+  },
+  notification: () => {
+    tone(659.25, 0.09, 'sine', 0, 0.06);
+    tone(987.77, 0.15, 'sine', 0.08, 0.065);
+    vibrate([15, 25, 15]);
+  },
+  cardFlip: () => {
+    tone(620, 0.03, 'triangle', 0, 0.05);
+    tone(920, 0.025, 'sine', 0.015, 0.035);
+    vibrate(8);
+  },
+  whoosh: () => {
+    tone(220, 0.07, 'sine', 0, 0.035);
+    tone(380, 0.07, 'sine', 0.035, 0.045);
+    tone(640, 0.09, 'sine', 0.07, 0.03);
   },
 };
