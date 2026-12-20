@@ -60,6 +60,13 @@ const ART_STYLES: Record<
     emoji: '🎨',
     tag: 'DRAW & GUESS',
   },
+  chess: {
+    bg: '#181622',
+    accent: '#C5F36A',
+    secondary: '#9B72FF',
+    emoji: '♞',
+    tag: 'STRATEGY 1V1',
+  },
   'truth-dare': {
     bg: '#26181A',
     accent: '#FF6548',

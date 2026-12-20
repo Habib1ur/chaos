@@ -586,6 +586,45 @@ export interface DotsAndBoxesState {
   lastActionText: string;
 }
 
+export type ChessColor = 'w' | 'b';
+export type ChessPieceType = 'P' | 'N' | 'B' | 'R' | 'Q' | 'K';
+export type ChessPiece = `${ChessColor}${ChessPieceType}`;
+
+export interface ChessMoveOption {
+  from: number; // 0..63 (row 0 = rank 8, row 7 = rank 1)
+  to: number;   // 0..63
+  isCapture?: boolean;
+  isPromotion?: boolean;
+}
+
+export interface ChessState {
+  gameId: 'chess';
+  phase: 'playing' | 'round-over' | 'finished';
+  board: Array<ChessPiece | null>; // 64 squares
+  whitePlayerId: string;
+  blackPlayerId: string;
+  turn: ChessColor;
+  currentTurnPlayerId: string;
+  castling: { wK: boolean; wQ: boolean; bK: boolean; bQ: boolean };
+  enPassantTarget: number | null;
+  halfMoveClock: number;
+  fullMoveNumber: number;
+  inCheckColor: ChessColor | null;
+  lastMove: { from: number; to: number } | null;
+  legalMoves: ChessMoveOption[];
+  capturedByWhite: ChessPiece[];
+  capturedByBlack: ChessPiece[];
+  moveHistory: string[];
+  round: number;
+  wins: Record<string, number>;
+  draws: number;
+  winnerId: string | null;
+  isDraw: boolean;
+  endReason: 'checkmate' | 'stalemate' | 'resign' | 'draw' | 'insufficient' | '50-move' | null;
+  queuePlayerIds: string[];
+  lastActionText: string;
+}
+
 export type ActiveGameState =
   | TruthDareState
   | KingsGameState
@@ -596,7 +635,8 @@ export type ActiveGameState =
   | DoodlState
   | UnoState
   | TicTacToeState
-  | DotsAndBoxesState;
+  | DotsAndBoxesState
+  | ChessState;
 
 export interface GameResultSummary {
   gameId: GameId;

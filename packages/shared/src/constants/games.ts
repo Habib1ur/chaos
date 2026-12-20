@@ -8,6 +8,7 @@ export const GAME_IDS = [
   'uno',
   'tic-tac-toe',
   'dots-and-boxes',
+  'chess',
   'most-likely-to',
   'never-have-i-ever',
   'would-you-rather',
@@ -205,6 +206,19 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     estimatedMinutes: '3–8 min',
     featured: true,
     badge: 'Strategy 2–4p',
+  },
+  {
+    id: 'chess',
+    name: 'Chess',
+    tagline: 'Think ahead. Deliver checkmate.',
+    description:
+      'Full classic 8×8 Chess with castling, en passant, pawn promotion, legal-move highlights, check alerts, AI bot support, and spectator rotation.',
+    categories: ['featured', 'party', 'social'],
+    minPlayers: 2,
+    maxPlayers: 12,
+    estimatedMinutes: '10–30 min',
+    featured: true,
+    badge: 'Strategy 1v1',
   },
   {
     id: 'most-likely-to',

@@ -5,6 +5,7 @@ import type { GameRuntimeContext } from './engine';
 import { getGlobalTrackIndex } from './ludo/ludoEngine';
 import { findTicTacToeWinner } from './tic-tac-toe/ticTacToeEngine';
 import { countBoxSides, getAdjacentBoxes } from './dots-and-boxes/dotsAndBoxesEngine';
+import { pickBestChessMove } from './chess/chessEngine';
 import type { UnoEngine } from './uno/unoEngine';
 
 const SAFE_TRACK_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
@@ -205,6 +206,16 @@ function runBotStep(
     });
     const chosen = safeMoves.length > 0 ? pickRandom(safeMoves) : pickRandom(moves);
     engine.handleAction(ctx, state.activePlayerId, 'draw-line', chosen);
+    return;
+  }
+
+  // 0.7 CHESS (Smart tactical AI: captures, checks, promotions, center control)
+  if (state.gameId === 'chess' && 'legalMoves' in state) {
+    if (state.phase !== 'playing') return;
+    if (!botSet.has(state.currentTurnPlayerId)) return;
+    const move = pickBestChessMove(state);
+    if (!move) return;
+    engine.handleAction(ctx, state.currentTurnPlayerId, 'move', move);
     return;
   }
 
