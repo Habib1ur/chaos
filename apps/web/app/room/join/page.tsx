@@ -89,8 +89,8 @@ function JoinRoomForm() {
   };
 
   return (
-    <div className="max-w-md mx-auto px-4 sm:px-6 py-10 sm:py-14">
-      <div className="arcade-card p-6 sm:p-8 space-y-5">
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      <div className="arcade-card p-6 sm:p-9 space-y-6">
         <div>
           <span className="font-mono text-xs font-bold uppercase tracking-wider text-arcade-purple">
             Enter Lobby
@@ -101,45 +101,47 @@ function JoinRoomForm() {
           </p>
         </div>
 
-        <form onSubmit={handleJoin} className="space-y-4">
-          <div>
-            <label htmlFor="join-room-code" className="block text-sm font-semibold mb-1.5">
-              Room Code
-            </label>
-            <input
-              id="join-room-code"
-              name="roomCode"
-              type="text"
-              required
-              minLength={4}
-              maxLength={10}
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="X7K9P2"
-              className="arcade-input w-full text-center text-xl font-mono font-extrabold tracking-[0.25em] uppercase"
-            />
+        <form onSubmit={handleJoin} className="space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="join-room-code" className="block text-sm font-semibold mb-1.5">
+                Room Code
+              </label>
+              <input
+                id="join-room-code"
+                name="roomCode"
+                type="text"
+                required
+                minLength={4}
+                maxLength={10}
+                value={code}
+                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                placeholder="X7K9P2"
+                className="arcade-input w-full text-center text-xl font-mono font-extrabold tracking-[0.25em] uppercase"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="join-nickname" className="block text-sm font-semibold mb-1.5">
+                Your Nickname
+              </label>
+              <input
+                id="join-nickname"
+                name="nickname"
+                type="text"
+                required
+                minLength={2}
+                maxLength={24}
+                value={nickname}
+                onChange={(e) => setNickname(e.target.value)}
+                placeholder="e.g. Sam"
+                className="arcade-input w-full"
+              />
+            </div>
           </div>
 
           <div>
-            <label htmlFor="join-nickname" className="block text-sm font-semibold mb-1.5">
-              Your Nickname
-            </label>
-            <input
-              id="join-nickname"
-              name="nickname"
-              type="text"
-              required
-              minLength={2}
-              maxLength={24}
-              value={nickname}
-              onChange={(e) => setNickname(e.target.value)}
-              placeholder="e.g. Sam"
-              className="arcade-input w-full"
-            />
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between mb-2.5">
               <span className="text-sm font-semibold">Pick Avatar</span>
               <button
                 type="button"
@@ -149,7 +151,7 @@ function JoinRoomForm() {
                 <Shuffle className="w-3 h-3" /> Random
               </button>
             </div>
-            <div className="grid grid-cols-4 sm:grid-cols-8 gap-2.5">
+            <div className="grid grid-cols-4 sm:grid-cols-8 gap-3">
               {AVATAR_PRESETS.map((a) => (
                 <button
                   key={a.id}
@@ -157,7 +159,7 @@ function JoinRoomForm() {
                   onClick={() => setAvatarId(a.id)}
                   title={a.label}
                   aria-label={a.label}
-                  className={`h-14 rounded-btn flex items-center justify-center text-2xl sm:text-3xl transition-all ${
+                  className={`aspect-square rounded-btn flex items-center justify-center text-2xl sm:text-3xl transition-all ${
                     avatarId === a.id
                       ? 'ring-2 ring-arcade-orange bg-arcade-surface-hover scale-105 shadow-glow'
                       : 'bg-arcade-bg-secondary border border-arcade-border hover:border-white/20'

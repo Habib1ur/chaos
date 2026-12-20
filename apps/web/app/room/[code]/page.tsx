@@ -453,16 +453,18 @@ export default function RoomPage() {
 
   if (!room || !playerId) {
     return (
-      <div className="max-w-md mx-auto p-8 text-center">
-        <div className="arcade-card p-8 space-y-4">
-          <span className="font-mono text-xs font-bold text-arcade-purple uppercase">
+      <div className="max-w-lg mx-auto px-4 py-12 text-center">
+        <div className="arcade-card p-8 sm:p-10 space-y-5">
+          <span className="font-mono text-xs font-bold text-arcade-purple uppercase tracking-wider">
             Room {code}
           </span>
-          <h1 className="font-display text-2xl font-bold text-arcade-text">Ready to Join?</h1>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-arcade-text">
+            Ready to Join?
+          </h1>
           <p className="text-sm text-arcade-text-secondary">
             Enter your nickname to step into the lobby.
           </p>
-          <Link href={`/room/join?code=${code}`} className="arcade-btn-primary w-full">
+          <Link href={`/room/join?code=${code}`} className="arcade-btn-primary w-full py-3.5">
             Join Room {code}
           </Link>
         </div>
