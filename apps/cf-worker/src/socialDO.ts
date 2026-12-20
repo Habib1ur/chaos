@@ -379,7 +379,11 @@ export class SocialDurableObject extends DurableObject<Env> {
         name?: string;
         given_name?: string;
       };
-      if (this.env.GOOGLE_CLIENT_ID && payload.aud !== this.env.GOOGLE_CLIENT_ID) {
+      const allowedAuds = (this.env.GOOGLE_CLIENT_ID || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (allowedAuds.length > 0 && (!payload.aud || !allowedAuds.includes(payload.aud))) {
         return json({ ok: false, error: 'Google token audience mismatch.' }, 401);
       }
       const verified = payload.email_verified === true || payload.email_verified === 'true';
