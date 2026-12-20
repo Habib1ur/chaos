@@ -528,10 +528,10 @@ export class SocialDurableObject extends DurableObject<Env> {
 
       if (p === '/api/friends/search' && req.method === 'GET') {
         const q = (url.searchParams.get('q') || '').trim().toLowerCase().replace(/^@/, '');
-        if (!q) return json({ ok: true, users: [] });
+        if (!q) return json({ ok: true, results: [], users: [] });
         if (this.sb) {
           const remote = await this.sb.searchUsers(me.id, q);
-          if (remote) return json({ ok: true, users: remote });
+          if (remote) return json({ ok: true, results: remote, users: remote });
         }
         const rows = sql
           .exec(
@@ -541,7 +541,7 @@ export class SocialDurableObject extends DurableObject<Env> {
             `%${q}%`
           )
           .toArray() as Array<Record<string, unknown>>;
-        const users = rows.map((row) => {
+        const results = rows.map((row) => {
           const u = this.rowToUser(row);
           const relRows = sql
             .exec(
@@ -560,14 +560,18 @@ export class SocialDurableObject extends DurableObject<Env> {
           }
           return { ...this.toSummary(u), relation };
         });
-        return json({ ok: true, users });
+        return json({ ok: true, results, users: results });
       }
 
       if (p === '/api/friends/request' && req.method === 'POST') {
-        const body = (await req.json()) as { identifier?: string; targetUserId?: string };
+        const body = (await req.json()) as {
+          identifier?: string;
+          query?: string;
+          targetUserId?: string;
+        };
         const target = body.targetUserId
           ? await this.findUserById(body.targetUserId)
-          : await this.findUserByUsernameOrEmail(body.identifier || '');
+          : await this.findUserByUsernameOrEmail(body.query || body.identifier || '');
         if (!target || target.id === me.id) {
           return json({ ok: false, error: 'Player not found.' }, 404);
         }
