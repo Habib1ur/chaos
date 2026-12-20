@@ -9,6 +9,7 @@ export const GAME_IDS = [
   'tic-tac-toe',
   'dots-and-boxes',
   'chess',
+  'rock-paper-scissors',
   'most-likely-to',
   'never-have-i-ever',
   'would-you-rather',
@@ -219,6 +220,19 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     estimatedMinutes: '10–30 min',
     featured: true,
     badge: 'Strategy 1v1',
+  },
+  {
+    id: 'rock-paper-scissors',
+    name: 'Rock Paper Scissors',
+    tagline: 'Pick fast. Read minds. Win big.',
+    description:
+      'Simultaneous secret showdown! First to 3 wins takes the match, with anti-cheat hidden picks, dramatic reveals, bots, and spectator rotation.',
+    categories: ['featured', 'party', 'social', 'quick'],
+    minPlayers: 2,
+    maxPlayers: 12,
+    estimatedMinutes: '1–4 min',
+    featured: true,
+    badge: 'Quick 1v1',
   },
   {
     id: 'most-likely-to',

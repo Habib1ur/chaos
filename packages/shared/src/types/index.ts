@@ -625,6 +625,26 @@ export interface ChessState {
   lastActionText: string;
 }
 
+export type RpsChoice = 'rock' | 'paper' | 'scissors';
+
+export interface RockPaperScissorsState {
+  gameId: 'rock-paper-scissors';
+  phase: 'choosing' | 'reveal' | 'finished';
+  player1Id: string;
+  player2Id: string;
+  lockedPlayerIds: string[];
+  /** Populated only in 'reveal' or 'finished' so picks stay secret */
+  revealedChoices: Record<string, RpsChoice> | null;
+  round: number;
+  targetWins: number;
+  wins: Record<string, number>;
+  draws: number;
+  winnerId: string | null;
+  isDraw: boolean;
+  queuePlayerIds: string[];
+  lastActionText: string;
+}
+
 export type ActiveGameState =
   | TruthDareState
   | KingsGameState
@@ -636,7 +656,8 @@ export type ActiveGameState =
   | UnoState
   | TicTacToeState
   | DotsAndBoxesState
-  | ChessState;
+  | ChessState
+  | RockPaperScissorsState;
 
 export interface GameResultSummary {
   gameId: GameId;

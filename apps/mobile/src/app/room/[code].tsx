@@ -36,6 +36,7 @@ import {
   type TicTacToeState,
   type DotsAndBoxesState,
   type ChessState,
+  type RockPaperScissorsState,
   type UnoState,
 } from '@chaos/shared';
 import { roomSessionKey, useChaosStore } from '../../stores/useChaosStore';
@@ -63,6 +64,7 @@ import { DoodlView } from '../../components/games/DoodlView';
 import { TicTacToeView } from '../../components/games/TicTacToeView';
 import { DotsAndBoxesView } from '../../components/games/DotsAndBoxesView';
 import { ChessView } from '../../components/games/ChessView';
+import { RpsView } from '../../components/games/RpsView';
 import { colors } from '../../theme/colors';
 import {
   speakAnnouncement,
@@ -462,6 +464,15 @@ export default function RoomScreen() {
           <ChessView
             room={room}
             state={gameState as ChessState}
+            playerId={playerId}
+            isHost={isHost}
+          />
+        );
+      case 'rock-paper-scissors':
+        return (
+          <RpsView
+            room={room}
+            state={gameState as RockPaperScissorsState}
             playerId={playerId}
             isHost={isHost}
           />

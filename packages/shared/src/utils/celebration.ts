@@ -69,6 +69,20 @@ export function detectWinFromGameState(
     return null;
   }
 
+  // Rock Paper Scissors
+  if (state.gameId === 'rock-paper-scissors' && 'lockedPlayerIds' in state) {
+    if ((state.phase === 'reveal' || state.phase === 'finished') && state.winnerId) {
+      return {
+        key: `rps:${state.round}:${state.winnerId}:${state.phase}`,
+        headline: `${nameOf(state.winnerId)} Wins!`,
+        subtitle: state.phase === 'finished' ? 'RPS Champion!' : `Round ${state.round} Victory`,
+        avatarId: avatarOf(state.winnerId),
+        kind: state.phase === 'finished' ? 'match' : 'round',
+      };
+    }
+    return null;
+  }
+
   // Ludo
   if (state.gameId === 'ludo' && 'turnOrder' in state && state.phase === 'finished' && state.winnerId) {
     return {

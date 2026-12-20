@@ -96,6 +96,10 @@ const ChessView = dynamic(
   () => import('@/components/games/chess/ChessView').then((m) => m.ChessView),
   { ssr: false }
 );
+const RpsView = dynamic(
+  () => import('@/components/games/rock-paper-scissors/RpsView').then((m) => m.RpsView),
+  { ssr: false }
+);
 const KingsGameView = dynamic(
   () => import('@/components/games/KingsGameView').then((m) => m.KingsGameView),
   { ssr: false }
@@ -760,6 +764,14 @@ export default function RoomPage() {
                     isHost={isHost}
                   />
                 )}
+                {gameState.gameId === 'rock-paper-scissors' && 'lockedPlayerIds' in gameState && (
+                  <RpsView
+                    room={room}
+                    state={gameState}
+                    playerId={playerId}
+                    isHost={isHost}
+                  />
+                )}
                 {gameState.gameId !== 'truth-dare' &&
                   gameState.gameId !== 'kings-game' &&
                   gameState.gameId !== 'who-said-that' &&
@@ -769,7 +781,8 @@ export default function RoomPage() {
                   gameState.gameId !== 'uno' &&
                   gameState.gameId !== 'tic-tac-toe' &&
                   gameState.gameId !== 'dots-and-boxes' &&
-                  gameState.gameId !== 'chess' && (
+                  gameState.gameId !== 'chess' &&
+                  gameState.gameId !== 'rock-paper-scissors' && (
                     <PartyGameView room={room} state={gameState} playerId={playerId} />
                   )}
               </div>

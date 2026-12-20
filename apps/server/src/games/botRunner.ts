@@ -219,6 +219,18 @@ function runBotStep(
     return;
   }
 
+  // 0.8 ROCK PAPER SCISSORS
+  if (state.gameId === 'rock-paper-scissors' && 'lockedPlayerIds' in state) {
+    if (state.phase !== 'choosing') return;
+    const activeBot = [state.player1Id, state.player2Id].find(
+      (id) => botSet.has(id) && !state.lockedPlayerIds.includes(id)
+    );
+    if (!activeBot) return;
+    const choice = pickRandom(['rock', 'paper', 'scissors'] as const);
+    engine.handleAction(ctx, activeBot, 'pick', { choice });
+    return;
+  }
+
   // 1. LUDO
   if (state.gameId === 'ludo' && 'turnOrder' in state) {
     if (state.phase === 'finished') return;

@@ -67,6 +67,13 @@ const ART_STYLES: Record<
     emoji: '♞',
     tag: 'STRATEGY 1V1',
   },
+  'rock-paper-scissors': {
+    bg: '#23171F',
+    accent: '#FF6548',
+    secondary: '#C5F36A',
+    emoji: '✌️',
+    tag: 'QUICK 1V1',
+  },
   'truth-dare': {
     bg: '#26181A',
     accent: '#FF6548',
