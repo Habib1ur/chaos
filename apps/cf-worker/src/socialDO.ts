@@ -7,6 +7,7 @@ import {
   verifyPassword,
   verifyToken,
 } from './crypto';
+import { SupabaseClient } from './supabase';
 import {
   getSessionSecret,
   toPublicUser,
@@ -24,8 +25,13 @@ function json(data: unknown, status = 200): Response {
 }
 
 /**
- * Global SQLite-backed Durable Object managing accounts, friendships,
- * pending room invites, Expo push tokens, and open public rooms directory.
+ * Global Durable Object managing accounts, friendships, pending room invites,
+ * Expo push tokens, and open public rooms directory.
+ *
+ * When SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are set, all Users, UserProfiles,
+ * and Friends read/write directly against the SAME Supabase PostgreSQL database
+ * used by Render (Prisma) so accounts & friends stay 100% synced!
+ * Falls back gracefully to SQLite DO storage if Supabase is not set or paused.
  */
 export class SocialDurableObject extends DurableObject<Env> {
   private readonly publicRooms = new Map<string, PublicRoomSummary>();
@@ -33,6 +39,10 @@ export class SocialDurableObject extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.initSchema();
+  }
+
+  private get sb(): SupabaseClient | null {
+    return SupabaseClient.fromEnv(this.env);
   }
 
   private initSchema(): void {
@@ -70,7 +80,7 @@ export class SocialDurableObject extends DurableObject<Env> {
     `);
   }
 
-  private getUserById(id: string): AuthUserRecord | null {
+  private getLocalUserById(id: string): AuthUserRecord | null {
     const rows = this.ctx.storage.sql
       .exec(`SELECT * FROM users WHERE id = ? LIMIT 1`, id)
       .toArray();
@@ -78,7 +88,7 @@ export class SocialDurableObject extends DurableObject<Env> {
     return r ? this.rowToUser(r) : null;
   }
 
-  private getUserByEmail(email: string): AuthUserRecord | null {
+  private getLocalUserByEmail(email: string): AuthUserRecord | null {
     const rows = this.ctx.storage.sql
       .exec(`SELECT * FROM users WHERE lower(email) = ? LIMIT 1`, email.trim().toLowerCase())
       .toArray();
@@ -86,7 +96,7 @@ export class SocialDurableObject extends DurableObject<Env> {
     return r ? this.rowToUser(r) : null;
   }
 
-  private getUserByUsernameOrEmail(q: string): AuthUserRecord | null {
+  private getLocalUserByUsernameOrEmail(q: string): AuthUserRecord | null {
     const norm = q.trim().toLowerCase().replace(/^@/, '');
     const rows = this.ctx.storage.sql
       .exec(
@@ -97,6 +107,30 @@ export class SocialDurableObject extends DurableObject<Env> {
       .toArray();
     const r = rows[0] as Record<string, unknown> | undefined;
     return r ? this.rowToUser(r) : null;
+  }
+
+  private async findUserById(id: string): Promise<AuthUserRecord | null> {
+    if (this.sb) {
+      const remote = await this.sb.getUserById(id);
+      if (remote) return remote;
+    }
+    return this.getLocalUserById(id);
+  }
+
+  private async findUserByEmail(email: string): Promise<AuthUserRecord | null> {
+    if (this.sb) {
+      const remote = await this.sb.getUserByEmail(email);
+      if (remote) return remote;
+    }
+    return this.getLocalUserByEmail(email);
+  }
+
+  private async findUserByUsernameOrEmail(q: string): Promise<AuthUserRecord | null> {
+    if (this.sb) {
+      const remote = await this.sb.getUserByUsernameOrEmail(q);
+      if (remote) return remote;
+    }
+    return this.getLocalUserByUsernameOrEmail(q);
   }
 
   private rowToUser(r: Record<string, unknown>): AuthUserRecord {
@@ -114,7 +148,7 @@ export class SocialDurableObject extends DurableObject<Env> {
     };
   }
 
-  private upsertUser(u: AuthUserRecord): void {
+  private async saveUser(u: AuthUserRecord): Promise<void> {
     this.ctx.storage.sql.exec(
       `INSERT OR REPLACE INTO users
         (id, email, username, display_name, avatar_id, password_hash, games_played, games_won, total_score, created_at)
@@ -130,6 +164,9 @@ export class SocialDurableObject extends DurableObject<Env> {
       u.totalScore,
       u.createdAt
     );
+    if (this.sb) {
+      await this.sb.upsertUser(u);
+    }
   }
 
   private toSummary(u: AuthUserRecord): FriendSummary {
@@ -142,7 +179,7 @@ export class SocialDurableObject extends DurableObject<Env> {
     };
   }
 
-  private getAuthedUser(req: Request): AuthUserRecord | null {
+  private async getAuthedUser(req: Request): Promise<AuthUserRecord | null> {
     const header = req.headers.get('Authorization') || '';
     const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
     if (!token) return null;
@@ -151,7 +188,7 @@ export class SocialDurableObject extends DurableObject<Env> {
       getSessionSecret(this.env)
     );
     if (!payload?.userId || payload.isGuest) return null;
-    return this.getUserById(payload.userId);
+    return this.findUserById(payload.userId);
   }
 
   private async sendExpoPush(
@@ -263,10 +300,10 @@ export class SocialDurableObject extends DurableObject<Env> {
       if (!email || !email.includes('@') || !username || password.length < 6) {
         return json({ ok: false, error: 'Valid email, username, and 6+ char password required.' }, 400);
       }
-      if (this.getUserByEmail(email)) {
+      if (await this.findUserByEmail(email)) {
         return json({ ok: false, error: 'An account with this email already exists.' }, 409);
       }
-      if (this.getUserByUsernameOrEmail(username)) {
+      if (await this.findUserByUsernameOrEmail(username)) {
         return json({ ok: false, error: 'That username is already taken.' }, 409);
       }
       const record: AuthUserRecord = {
@@ -281,7 +318,7 @@ export class SocialDurableObject extends DurableObject<Env> {
         totalScore: 0,
         createdAt: Date.now(),
       };
-      this.upsertUser(record);
+      await this.saveUser(record);
       const user = toPublicUser(record);
       const token = signToken(
         {
@@ -299,7 +336,7 @@ export class SocialDurableObject extends DurableObject<Env> {
 
     if (p === '/api/auth/login' && req.method === 'POST') {
       const body = (await req.json()) as { email?: string; password?: string };
-      const record = this.getUserByEmail(body.email || '');
+      const record = await this.findUserByEmail(body.email || '');
       if (!record || !record.passwordHash || !verifyPassword(body.password || '', record.passwordHash)) {
         return json({ ok: false, error: 'Invalid email or password.' }, 401);
       }
@@ -345,7 +382,7 @@ export class SocialDurableObject extends DurableObject<Env> {
         return json({ ok: false, error: 'Google email is not verified.' }, 401);
       }
       const email = payload.email.toLowerCase();
-      let record = this.getUserByEmail(email);
+      let record = await this.findUserByEmail(email);
       if (!record) {
         const base =
           (payload.given_name || payload.name || email.split('@')[0] || 'player')
@@ -354,7 +391,7 @@ export class SocialDurableObject extends DurableObject<Env> {
             .slice(0, 14) || 'player';
         let username = base;
         let suffix = 1;
-        while (this.getUserByUsernameOrEmail(username)) {
+        while (await this.findUserByUsernameOrEmail(username)) {
           username = `${base}${suffix++}`;
         }
         record = {
@@ -369,7 +406,7 @@ export class SocialDurableObject extends DurableObject<Env> {
           totalScore: 0,
           createdAt: Date.now(),
         };
-        this.upsertUser(record);
+        await this.saveUser(record);
       }
       const user = toPublicUser(record);
       const token = signToken(
@@ -404,8 +441,7 @@ export class SocialDurableObject extends DurableObject<Env> {
           },
         });
       }
-      let record = this.getUserById(String(payload.userId));
-      // Seamlessly hydrate accounts signed on Render into CF Worker SQLite on first visit!
+      let record = await this.findUserById(String(payload.userId));
       if (!record && typeof payload.email === 'string' && typeof payload.username === 'string') {
         record = {
           id: String(payload.userId),
@@ -419,19 +455,19 @@ export class SocialDurableObject extends DurableObject<Env> {
           totalScore: 0,
           createdAt: Date.now(),
         };
-        this.upsertUser(record);
+        await this.saveUser(record);
       }
       if (!record) return json({ ok: false, error: 'Account not found' }, 404);
       return json({ ok: true, user: toPublicUser(record) });
     }
 
     if (p === '/api/auth/profile' && req.method === 'PATCH') {
-      const me = this.getAuthedUser(req);
+      const me = await this.getAuthedUser(req);
       if (!me) return json({ ok: false, error: 'Unauthorized' }, 401);
       const body = (await req.json()) as { displayName?: string; avatarId?: string };
       if (body.displayName?.trim()) me.displayName = body.displayName.trim().slice(0, 24);
       if (body.avatarId?.trim()) me.avatarId = body.avatarId.trim();
-      this.upsertUser(me);
+      await this.saveUser(me);
       const user = toPublicUser(me);
       const token = signToken(
         {
@@ -448,23 +484,30 @@ export class SocialDurableObject extends DurableObject<Env> {
     }
 
     if (p === '/api/auth/account' && req.method === 'DELETE') {
-      const me = this.getAuthedUser(req);
+      const me = await this.getAuthedUser(req);
       if (!me) return json({ ok: false, error: 'Unauthorized' }, 401);
       const sql = this.ctx.storage.sql;
       sql.exec(`DELETE FROM friends WHERE user_a = ? OR user_b = ?`, me.id, me.id);
       sql.exec(`DELETE FROM invites WHERE target_user_id = ?`, me.id);
       sql.exec(`DELETE FROM expo_tokens WHERE user_id = ?`, me.id);
       sql.exec(`DELETE FROM users WHERE id = ?`, me.id);
+      if (this.sb) {
+        await this.sb.deleteUser(me.id);
+      }
       return json({ ok: true });
     }
 
     // FRIENDS ROUTES
     if (p.startsWith('/api/friends')) {
-      const me = this.getAuthedUser(req);
+      const me = await this.getAuthedUser(req);
       if (!me) return json({ ok: false, error: 'Unauthorized' }, 401);
       const sql = this.ctx.storage.sql;
 
       if (p === '/api/friends' && req.method === 'GET') {
+        if (this.sb) {
+          const remote = await this.sb.getFriendsData(me.id);
+          if (remote) return json({ ok: true, ...remote });
+        }
         const rows = sql
           .exec(`SELECT user_a, user_b, status FROM friends WHERE user_a = ? OR user_b = ?`, me.id, me.id)
           .toArray() as Array<{ user_a: string; user_b: string; status: string }>;
@@ -473,7 +516,7 @@ export class SocialDurableObject extends DurableObject<Env> {
         const outgoingRequests: FriendSummary[] = [];
         for (const r of rows) {
           const otherId = r.user_a === me.id ? r.user_b : r.user_a;
-          const other = this.getUserById(otherId);
+          const other = this.getLocalUserById(otherId);
           if (!other) continue;
           const summary = this.toSummary(other);
           if (r.status === 'accepted') friends.push(summary);
@@ -486,6 +529,10 @@ export class SocialDurableObject extends DurableObject<Env> {
       if (p === '/api/friends/search' && req.method === 'GET') {
         const q = (url.searchParams.get('q') || '').trim().toLowerCase().replace(/^@/, '');
         if (!q) return json({ ok: true, users: [] });
+        if (this.sb) {
+          const remote = await this.sb.searchUsers(me.id, q);
+          if (remote) return json({ ok: true, users: remote });
+        }
         const rows = sql
           .exec(
             `SELECT * FROM users WHERE id != ? AND (lower(username) LIKE ? OR lower(display_name) LIKE ?) LIMIT 15`,
@@ -519,8 +566,8 @@ export class SocialDurableObject extends DurableObject<Env> {
       if (p === '/api/friends/request' && req.method === 'POST') {
         const body = (await req.json()) as { identifier?: string; targetUserId?: string };
         const target = body.targetUserId
-          ? this.getUserById(body.targetUserId)
-          : this.getUserByUsernameOrEmail(body.identifier || '');
+          ? await this.findUserById(body.targetUserId)
+          : await this.findUserByUsernameOrEmail(body.identifier || '');
         if (!target || target.id === me.id) {
           return json({ ok: false, error: 'Player not found.' }, 404);
         }
@@ -529,6 +576,9 @@ export class SocialDurableObject extends DurableObject<Env> {
           me.id,
           target.id
         );
+        if (this.sb) {
+          await this.sb.setFriendStatus(me.id, target.id, 'pending');
+        }
         await this.sendExpoPush(target.id, {
           title: 'New Friend Request',
           body: `${me.displayName} (@${me.username}) wants to be your friend on CHAOS!`,
@@ -546,6 +596,9 @@ export class SocialDurableObject extends DurableObject<Env> {
           fromId,
           me.id
         );
+        if (this.sb) {
+          await this.sb.setFriendStatus(fromId, me.id, 'accepted');
+        }
         await this.sendExpoPush(fromId, {
           title: 'Friend Request Accepted',
           body: `${me.displayName} (@${me.username}) accepted your friend request!`,
@@ -557,11 +610,11 @@ export class SocialDurableObject extends DurableObject<Env> {
 
       if (p === '/api/friends/decline' && req.method === 'POST') {
         const body = (await req.json()) as { fromUserId?: string };
-        sql.exec(
-          `DELETE FROM friends WHERE user_a = ? AND user_b = ?`,
-          body.fromUserId || '',
-          me.id
-        );
+        const fromId = body.fromUserId || '';
+        sql.exec(`DELETE FROM friends WHERE user_a = ? AND user_b = ?`, fromId, me.id);
+        if (this.sb) {
+          await this.sb.deleteFriendRelation(fromId, me.id);
+        }
         return json({ ok: true });
       }
 
@@ -634,6 +687,9 @@ export class SocialDurableObject extends DurableObject<Env> {
           friendId,
           me.id
         );
+        if (this.sb) {
+          await this.sb.deleteFriendRelation(me.id, friendId);
+        }
         return json({ ok: true });
       }
     }
