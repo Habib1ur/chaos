@@ -108,52 +108,278 @@ export function TicTacToeView({ room, state, playerId, isHost }: Props) {
         </div>
       </div>
 
-      {/* 3x3 Tactile Neon Grid */}
-      <div className="arcade-card p-4 sm:p-5">
-        <div className="grid grid-cols-3 gap-3 aspect-square max-w-[360px] mx-auto">
-          {state.board.map((cell, idx) => {
-            const isWinCell = winSet.has(idx);
-            const isLast = state.lastMoveIndex === idx;
-            const canTap = isMyTurn && cell === null;
+      {/* 3x3 Open Neon Hash Grid */}
+      <div className="arcade-card p-4 sm:p-6 bg-[#0F0F14] border-white/10">
+        <div className="relative aspect-square max-w-[360px] mx-auto select-none">
+          <svg
+            viewBox="0 0 300 300"
+            className="w-full h-full block overflow-visible"
+            aria-hidden="true"
+          >
+            <defs>
+              <filter id="ttt-glow-grid" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="4.5" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+              <filter id="ttt-glow-x" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="6" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+              <filter id="ttt-glow-o" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="6" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+              <filter id="ttt-glow-win" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="7" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
 
-            return (
-              <motion.button
-                key={idx}
-                type="button"
-                disabled={!canTap}
-                whileTap={canTap ? { scale: 0.93 } : undefined}
-                onClick={() => handleMove(idx)}
-                className={`rounded-2xl border-2 flex items-center justify-center font-display font-black text-5xl sm:text-6xl select-none transition-all ${
-                  isWinCell
-                    ? 'bg-arcade-lime/20 border-arcade-lime shadow-[0_0_24px_rgba(197,243,106,0.45)]'
-                    : isLast
-                      ? 'bg-[#22212D] border-white/30'
-                      : canTap
-                        ? 'bg-[#17171F] border-white/12 hover:border-arcade-orange/60 hover:bg-[#1E1E29] cursor-pointer shadow-[0_4px_0_#0A0A0E]'
-                        : 'bg-[#14141A] border-white/8 cursor-default'
-                }`}
-              >
-                {cell === 'X' && (
-                  <motion.span
-                    initial={{ scale: 0.4, opacity: 0, rotate: -20 }}
-                    animate={{ scale: 1, opacity: 1, rotate: 0 }}
-                    className={isWinCell ? 'text-arcade-lime' : 'text-arcade-orange'}
+            {/* Open # Hash Grid Lines (no outer border) */}
+            <g filter="url(#ttt-glow-grid)" strokeLinecap="round">
+              {[
+                { x1: 100, y1: 6, x2: 100, y2: 294 },
+                { x1: 200, y1: 6, x2: 200, y2: 294 },
+                { x1: 6, y1: 100, x2: 294, y2: 100 },
+                { x1: 6, y1: 200, x2: 294, y2: 200 },
+              ].map((ln, i) => (
+                <g key={i}>
+                  <line {...ln} stroke="#8354F5" strokeWidth="9" opacity="0.28" />
+                  <line {...ln} stroke="#8354F5" strokeWidth="4.5" opacity="0.55" />
+                  <line {...ln} stroke="#F3ECFF" strokeWidth="2.2" />
+                </g>
+              ))}
+            </g>
+
+            {/* Subtle highlight on last move cell */}
+            {state.lastMoveIndex !== null && state.winningLine === null && (() => {
+              const col = state.lastMoveIndex % 3;
+              const row = Math.floor(state.lastMoveIndex / 3);
+              return (
+                <rect
+                  x={col * 100 + 8}
+                  y={row * 100 + 8}
+                  width={84}
+                  height={84}
+                  rx={12}
+                  fill="#FFFFFF"
+                  opacity={0.035}
+                />
+              );
+            })()}
+
+            {/* Marks (Crisp Neon-Tube X and O) */}
+            {state.board.map((cell, idx) => {
+              if (!cell) return null;
+              const col = idx % 3;
+              const row = Math.floor(idx / 3);
+              const cx = col * 100 + 50;
+              const cy = row * 100 + 50;
+              const isWin = winSet.has(idx);
+              const d = 26;
+
+              if (cell === 'X') {
+                const haloColor = isWin ? '#C5F36A' : '#FF6548';
+                const coreColor = isWin ? '#F7FFE6' : '#FFF1ED';
+                return (
+                  <g
+                    key={idx}
+                    filter={isWin ? 'url(#ttt-glow-win)' : 'url(#ttt-glow-x)'}
+                    strokeLinecap="round"
                   >
-                    ✕
-                  </motion.span>
-                )}
-                {cell === 'O' && (
-                  <motion.span
-                    initial={{ scale: 0.4, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    className={isWinCell ? 'text-arcade-lime' : 'text-arcade-purple'}
-                  >
-                    ○
-                  </motion.span>
-                )}
-              </motion.button>
-            );
-          })}
+                    <line
+                      x1={cx - d}
+                      y1={cy - d}
+                      x2={cx + d}
+                      y2={cy + d}
+                      stroke={haloColor}
+                      strokeWidth="12"
+                      opacity="0.32"
+                    />
+                    <line
+                      x1={cx + d}
+                      y1={cy - d}
+                      x2={cx - d}
+                      y2={cy + d}
+                      stroke={haloColor}
+                      strokeWidth="12"
+                      opacity="0.32"
+                    />
+                    <line
+                      x1={cx - d}
+                      y1={cy - d}
+                      x2={cx + d}
+                      y2={cy + d}
+                      stroke={haloColor}
+                      strokeWidth="6.5"
+                      opacity="0.85"
+                    />
+                    <line
+                      x1={cx + d}
+                      y1={cy - d}
+                      x2={cx - d}
+                      y2={cy + d}
+                      stroke={haloColor}
+                      strokeWidth="6.5"
+                      opacity="0.85"
+                    />
+                    <line
+                      x1={cx - d}
+                      y1={cy - d}
+                      x2={cx + d}
+                      y2={cy + d}
+                      stroke={coreColor}
+                      strokeWidth="2.8"
+                    />
+                    <line
+                      x1={cx + d}
+                      y1={cy - d}
+                      x2={cx - d}
+                      y2={cy + d}
+                      stroke={coreColor}
+                      strokeWidth="2.8"
+                    />
+                  </g>
+                );
+              }
+
+              const haloColor = isWin ? '#C5F36A' : '#8354F5';
+              const coreColor = isWin ? '#F7FFE6' : '#F3ECFF';
+              return (
+                <g
+                  key={idx}
+                  filter={isWin ? 'url(#ttt-glow-win)' : 'url(#ttt-glow-o)'}
+                >
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={28}
+                    fill="none"
+                    stroke={haloColor}
+                    strokeWidth="12"
+                    opacity="0.3"
+                  />
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={28}
+                    fill="none"
+                    stroke={haloColor}
+                    strokeWidth="6.5"
+                    opacity="0.85"
+                  />
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={28}
+                    fill="none"
+                    stroke={coreColor}
+                    strokeWidth="2.8"
+                  />
+                </g>
+              );
+            })}
+
+            {/* Continuous Winning Strike-Through Beam */}
+            {state.winningLine && state.winningLine.length === 3 && (() => {
+              const first = state.winningLine[0];
+              const last = state.winningLine[2];
+              const x1 = (first % 3) * 100 + 50;
+              const y1 = Math.floor(first / 3) * 100 + 50;
+              const x2 = (last % 3) * 100 + 50;
+              const y2 = Math.floor(last / 3) * 100 + 50;
+              const dx = x2 - x1;
+              const dy = y2 - y1;
+              const len = Math.hypot(dx, dy) || 1;
+              const ext = 34;
+              const sx = x1 - (dx / len) * ext;
+              const sy = y1 - (dy / len) * ext;
+              const ex = x2 + (dx / len) * ext;
+              const ey = y2 + (dy / len) * ext;
+              const mx = (x1 + x2) / 2;
+              const my = (y1 + y2) / 2;
+
+              return (
+                <g filter="url(#ttt-glow-win)" strokeLinecap="round">
+                  <motion.line
+                    initial={{ pathLength: 0, opacity: 0.4 }}
+                    animate={{ pathLength: 1, opacity: 0.35 }}
+                    transition={{ duration: 0.32, ease: 'easeOut' }}
+                    x1={sx}
+                    y1={sy}
+                    x2={ex}
+                    y2={ey}
+                    stroke="#C5F36A"
+                    strokeWidth="16"
+                  />
+                  <motion.line
+                    initial={{ pathLength: 0, opacity: 0.7 }}
+                    animate={{ pathLength: 1, opacity: 0.9 }}
+                    transition={{ duration: 0.32, ease: 'easeOut' }}
+                    x1={sx}
+                    y1={sy}
+                    x2={ex}
+                    y2={ey}
+                    stroke="#C5F36A"
+                    strokeWidth="7"
+                  />
+                  <motion.line
+                    initial={{ pathLength: 0 }}
+                    animate={{ pathLength: 1 }}
+                    transition={{ duration: 0.32, ease: 'easeOut' }}
+                    x1={sx}
+                    y1={sy}
+                    x2={ex}
+                    y2={ey}
+                    stroke="#F8FFE6"
+                    strokeWidth="3.2"
+                  />
+                  <circle cx={mx} cy={my} r="6" fill="#F8FFE6" opacity="0.85" />
+                </g>
+              );
+            })()}
+          </svg>
+
+          {/* Invisible Interactive 3x3 Hit Grid */}
+          <div className="absolute inset-0 grid grid-cols-3 grid-rows-3">
+            {state.board.map((cell, idx) => {
+              const canTap = isMyTurn && cell === null;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  disabled={!canTap}
+                  onClick={() => handleMove(idx)}
+                  aria-label={`Cell ${idx + 1}${cell ? `: ${cell}` : ''}`}
+                  className={`group flex items-center justify-center bg-transparent border-0 outline-none ${
+                    canTap ? 'cursor-pointer' : 'cursor-default'
+                  }`}
+                >
+                  {canTap && mySymbol && (
+                    <span
+                      className={`opacity-0 group-hover:opacity-25 transition-opacity font-display text-5xl font-light pointer-events-none ${
+                        mySymbol === 'X' ? 'text-arcade-orange' : 'text-arcade-purple'
+                      }`}
+                    >
+                      {mySymbol === 'X' ? '✕' : '○'}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 

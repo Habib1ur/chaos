@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, G, Line, Rect } from 'react-native-svg';
 import type { RoomState, TicTacToeState } from '@chaos/shared';
 import { getChaosSocket } from '../../lib/socket';
 import { AvatarBadge } from '../AvatarBadge';
@@ -126,49 +127,129 @@ export function TicTacToeView({ room, state, playerId, isHost }: Props) {
         </View>
       </ArcadeCard>
 
-      {/* 3x3 Tactile Neon Grid */}
+      {/* 3x3 Open Neon Hash Grid */}
       <ArcadeCard style={styles.boardCard}>
-        <View style={styles.grid}>
-          {state.board.map((cell, idx) => {
-            const isWinCell = winSet.has(idx);
-            const isLast = state.lastMoveIndex === idx;
-            const canTap = isMyTurn && cell === null;
+        <View style={styles.boardWrap}>
+          <Svg
+            viewBox="0 0 300 300"
+            width="100%"
+            height="100%"
+            style={StyleSheet.absoluteFill}
+          >
+            {/* Open # Hash Grid Lines (no outer border) */}
+            <G strokeLinecap="round">
+              {[
+                { x1: 100, y1: 6, x2: 100, y2: 294 },
+                { x1: 200, y1: 6, x2: 200, y2: 294 },
+                { x1: 6, y1: 100, x2: 294, y2: 100 },
+                { x1: 6, y1: 200, x2: 294, y2: 200 },
+              ].map((ln, i) => (
+                <G key={i}>
+                  <Line {...ln} stroke={colors.purple} strokeWidth={12} opacity={0.18} />
+                  <Line {...ln} stroke={colors.purple} strokeWidth={6} opacity={0.42} />
+                  <Line {...ln} stroke="#F3ECFF" strokeWidth={2.4} />
+                </G>
+              ))}
+            </G>
 
-            return (
-              <Pressable
-                key={idx}
-                disabled={!canTap}
-                onPress={() => handleMove(idx)}
-                style={({ pressed }) => [
-                  styles.cell,
-                  isWinCell && styles.cellWin,
-                  !isWinCell && isLast && styles.cellLast,
-                  pressed && canTap && { transform: [{ scale: 0.94 }] },
-                ]}
-              >
-                {cell === 'X' && (
-                  <Text
-                    style={[
-                      styles.symbol,
-                      { color: isWinCell ? colors.lime : colors.orange },
-                    ]}
-                  >
-                    ✕
-                  </Text>
-                )}
-                {cell === 'O' && (
-                  <Text
-                    style={[
-                      styles.symbol,
-                      { color: isWinCell ? colors.lime : colors.purple },
-                    ]}
-                  >
-                    ○
-                  </Text>
-                )}
-              </Pressable>
-            );
-          })}
+            {/* Subtle highlight on last move */}
+            {state.lastMoveIndex !== null && state.winningLine === null && (() => {
+              const col = state.lastMoveIndex % 3;
+              const row = Math.floor(state.lastMoveIndex / 3);
+              return (
+                <Rect
+                  x={col * 100 + 8}
+                  y={row * 100 + 8}
+                  width={84}
+                  height={84}
+                  rx={12}
+                  fill="#FFFFFF"
+                  opacity={0.04}
+                />
+              );
+            })()}
+
+            {/* Marks (Crisp Neon-Tube X and O) */}
+            {state.board.map((cell, idx) => {
+              if (!cell) return null;
+              const col = idx % 3;
+              const row = Math.floor(idx / 3);
+              const cx = col * 100 + 50;
+              const cy = row * 100 + 50;
+              const isWin = winSet.has(idx);
+              const d = 26;
+
+              if (cell === 'X') {
+                const haloColor = isWin ? colors.lime : colors.orange;
+                const coreColor = isWin ? '#F7FFE6' : '#FFF1ED';
+                return (
+                  <G key={idx} strokeLinecap="round">
+                    <Line x1={cx - d} y1={cy - d} x2={cx + d} y2={cy + d} stroke={haloColor} strokeWidth={16} opacity={0.18} />
+                    <Line x1={cx + d} y1={cy - d} x2={cx - d} y2={cy + d} stroke={haloColor} strokeWidth={16} opacity={0.18} />
+                    <Line x1={cx - d} y1={cy - d} x2={cx + d} y2={cy + d} stroke={haloColor} strokeWidth={8.5} opacity={0.62} />
+                    <Line x1={cx + d} y1={cy - d} x2={cx - d} y2={cy + d} stroke={haloColor} strokeWidth={8.5} opacity={0.62} />
+                    <Line x1={cx - d} y1={cy - d} x2={cx + d} y2={cy + d} stroke={coreColor} strokeWidth={3} />
+                    <Line x1={cx + d} y1={cy - d} x2={cx - d} y2={cy + d} stroke={coreColor} strokeWidth={3} />
+                  </G>
+                );
+              }
+
+              const haloColor = isWin ? colors.lime : colors.purple;
+              const coreColor = isWin ? '#F7FFE6' : '#F3ECFF';
+              return (
+                <G key={idx}>
+                  <Circle cx={cx} cy={cy} r={28} fill="none" stroke={haloColor} strokeWidth={16} opacity={0.18} />
+                  <Circle cx={cx} cy={cy} r={28} fill="none" stroke={haloColor} strokeWidth={8.5} opacity={0.62} />
+                  <Circle cx={cx} cy={cy} r={28} fill="none" stroke={coreColor} strokeWidth={3} />
+                </G>
+              );
+            })}
+
+            {/* Continuous Winning Strike-Through Beam */}
+            {state.winningLine && state.winningLine.length === 3 && (() => {
+              const first = state.winningLine[0];
+              const last = state.winningLine[2];
+              const x1 = (first % 3) * 100 + 50;
+              const y1 = Math.floor(first / 3) * 100 + 50;
+              const x2 = (last % 3) * 100 + 50;
+              const y2 = Math.floor(last / 3) * 100 + 50;
+              const dx = x2 - x1;
+              const dy = y2 - y1;
+              const len = Math.hypot(dx, dy) || 1;
+              const ext = 34;
+              const sx = x1 - (dx / len) * ext;
+              const sy = y1 - (dy / len) * ext;
+              const ex = x2 + (dx / len) * ext;
+              const ey = y2 + (dy / len) * ext;
+              const mx = (x1 + x2) / 2;
+              const my = (y1 + y2) / 2;
+
+              return (
+                <G strokeLinecap="round">
+                  <Line x1={sx} y1={sy} x2={ex} y2={ey} stroke={colors.lime} strokeWidth={22} opacity={0.22} />
+                  <Line x1={sx} y1={sy} x2={ex} y2={ey} stroke={colors.lime} strokeWidth={10} opacity={0.78} />
+                  <Line x1={sx} y1={sy} x2={ex} y2={ey} stroke="#F8FFE6" strokeWidth={3.6} />
+                  <Circle cx={mx} cy={my} r={8} fill={colors.lime} opacity={0.45} />
+                  <Circle cx={mx} cy={my} r={4.5} fill="#F8FFE6" opacity={0.95} />
+                </G>
+              );
+            })()}
+          </Svg>
+
+          {/* Invisible 3x3 Hit Grid */}
+          <View style={styles.hitGrid}>
+            {state.board.map((cell, idx) => {
+              const canTap = isMyTurn && cell === null;
+              return (
+                <Pressable
+                  key={idx}
+                  disabled={!canTap}
+                  onPress={() => handleMove(idx)}
+                  style={styles.hitCell}
+                />
+              );
+            })}
+          </View>
         </View>
       </ArcadeCard>
 
@@ -240,37 +321,26 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
   },
   statusText: { color: colors.textSecondary, fontSize: 12, fontWeight: '900' },
-  boardCard: { padding: 14 },
-  grid: {
+  boardCard: { padding: 16, backgroundColor: '#0F0F14' },
+  boardWrap: {
+    width: '100%',
+    maxWidth: 340,
+    aspectRatio: 1,
+    alignSelf: 'center',
+    position: 'relative',
+  },
+  hitGrid: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: 10,
   },
-  cell: {
-    width: '31.2%',
-    aspectRatio: 1,
-    borderRadius: 16,
-    backgroundColor: '#15151C',
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.12)',
-    borderBottomWidth: 4,
-    borderBottomColor: '#0A0A0E',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cellLast: {
-    backgroundColor: '#21202C',
-    borderColor: 'rgba(255,255,255,0.28)',
-  },
-  cellWin: {
-    backgroundColor: 'rgba(197,243,106,0.18)',
-    borderColor: colors.lime,
-  },
-  symbol: {
-    fontSize: 48,
-    fontWeight: '900',
-    lineHeight: 54,
+  hitCell: {
+    width: '33.3333%',
+    height: '33.3333%',
   },
   queueRow: {
     flexDirection: 'row',
