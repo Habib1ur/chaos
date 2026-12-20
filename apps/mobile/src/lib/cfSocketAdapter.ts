@@ -135,9 +135,9 @@ export class CfWebSocketAdapter {
       return this;
     }
 
-    if (event === 'room:join' || event === 'room:rejoin') {
-      const p = (payload ?? {}) as { code?: string };
-      const code = String(p.code || '').toUpperCase();
+    if (event === 'room:join' || event === 'room:rejoin' || event === 'player:reconnect') {
+      const p = (payload ?? {}) as { code?: string; roomCode?: string };
+      const code = String(p.code || p.roomCode || '').toUpperCase();
       if (!code) {
         cb?.({ ok: false, error: 'Missing room code.' });
         return this;
