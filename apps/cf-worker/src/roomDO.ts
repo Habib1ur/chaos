@@ -5,6 +5,7 @@ import {
   type ChatMessage,
   type GameId,
   type GameResultSummary,
+  type IceServerConfig,
   type PlayerInfo,
   type ReactionEmoji,
   type ReactionPayload,
@@ -12,6 +13,7 @@ import {
   type RoomSettings,
   type RoomState,
   type RoomVisibility,
+  type VoiceParticipant,
 } from '@chaos/shared';
 import type { GameEngine, GameRuntimeContext } from '../../server/src/games/engine';
 import { createGameEngine } from './gameFactory';
@@ -58,6 +60,19 @@ export class RoomDurableObject extends DurableObject<Env> {
   private engine: GameEngine | null = null;
   private readonly peers = new Map<WebSocket, ConnectedPeer>();
   private readonly playerSessions = new Map<string, string>(); // playerId -> sessionToken
+  private readonly voiceParticipants = new Map<string, VoiceParticipant>(); // playerId -> VoiceParticipant
+
+  private getIceServers(): IceServerConfig[] {
+    return [
+      { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+    ];
+  }
+
+  private removeVoiceParticipant(playerId: string): void {
+    if (this.voiceParticipants.delete(playerId)) {
+      this.broadcast('voice:participant:left', { playerId });
+    }
+  }
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -170,6 +185,7 @@ export class RoomDurableObject extends DurableObject<Env> {
       const peer = this.peers.get(server);
       this.peers.delete(server);
       if (peer?.playerId && this.room) {
+        this.removeVoiceParticipant(peer.playerId);
         const pl = this.room.players.find((p) => p.id === peer.playerId);
         if (pl) {
           pl.presence = 'disconnected';
@@ -344,6 +360,7 @@ export class RoomDurableObject extends DurableObject<Env> {
 
     if (e === 'room:leave') {
       const leaving = room.players.find((p) => p.id === peer.playerId);
+      this.removeVoiceParticipant(peer.playerId);
       room.players = room.players.filter((p) => p.id !== peer.playerId);
       this.playerSessions.delete(peer.playerId);
       if (isHost && room.players.length > 0) {
@@ -602,6 +619,83 @@ export class RoomDurableObject extends DurableObject<Env> {
     if (e.startsWith('doodl:drawing:')) {
       this.broadcast(e, d);
       reply({ ok: true });
+      return;
+    }
+
+    // WebRTC Voice Chat Signaling
+    if (e === 'voice:join') {
+      const me = room.players.find((p) => p.id === peer.playerId);
+      if (!me) {
+        reply({ ok: false, error: 'Player not found.' });
+        return;
+      }
+      const participant: VoiceParticipant = this.voiceParticipants.get(me.id) ?? {
+        playerId: me.id,
+        nickname: me.nickname,
+        avatarId: me.avatarId,
+        isMuted: true,
+        isSpeaking: false,
+        connectionState: 'connected',
+      };
+      participant.connectionState = 'connected';
+      this.voiceParticipants.set(me.id, participant);
+      const list = Array.from(this.voiceParticipants.values());
+      reply({
+        ok: true,
+        data: { participants: list, iceServers: this.getIceServers() },
+      });
+      this.broadcast('voice:participant:joined', participant);
+      this.broadcast('voice:participants', list);
+      return;
+    }
+
+    if (e === 'voice:leave') {
+      this.removeVoiceParticipant(peer.playerId);
+      reply({ ok: true });
+      return;
+    }
+
+    if (e === 'voice:mute') {
+      const vp = this.voiceParticipants.get(peer.playerId);
+      if (vp) {
+        vp.isMuted = Boolean(d.isMuted);
+        if (vp.isMuted) vp.isSpeaking = false;
+        this.broadcast('voice:participant:updated', { ...vp });
+      }
+      reply({ ok: true });
+      return;
+    }
+
+    if (e === 'voice:speaking') {
+      const vp = this.voiceParticipants.get(peer.playerId);
+      if (vp) {
+        vp.isSpeaking = vp.isMuted ? false : Boolean(d.isSpeaking);
+        this.broadcast('voice:participant:updated', { ...vp });
+      }
+      return;
+    }
+
+    if (e === 'voice:offer' && typeof d.targetPlayerId === 'string') {
+      this.sendToPlayer(d.targetPlayerId, 'voice:offer', {
+        fromPlayerId: peer.playerId,
+        sdp: d.sdp,
+      });
+      return;
+    }
+
+    if (e === 'voice:answer' && typeof d.targetPlayerId === 'string') {
+      this.sendToPlayer(d.targetPlayerId, 'voice:answer', {
+        fromPlayerId: peer.playerId,
+        sdp: d.sdp,
+      });
+      return;
+    }
+
+    if (e === 'voice:ice-candidate' && typeof d.targetPlayerId === 'string') {
+      this.sendToPlayer(d.targetPlayerId, 'voice:ice-candidate', {
+        fromPlayerId: peer.playerId,
+        candidate: d.candidate,
+      });
       return;
     }
 
