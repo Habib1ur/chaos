@@ -27,7 +27,8 @@
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_API_URL": "https://chaos-xagx.onrender.com",
-        "EXPO_PUBLIC_SOCKET_URL": "https://chaos-xagx.onrender.com"
+        "EXPO_PUBLIC_SOCKET_URL": "https://chaos-xagx.onrender.com",
+        "EXPO_PUBLIC_CF_WORKER_URL": "https://chaos-cf-worker.habiburrahman-1-chowdhury.workers.dev"
       },
       "android": {
         "buildType": "app-bundle"

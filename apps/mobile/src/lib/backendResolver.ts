@@ -1,6 +1,11 @@
 import { getServerUrl } from './config';
 
-const CF_BACKUP_URL = (process.env.EXPO_PUBLIC_CF_WORKER_URL || '').trim().replace(/\/+$/, '');
+const CF_BACKUP_URL = (
+  process.env.EXPO_PUBLIC_CF_WORKER_URL ||
+  'https://chaos-cf-worker.habiburrahman-1-chowdhury.workers.dev'
+)
+  .trim()
+  .replace(/\/+$/, '');
 
 export type BackendKind = 'render' | 'cloudflare';
 

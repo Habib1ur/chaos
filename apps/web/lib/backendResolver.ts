@@ -1,7 +1,12 @@
 'use client';
 
 const PRIMARY_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000').replace(/\/+$/, '');
-const CF_BACKUP_URL = (process.env.NEXT_PUBLIC_CF_WORKER_URL || '').trim().replace(/\/+$/, '');
+const CF_BACKUP_URL = (
+  process.env.NEXT_PUBLIC_CF_WORKER_URL ||
+  'https://chaos-cf-worker.habiburrahman-1-chowdhury.workers.dev'
+)
+  .trim()
+  .replace(/\/+$/, '');
 
 export type BackendKind = 'render' | 'cloudflare';
 
