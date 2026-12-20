@@ -16,6 +16,8 @@ import {
   type VoiceParticipant,
 } from '@chaos/shared';
 import type { GameEngine, GameRuntimeContext } from '../../server/src/games/engine';
+import { clearBotTimers, scheduleBotTurn } from '../../server/src/games/botRunner';
+import type { InternalRoom } from '../../server/src/rooms/roomManager';
 import { createGameEngine } from './gameFactory';
 import type { Env, PublicRoomSummary, WsClientFrame, WsServerFrame } from './types';
 
@@ -158,8 +160,14 @@ export class RoomDurableObject extends DurableObject<Env> {
       },
       broadcastState: (state: ActiveGameState) => {
         this.broadcast('game:updated', state);
+        scheduleBotTurn(
+          { state: room, engine: this.engine } as InternalRoom,
+          state,
+          () => this.buildRuntimeContext()
+        );
       },
       finishGame: (summary: GameResultSummary) => {
+        clearBotTimers(room.code);
         room.status = 'results';
         this.broadcastRoomUpdated();
         this.broadcast('game:results', summary);
@@ -499,6 +507,7 @@ export class RoomDurableObject extends DurableObject<Env> {
     }
 
     if (e === 'game:start' && isHost) {
+      clearBotTimers(room.code);
       this.engine?.cleanup?.();
       this.engine = createGameEngine(room.selectedGame);
       room.status = 'playing';
@@ -508,6 +517,11 @@ export class RoomDurableObject extends DurableObject<Env> {
       this.broadcastRoomUpdated();
       const state = this.engine.start(this.buildRuntimeContext());
       this.broadcast('game:started', state);
+      scheduleBotTurn(
+        { state: room, engine: this.engine } as InternalRoom,
+        state,
+        () => this.buildRuntimeContext()
+      );
       void this.syncDirectory();
       reply({ ok: true });
       return;
@@ -537,17 +551,24 @@ export class RoomDurableObject extends DurableObject<Env> {
     }
 
     if (e === 'game:rematch' && isHost) {
+      clearBotTimers(room.code);
       this.engine?.cleanup?.();
       this.engine = createGameEngine(room.selectedGame);
       room.status = 'playing';
       this.broadcastRoomUpdated();
       const state = this.engine.start(this.buildRuntimeContext());
       this.broadcast('game:started', state);
+      scheduleBotTurn(
+        { state: room, engine: this.engine } as InternalRoom,
+        state,
+        () => this.buildRuntimeContext()
+      );
       reply({ ok: true });
       return;
     }
 
     if ((e === 'game:end' || e === 'game:return-lobby') && isHost) {
+      clearBotTimers(room.code);
       this.engine?.cleanup?.();
       this.engine = null;
       room.status = 'lobby';
