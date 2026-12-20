@@ -740,7 +740,17 @@ export class RoomDurableObject extends DurableObject<Env> {
       participant.connectionState = 'connected';
       this.voiceParticipants.set(me.id, participant);
       const list = Array.from(this.voiceParticipants.values());
-      const sfuEnabled = Boolean(this.env.CF_CALLS_APP_ID && this.env.CF_CALLS_APP_SECRET);
+      let sfuEnabled = Boolean(this.env.CF_CALLS_APP_ID && this.env.CF_CALLS_APP_SECRET);
+      if (sfuEnabled) {
+        try {
+          const socialStub = this.env.SOCIAL.get(this.env.SOCIAL.idFromName('global'));
+          const qRes = await socialStub.fetch('https://internal/internal/sfu/quota');
+          const qData = (await qRes.json()) as { allowed?: boolean };
+          if (!qData.allowed) sfuEnabled = false;
+        } catch {
+          sfuEnabled = false;
+        }
+      }
       const sfuTrackList = Array.from(this.sfuTracks.entries()).map(([playerId, info]) => ({
         playerId,
         sessionId: info.sessionId,

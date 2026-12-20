@@ -77,6 +77,11 @@ export class SocialDurableObject extends DurableObject<Env> {
         token TEXT NOT NULL,
         PRIMARY KEY (user_id, token)
       );
+      CREATE TABLE IF NOT EXISTS sfu_quota (
+        month TEXT PRIMARY KEY,
+        sessions INTEGER NOT NULL DEFAULT 0,
+        track_pulls INTEGER NOT NULL DEFAULT 0
+      );
     `);
   }
 
@@ -696,6 +701,55 @@ export class SocialDurableObject extends DurableObject<Env> {
         }
         return json({ ok: true });
       }
+    }
+
+    // Internal monthly SFU free-tier safety cap (hard-stops BEFORE Cloudflare 1,000 GB free limit)
+    if (p === '/internal/sfu/quota' || p === '/internal/sfu/record') {
+      const sql = this.ctx.storage.sql;
+      const MAX_SESSIONS = 15000;
+      const MAX_PULLS = 60000;
+      const LIMIT_GB = 700;
+      const month = new Date().toISOString().slice(0, 7);
+
+      sql.exec(
+        `INSERT OR IGNORE INTO sfu_quota (month, sessions, track_pulls) VALUES (?, 0, 0)`,
+        month
+      );
+      const readRow = () => {
+        const r = sql
+          .exec(`SELECT sessions, track_pulls FROM sfu_quota WHERE month = ?`, month)
+          .toArray()[0] as { sessions?: number; track_pulls?: number } | undefined;
+        const sessions = Number(r?.sessions ?? 0);
+        const trackPulls = Number(r?.track_pulls ?? 0);
+        const estGb = Number((sessions * 0.018 + trackPulls * 0.008).toFixed(2));
+        const allowed = sessions < MAX_SESSIONS && trackPulls < MAX_PULLS && estGb < LIMIT_GB;
+        return {
+          allowed,
+          month,
+          sessions,
+          trackPulls,
+          estGb,
+          limitGb: LIMIT_GB,
+          maxSessions: MAX_SESSIONS,
+          maxTrackPulls: MAX_PULLS,
+        };
+      };
+
+      if (p === '/internal/sfu/quota') {
+        return json(readRow());
+      }
+
+      const current = readRow();
+      if (!current.allowed) {
+        return json(current, 429);
+      }
+      const body = (await req.json().catch(() => ({}))) as { kind?: 'session' | 'pull' };
+      if (body.kind === 'session') {
+        sql.exec(`UPDATE sfu_quota SET sessions = sessions + 1 WHERE month = ?`, month);
+      } else if (body.kind === 'pull') {
+        sql.exec(`UPDATE sfu_quota SET track_pulls = track_pulls + 1 WHERE month = ?`, month);
+      }
+      return json(readRow());
     }
 
     return json({ ok: false, error: 'Not found' }, 404);

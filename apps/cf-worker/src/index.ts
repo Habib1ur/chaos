@@ -94,13 +94,38 @@ export default {
       );
     }
 
-    // Cloudflare Realtime Serverless SFU proxy (keeps API token secret on edge)
+    // Cloudflare Realtime Serverless SFU proxy (keeps API token secret on edge + hard free-tier safety cap)
     if (p === '/api/sfu/status' && req.method === 'GET') {
-      const enabled = Boolean(env.CF_CALLS_APP_ID && env.CF_CALLS_APP_SECRET);
+      const configured = Boolean(env.CF_CALLS_APP_ID && env.CF_CALLS_APP_SECRET);
+      if (!configured) {
+        return withCors(
+          new Response(JSON.stringify({ ok: true, enabled: false, reason: 'not-configured' }), {
+            headers: { 'Content-Type': 'application/json' },
+          }),
+          cors
+        );
+      }
+      const stub = env.SOCIAL.get(env.SOCIAL.idFromName('global'));
+      const qRes = await stub.fetch('https://internal/internal/sfu/quota');
+      const quota = (await qRes.json()) as {
+        allowed: boolean;
+        month: string;
+        sessions: number;
+        trackPulls: number;
+        estGb: number;
+        limitGb: number;
+        maxSessions: number;
+      };
       return withCors(
-        new Response(JSON.stringify({ ok: true, enabled }), {
-          headers: { 'Content-Type': 'application/json' },
-        }),
+        new Response(
+          JSON.stringify({
+            ok: true,
+            enabled: quota.allowed,
+            reason: quota.allowed ? null : 'safety-cap-reached',
+            quota,
+          }),
+          { headers: { 'Content-Type': 'application/json' } }
+        ),
         cors
       );
     }
@@ -118,16 +143,51 @@ export default {
         );
       }
 
+      // Enforce hard free-tier safety cap BEFORE calling Cloudflare Realtime API
+      const isNewSession = p === '/api/sfu/sessions/new' && req.method === 'POST';
+      const isTrackOp = p.endsWith('/tracks/new') && req.method === 'POST';
+      const rawBody = req.method === 'GET' || req.method === 'HEAD' ? undefined : await req.text();
+
+      if (isNewSession || isTrackOp) {
+        const isPull = Boolean(isTrackOp && rawBody && rawBody.includes('"remote"'));
+        const stub = env.SOCIAL.get(env.SOCIAL.idFromName('global'));
+        const recRes = await stub.fetch(
+          isNewSession || isPull
+            ? 'https://internal/internal/sfu/record'
+            : 'https://internal/internal/sfu/quota',
+          isNewSession || isPull
+            ? {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ kind: isNewSession ? 'session' : 'pull' }),
+              }
+            : undefined
+        );
+        const quota = (await recRes.json()) as { allowed?: boolean };
+        if (!recRes.ok || quota.allowed === false) {
+          return withCors(
+            new Response(
+              JSON.stringify({
+                ok: false,
+                error: 'SFU free-tier safety cap reached. Falling back to free P2P voice.',
+                quota,
+              }),
+              { status: 429, headers: { 'Content-Type': 'application/json' } }
+            ),
+            cors
+          );
+        }
+      }
+
       const subPath = p.replace(/^\/api\/sfu/, ''); // e.g. /sessions/new, /sessions/:id/tracks/new, /sessions/:id/renegotiate
       const cfUrl = `https://rtc.live.cloudflare.com/v1/apps/${appId}${subPath}`;
-      const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await req.text();
       const cfRes = await fetch(cfUrl, {
         method: req.method,
         headers: {
           Authorization: `Bearer ${appSecret}`,
           'Content-Type': 'application/json',
         },
-        body,
+        body: rawBody,
       });
       const text = await cfRes.text();
       return withCors(
