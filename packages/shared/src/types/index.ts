@@ -656,6 +656,10 @@ export interface MemoryCardView {
 export interface MemoryMatchState {
   gameId: 'memory-match';
   phase: 'playing' | 'mismatch' | 'finished';
+  themeId: string;
+  themeName: string;
+  themeAccent: string;
+  themeBackIcon: string;
   turnOrder: string[];
   activePlayerId: string;
   playerColors: Record<string, string>;

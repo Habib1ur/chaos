@@ -40,8 +40,10 @@ export function MemoryView({ room, state, playerId }: Props) {
       {/* Player Scoreboard */}
       <div className="arcade-card p-4 space-y-3">
         <div className="flex items-center justify-between text-[11px] font-mono font-bold uppercase tracking-wider text-arcade-text-muted">
-          <span>Pairs Found</span>
-          <span className="text-arcade-lime">{matchedPairs} / 8</span>
+          <span style={{ color: state.themeAccent }}>
+            {state.themeBackIcon} {state.themeName} Deck
+          </span>
+          <span className="text-arcade-lime">{matchedPairs} / 8 Pairs</span>
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
@@ -105,14 +107,14 @@ export function MemoryView({ room, state, playerId }: Props) {
                 disabled={!canTap}
                 whileTap={canTap ? { scale: 0.92 } : undefined}
                 onClick={() => handleFlip(card.index)}
-                className={`rounded-2xl border-2 flex items-center justify-center select-none transition-all ${
+                className={`relative rounded-2xl border-2 flex items-center justify-center select-none transition-all overflow-hidden ${
                   card.matchedBy
                     ? 'cursor-default'
                     : card.isFlipped
                       ? 'bg-[#252333] border-arcade-purple shadow-[0_0_16px_rgba(131,84,245,0.3)]'
                       : canTap
-                        ? 'bg-[#191922] border-white/15 hover:border-arcade-orange/70 hover:bg-[#22212E] cursor-pointer shadow-[0_4px_0_#0A0A0E]'
-                        : 'bg-[#14141A] border-white/8 cursor-default'
+                        ? 'bg-[#171722] border-white/15 hover:scale-[1.03] hover:bg-[#201F2E] cursor-pointer shadow-[0_4px_0_#0A0A0E]'
+                        : 'bg-[#14141B] border-white/8 cursor-default'
                 }`}
                 style={
                   ownerColor
@@ -120,7 +122,9 @@ export function MemoryView({ room, state, playerId }: Props) {
                         borderColor: ownerColor,
                         backgroundColor: `${ownerColor}22`,
                       }
-                    : undefined
+                    : !card.isFlipped && canTap
+                      ? { borderColor: `${state.themeAccent}44` }
+                      : undefined
                 }
               >
                 {card.isFlipped && card.symbol ? (
@@ -128,12 +132,27 @@ export function MemoryView({ room, state, playerId }: Props) {
                     initial={{ scale: 0.4, rotateY: 90, opacity: 0 }}
                     animate={{ scale: 1, rotateY: 0, opacity: 1 }}
                     transition={{ duration: 0.2 }}
-                    className="text-3xl sm:text-4xl leading-none"
+                    className="text-3xl sm:text-4xl leading-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]"
                   >
                     {card.symbol}
                   </motion.span>
                 ) : (
-                  <span className="font-display font-black text-xl text-white/18">?</span>
+                  <div className="flex flex-col items-center justify-center gap-0.5 pointer-events-none">
+                    <div
+                      className="w-10 h-10 rounded-xl border border-dashed flex items-center justify-center"
+                      style={{
+                        borderColor: `${state.themeAccent}55`,
+                        backgroundColor: `${state.themeAccent}10`,
+                      }}
+                    >
+                      <span
+                        className="text-xl font-black leading-none"
+                        style={{ color: `${state.themeAccent}AA` }}
+                      >
+                        {state.themeBackIcon}
+                      </span>
+                    </div>
+                  </div>
                 )}
               </motion.button>
             );

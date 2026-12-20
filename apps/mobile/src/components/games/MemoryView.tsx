@@ -40,7 +40,9 @@ export function MemoryView({ room, state, playerId }: Props) {
     <ScrollView contentContainerStyle={styles.container}>
       <ArcadeCard style={{ gap: 10 }}>
         <View style={styles.metaRow}>
-          <Text style={styles.metaText}>PAIRS FOUND</Text>
+          <Text style={[styles.metaText, { color: state.themeAccent }]}>
+            {state.themeBackIcon} {state.themeName.toUpperCase()}
+          </Text>
           <Text style={[styles.metaText, { color: colors.lime }]}>{matchedPairs} / 8</Text>
         </View>
 
@@ -114,6 +116,7 @@ export function MemoryView({ room, state, playerId }: Props) {
                 style={({ pressed }) => [
                   styles.card,
                   card.isFlipped && !card.matchedBy && styles.cardFlipped,
+                  !card.isFlipped && canTap && { borderColor: `${state.themeAccent}55` },
                   ownerColor
                     ? { borderColor: ownerColor, backgroundColor: `${ownerColor}24` }
                     : null,
@@ -123,7 +126,19 @@ export function MemoryView({ room, state, playerId }: Props) {
                 {card.isFlipped && card.symbol ? (
                   <Text style={styles.symbol}>{card.symbol}</Text>
                 ) : (
-                  <Text style={styles.hiddenMark}>?</Text>
+                  <View
+                    style={[
+                      styles.cardBackInner,
+                      {
+                        borderColor: `${state.themeAccent}55`,
+                        backgroundColor: `${state.themeAccent}14`,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.hiddenMark, { color: `${state.themeAccent}CC` }]}>
+                      {state.themeBackIcon}
+                    </Text>
+                  </View>
                 )}
               </Pressable>
             );
@@ -182,6 +197,15 @@ const styles = StyleSheet.create({
     borderColor: colors.purple,
   },
   symbol: { fontSize: 30 },
-  hiddenMark: { color: 'rgba(255,255,255,0.2)', fontSize: 22, fontWeight: '900' },
+  cardBackInner: {
+    width: '62%',
+    height: '62%',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hiddenMark: { fontSize: 20, fontWeight: '900' },
   errorText: { color: colors.error, textAlign: 'center', fontSize: 12, fontWeight: '800' },
 });

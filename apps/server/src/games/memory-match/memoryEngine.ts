@@ -1,8 +1,7 @@
 import crypto from 'node:crypto';
-import type { MemoryCardView, MemoryMatchState } from '@chaos/shared';
+import { MEMORY_DECK_THEMES, type MemoryCardView, type MemoryMatchState } from '@chaos/shared';
 import { buildRankings, type GameEngine, type GameRuntimeContext } from '../engine';
 
-const PAIR_SYMBOLS = ['🔥', '👑', '🦊', '⚡', '🦄', '👻', '🐉', '🎮'] as const;
 const PLAYER_COLORS = ['#FF6548', '#8354F5', '#C5F36A', '#38BDF8'];
 
 function shuffle<T>(arr: T[]): T[] {
@@ -32,7 +31,9 @@ export class MemoryMatchEngine implements GameEngine<MemoryMatchState> {
       pairCounts[id] = 0;
     });
 
-    this.deck = shuffle([...PAIR_SYMBOLS, ...PAIR_SYMBOLS]);
+    const theme = MEMORY_DECK_THEMES[crypto.randomInt(0, MEMORY_DECK_THEMES.length)]!;
+    const pickedSymbols = shuffle([...theme.symbols]).slice(0, 8);
+    this.deck = shuffle([...pickedSymbols, ...pickedSymbols]);
     this.matchedBy = Array<null>(this.deck.length).fill(null);
 
     if (this.mismatchTimer) {
@@ -46,6 +47,10 @@ export class MemoryMatchEngine implements GameEngine<MemoryMatchState> {
     this.state = {
       gameId: 'memory-match',
       phase: 'playing',
+      themeId: theme.id,
+      themeName: theme.name,
+      themeAccent: theme.accent,
+      themeBackIcon: theme.backIcon,
       turnOrder,
       activePlayerId: firstId,
       playerColors,
