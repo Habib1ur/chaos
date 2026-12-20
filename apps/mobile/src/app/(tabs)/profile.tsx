@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Linking,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -26,6 +27,7 @@ import { useToastStore } from '../../components/arcade/ToastHost';
 import { AvatarBadge } from '../../components/AvatarBadge';
 import { useChaosStore } from '../../stores/useChaosStore';
 import { apiFetch } from '../../lib/api';
+import { getActiveBackendKind } from '../../lib/backendResolver';
 import { getChaosSocket } from '../../lib/socket';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
@@ -59,7 +61,6 @@ interface SearchResult extends FriendSummary {
 
 export default function ProfileHubScreen() {
   const user = useChaosStore((s) => s.user);
-  const activeRoom = useChaosStore((s) => s.room);
   const serverUrl = useChaosStore((s) => s.serverUrl);
   const soundEnabled = useChaosStore((s) => s.soundEnabled);
   const toggleSound = useChaosStore((s) => s.toggleSound);
@@ -75,7 +76,10 @@ export default function ProfileHubScreen() {
   const setSession = useChaosStore((s) => s.setSession);
   const toast = useToastStore((s) => s.push);
 
-  const [subTab, setSubTab] = useState<'profile' | 'friends' | 'invites'>('profile');
+  const [socialTab, setSocialTab] = useState<'friends' | 'invites'>('friends');
+  const [editOpen, setEditOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   // Auth / Profile state
   const [authMode, setAuthMode] = useState<'login' | 'register' | 'guest'>('login');
@@ -101,6 +105,8 @@ export default function ProfileHubScreen() {
   const [invites, setInvites] = useState<RoomInvitePayload[]>([]);
   const [joiningInviteId, setJoiningInviteId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+
+  const backendKind = getActiveBackendKind();
 
   useEffect(() => {
     if (user) {
@@ -144,10 +150,7 @@ export default function ProfileHubScreen() {
     void loadSocial();
     const socket = getChaosSocket();
     const onInv = (inv: RoomInvitePayload) => {
-      setInvites((prev) => [
-        inv,
-        ...prev.filter((i) => i.roomCode !== inv.roomCode),
-      ]);
+      setInvites((prev) => [inv, ...prev.filter((i) => i.id !== inv.id)]);
     };
     socket.on('room:invite:received', onInv);
     return () => {
@@ -155,7 +158,7 @@ export default function ProfileHubScreen() {
     };
   }, [loadSocial]);
 
-  // Debounced live player search (/api/friends/search)
+  // Debounced live player search
   useEffect(() => {
     if (!user || user.isGuest) return;
     const trimmed = searchQuery.trim();
@@ -170,9 +173,9 @@ export default function ProfileHubScreen() {
         );
         if (res.ok) setSearchResults(res.results ?? []);
       } catch {
-        // ignore
+        // ignore search error
       }
-    }, 260);
+    }, 250);
     return () => clearTimeout(timer);
   }, [searchQuery, user]);
 
@@ -181,11 +184,11 @@ export default function ProfileHubScreen() {
     setBusy(true);
     try {
       if (authMode === 'guest') {
-        await signInGuest(displayName.trim() || 'ChaosGuest', avatarId);
-        toast('Signed in as Guest!', 'success');
+        await signInGuest(displayName.trim() || 'Guest', avatarId);
+        toast('Playing as guest!', 'success');
       } else if (authMode === 'login') {
         await signInEmail(email.trim(), password);
-        toast('Welcome back to CHAOS!', 'success');
+        toast('Welcome back!', 'success');
       } else {
         await registerEmail({
           email: email.trim(),
@@ -214,6 +217,7 @@ export default function ProfileHubScreen() {
       });
       triggerHaptic('success');
       toast('Profile updated!', 'success');
+      setEditOpen(false);
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Could not update profile', 'error');
     } finally {
@@ -294,7 +298,7 @@ export default function ProfileHubScreen() {
           toast(res.error || 'Could not join room — it may have closed.', 'error');
           return;
         }
-        void dismissInvite(inv.id);
+        triggerHaptic('success');
         setSession(res.data);
         router.push(`/room/${res.data.room.code}`);
       }
@@ -308,9 +312,7 @@ export default function ProfileHubScreen() {
     try {
       await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
       const res = await GoogleSignin.signIn();
-      if (res.type === 'cancelled') {
-        return;
-      }
+      if (res.type === 'cancelled') return;
       const idToken = res.data?.idToken;
       if (!idToken) {
         throw new Error('Google Sign-In did not return an ID token.');
@@ -384,6 +386,60 @@ export default function ProfileHubScreen() {
     }
   };
 
+  const handleCheckUpdates = async () => {
+    if (__DEV__) {
+      toast('OTA update checks run in production builds.', 'info');
+      return;
+    }
+    try {
+      const check = await Updates.checkForUpdateAsync();
+      if (!check.isAvailable) {
+        toast('You are on the latest version!', 'success');
+        return;
+      }
+      toast('Downloading update…', 'info');
+      await Updates.fetchUpdateAsync();
+      Alert.alert(
+        'Update Ready',
+        'A new CHAOS update has been downloaded. Restart now to apply it?',
+        [
+          { text: 'Later', style: 'cancel' },
+          { text: 'Restart Now', onPress: () => void Updates.reloadAsync() },
+        ]
+      );
+    } catch {
+      toast('Could not check for updates right now.', 'error');
+    }
+  };
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Delete CHAOS Account?',
+      'This permanently deletes your account, stats, and friend list. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete Permanently',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setSettingsOpen(false);
+              await deleteAccount();
+              toast('Your account has been permanently deleted.', 'info');
+            } catch (err) {
+              toast(
+                err instanceof Error ? err.message : 'Failed to delete account',
+                'error'
+              );
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const friendsBadge = friends.length + incoming.length;
+
   return (
     <View style={styles.screen}>
       <ChaosHeader />
@@ -404,457 +460,380 @@ export default function ProfileHubScreen() {
       >
         {user ? (
           <>
-            {/* Player Identity Hero Card */}
-            <ArcadeCard style={styles.identityCard}>
-              <View style={styles.identityTop}>
+            {/* CLEAN HERO PLAYER CARD */}
+            <ArcadeCard style={styles.heroCard}>
+              <Pressable
+                style={styles.gearBtn}
+                onPress={() => {
+                  triggerHaptic('light');
+                  setSettingsOpen(true);
+                }}
+                accessibilityLabel="Open settings"
+              >
+                <Ionicons name="settings-outline" size={20} color={colors.textSecondary} />
+              </Pressable>
+
+              <Pressable
+                style={styles.heroAvatarWrap}
+                onPress={() => {
+                  triggerHaptic('light');
+                  setDisplayName(user.displayName || user.nickname || '');
+                  setAvatarId(user.avatarId || 'fox');
+                  setEditOpen(true);
+                }}
+              >
                 <AvatarBadge avatarId={user.avatarId} size="lg" isOnline />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.kickerLime}>PLAYER IDENTITY</Text>
-                  <Text style={styles.identityName}>
-                    {user.displayName || user.nickname}
-                  </Text>
-                  <Text style={styles.identitySub}>
-                    {user.isGuest ? 'Guest Session' : `@${user.username} · ${user.email}`}
-                  </Text>
+                <View style={styles.editBadge}>
+                  <Ionicons name="pencil" size={12} color="#101014" />
                 </View>
-                <ArcadeButton
-                  label="Sign Out"
-                  variant="secondary"
-                  size="sm"
-                  onPress={() => void signOut()}
-                />
-              </View>
+              </Pressable>
+
+              <Text style={styles.heroName} numberOfLines={1}>
+                {user.displayName || user.nickname}
+              </Text>
+
+              {user.isGuest ? (
+                <View style={styles.handlePill}>
+                  <Ionicons name="person-outline" size={12} color={colors.textSecondary} />
+                  <Text style={styles.handlePillText}>Guest Session</Text>
+                </View>
+              ) : (
+                <Pressable
+                  style={styles.handlePill}
+                  onPress={async () => {
+                    if (!user.username) return;
+                    await Clipboard.setStringAsync(`@${user.username}`);
+                    triggerHaptic('light');
+                    toast(`Copied @${user.username}`, 'success');
+                  }}
+                >
+                  <Text style={styles.handlePillText}>@{user.username}</Text>
+                  <Ionicons name="copy-outline" size={12} color={colors.lime} />
+                </Pressable>
+              )}
 
               {!user.isGuest && (
-                <>
-                  <View style={styles.statsRow}>
-                    <View style={styles.statBox}>
-                      <Text style={styles.statNum}>{user.gamesPlayed ?? 0}</Text>
-                      <Text style={styles.statLabel}>MATCHES</Text>
-                    </View>
-                    <View style={styles.statBox}>
-                      <Text style={[styles.statNum, { color: colors.orange }]}>
-                        {user.gamesWon ?? 0}
-                      </Text>
-                      <Text style={styles.statLabel}>WINS</Text>
-                    </View>
-                    <View style={styles.statBox}>
-                      <Text style={[styles.statNum, { color: colors.purple }]}>
-                        {user.totalScore ?? 0}
-                      </Text>
-                      <Text style={styles.statLabel}>SCORE</Text>
-                    </View>
+                <View style={styles.statsStrip}>
+                  <View style={styles.statCol}>
+                    <Text style={styles.statNum}>{user.gamesPlayed ?? 0}</Text>
+                    <Text style={styles.statLabel}>MATCHES</Text>
                   </View>
-
-                  <View style={styles.pushRow}>
-                    <ArcadeButton
-                      label={
-                        pushState === 'granted'
-                          ? 'Notifications On'
-                          : pushState === 'denied'
-                            ? 'Notifications Blocked'
-                            : 'Enable Notifications'
-                      }
-                      icon={
-                        <Ionicons
-                          name={
-                            pushState === 'granted'
-                              ? 'notifications'
-                              : 'notifications-outline'
-                          }
-                          size={16}
-                          color={
-                            pushState === 'granted' ? '#101014' : colors.orange
-                          }
-                        />
-                      }
-                      variant={pushState === 'granted' ? 'lime' : 'secondary'}
-                      size="sm"
-                      style={{ flex: 1 }}
-                      onPress={() => void handleEnablePush()}
-                    />
-                    {pushState === 'granted' && (
-                      <ArcadeButton
-                        label="Test"
-                        variant="secondary"
-                        size="sm"
-                        onPress={() => void handleTestPush()}
-                      />
-                    )}
+                  <View style={styles.statDivider} />
+                  <View style={styles.statCol}>
+                    <Text style={[styles.statNum, { color: colors.orange }]}>
+                      {user.gamesWon ?? 0}
+                    </Text>
+                    <Text style={styles.statLabel}>WINS</Text>
                   </View>
-                </>
+                  <View style={styles.statDivider} />
+                  <View style={styles.statCol}>
+                    <Text style={[styles.statNum, { color: colors.purple }]}>
+                      {user.totalScore ?? 0}
+                    </Text>
+                    <Text style={styles.statLabel}>SCORE</Text>
+                  </View>
+                </View>
               )}
             </ArcadeCard>
 
-            {/* 3-Tab Switcher (Profile / Friends / Invites) matching Website */}
-            <View style={styles.subTabs}>
-              <Pressable
-                style={[styles.subTab, subTab === 'profile' && styles.subTabActive]}
-                onPress={() => setSubTab('profile')}
-              >
-                <Text
-                  style={[
-                    styles.subTabText,
-                    subTab === 'profile' && styles.subTabTextActive,
-                  ]}
-                >
-                  Profile
+            {/* FOCUSED 2-TAB SOCIAL AREA */}
+            {user.isGuest ? (
+              <ArcadeCard style={{ gap: 10, alignItems: 'center' }}>
+                <Ionicons name="people-outline" size={28} color={colors.orange} />
+                <Text style={styles.cardTitle}>Friends &amp; Invites Locked</Text>
+                <Text style={[styles.cardSub, { textAlign: 'center' }]}>
+                  Sign out of Guest mode and sign in with Google or Email to add friends, receive push invites, and save your stats.
                 </Text>
-              </Pressable>
-
-              <Pressable
-                style={[styles.subTab, subTab === 'friends' && styles.subTabActive]}
-                onPress={() => setSubTab('friends')}
-              >
-                <Text
-                  style={[
-                    styles.subTabText,
-                    subTab === 'friends' && styles.subTabTextActive,
-                  ]}
-                >
-                  Friends {friends.length > 0 ? `(${friends.length})` : ''}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                style={[styles.subTab, subTab === 'invites' && styles.subTabActive]}
-                onPress={() => setSubTab('invites')}
-              >
-                <Text
-                  style={[
-                    styles.subTabText,
-                    subTab === 'invites' && styles.subTabTextActive,
-                  ]}
-                >
-                  Invites {invites.length > 0 ? `(${invites.length})` : ''}
-                </Text>
-              </Pressable>
-            </View>
-
-            {/* SUB-TAB 1: EDIT PROFILE */}
-            {subTab === 'profile' && (
-              <ArcadeCard style={{ gap: 12 }}>
-                <Text style={styles.cardTitle}>Customize Avatar &amp; Name</Text>
-
-                <Text style={styles.fieldLabel}>DISPLAY NAME</Text>
-                <TextInput
-                  value={displayName}
-                  onChangeText={setDisplayName}
-                  placeholder="Your nickname"
-                  placeholderTextColor={colors.textMuted}
-                  maxLength={24}
-                  style={styles.input}
-                />
-
-                <Text style={styles.fieldLabel}>SELECT AVATAR</Text>
-                <View style={styles.avatarGrid}>
-                  {AVATAR_PRESETS.map((av) => {
-                    const selected = avatarId === av.id;
-                    return (
-                      <Pressable
-                        key={av.id}
-                        style={[
-                          styles.avatarItem,
-                          selected && styles.avatarItemSelected,
-                        ]}
-                        onPress={() => {
-                          triggerHaptic('light');
-                          setAvatarId(av.id);
-                        }}
-                      >
-                        <Text style={{ fontSize: 22 }}>{av.emoji}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
                 <ArcadeButton
-                  label={busy ? 'Saving…' : 'Save Profile'}
-                  fullWidth
-                  onPress={handleSaveProfile}
+                  label="Sign Out of Guest"
+                  variant="primary"
+                  size="sm"
+                  onPress={() => void signOut()}
                 />
-
-                {!user.isGuest && (
+              </ArcadeCard>
+            ) : (
+              <>
+                <View style={styles.segmented}>
                   <Pressable
-                    style={styles.deleteLinkBtn}
+                    style={[
+                      styles.segTab,
+                      socialTab === 'friends' && styles.segTabActive,
+                    ]}
                     onPress={() => {
-                      Alert.alert(
-                        'Delete CHAOS Account?',
-                        'This permanently deletes your account, stats, and friend list. This cannot be undone.',
-                        [
-                          { text: 'Cancel', style: 'cancel' },
-                          {
-                            text: 'Delete Permanently',
-                            style: 'destructive',
-                            onPress: async () => {
-                              try {
-                                await deleteAccount();
-                                toast('Your account has been permanently deleted.', 'info');
-                              } catch (err) {
-                                toast(
-                                  err instanceof Error
-                                    ? err.message
-                                    : 'Failed to delete account',
-                                  'error'
-                                );
-                              }
-                            },
-                          },
-                        ]
-                      );
+                      triggerHaptic('light');
+                      setSocialTab('friends');
                     }}
                   >
-                    <Text style={styles.deleteLinkText}>Delete Account Permanently</Text>
+                    <Ionicons
+                      name="people"
+                      size={15}
+                      color={socialTab === 'friends' ? '#101014' : colors.textSecondary}
+                    />
+                    <Text
+                      style={[
+                        styles.segText,
+                        socialTab === 'friends' && styles.segTextActive,
+                      ]}
+                    >
+                      Friends{friendsBadge > 0 ? ` (${friendsBadge})` : ''}
+                    </Text>
                   </Pressable>
-                )}
-              </ArcadeCard>
-            )}
 
-            {/* SUB-TAB 2: FRIENDS SECTION */}
-            {subTab === 'friends' && (
-              user.isGuest ? (
-                <ArcadeCard style={{ gap: 10 }}>
-                  <Text style={styles.cardTitle}>Registered Account Required</Text>
-                  <Text style={styles.cardSub}>
-                    Sign out of Guest mode and create a free CHAOS account to add friends and send live room invites.
-                  </Text>
-                </ArcadeCard>
-              ) : (
-                <ArcadeCard style={{ gap: 13 }}>
-                  <View style={styles.rowBetween}>
-                    <Text style={styles.cardTitle}>Friends ({friends.length})</Text>
-                    {user.username && (
+                  <Pressable
+                    style={[
+                      styles.segTab,
+                      socialTab === 'invites' && styles.segTabActive,
+                    ]}
+                    onPress={() => {
+                      triggerHaptic('light');
+                      setSocialTab('invites');
+                    }}
+                  >
+                    <Ionicons
+                      name="mail"
+                      size={15}
+                      color={socialTab === 'invites' ? '#101014' : colors.textSecondary}
+                    />
+                    <Text
+                      style={[
+                        styles.segText,
+                        socialTab === 'invites' && styles.segTextActive,
+                      ]}
+                    >
+                      Invites{invites.length > 0 ? ` (${invites.length})` : ''}
+                    </Text>
+                  </Pressable>
+                </View>
+
+                {socialTab === 'friends' ? (
+                  <ArcadeCard style={{ gap: 12 }}>
+                    <View style={styles.searchRow}>
+                      <View style={styles.searchBox}>
+                        <Ionicons
+                          name="search"
+                          size={16}
+                          color={colors.textMuted}
+                          style={{ marginRight: 6 }}
+                        />
+                        <TextInput
+                          value={searchQuery}
+                          onChangeText={setSearchQuery}
+                          placeholder="Find @username or email…"
+                          placeholderTextColor={colors.textMuted}
+                          autoCapitalize="none"
+                          style={styles.searchInput}
+                        />
+                        {searchQuery.length > 0 && (
+                          <Pressable onPress={() => setSearchQuery('')}>
+                            <Ionicons name="close-circle" size={16} color={colors.textMuted} />
+                          </Pressable>
+                        )}
+                      </View>
                       <ArcadeButton
-                        label={`Copy @${user.username}`}
-                        variant="secondary"
+                        label="Add"
                         size="sm"
-                        onPress={async () => {
-                          await Clipboard.setStringAsync(`@${user.username}`);
-                          toast(`Copied @${user.username}`, 'success');
-                        }}
+                        disabled={searchQuery.trim().length < 2}
+                        onPress={() =>
+                          void sendFriendRequest({ query: searchQuery.trim() })
+                        }
                       />
-                    )}
-                  </View>
+                    </View>
 
-                  <View style={styles.searchAddRow}>
-                    <TextInput
-                      value={searchQuery}
-                      onChangeText={setSearchQuery}
-                      autoCapitalize="none"
-                      placeholder="Search @username, name, or email…"
-                      placeholderTextColor={colors.textMuted}
-                      style={[styles.input, { flex: 1 }]}
-                    />
-                    <ArcadeButton
-                      label="Add"
-                      size="sm"
-                      disabled={searchQuery.trim().length < 2}
-                      onPress={() =>
-                        void sendFriendRequest({ query: searchQuery.trim() })
-                      }
-                    />
-                  </View>
-
-                  {/* Live Search Results */}
-                  {searchResults.length > 0 && (
-                    <View style={{ gap: 8 }}>
-                      <Text style={styles.fieldLabel}>SEARCH RESULTS</Text>
-                      {searchResults.map((r) => (
-                        <View key={r.id} style={styles.friendRow}>
-                          <AvatarBadge
-                            avatarId={r.avatarId}
-                            size="sm"
-                            isOnline={r.isOnline}
-                          />
-                          <View style={{ flex: 1 }}>
-                            <Text style={styles.friendName}>{r.displayName}</Text>
-                            <Text style={styles.friendHandle}>@{r.username}</Text>
+                    {searchResults.length > 0 && (
+                      <View style={{ gap: 8 }}>
+                        <Text style={styles.sectionLabel}>SEARCH RESULTS</Text>
+                        {searchResults.map((r) => (
+                          <View key={r.id} style={styles.rowCard}>
+                            <AvatarBadge avatarId={r.avatarId} size="sm" isOnline={r.isOnline} />
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.rowTitle}>{r.displayName}</Text>
+                              <Text style={styles.rowSub}>@{r.username}</Text>
+                            </View>
+                            {r.relation === 'friend' ? (
+                              <Text style={styles.badgeLime}>Friends ✓</Text>
+                            ) : r.relation === 'outgoing' ? (
+                              <Text style={styles.badgeMuted}>Pending</Text>
+                            ) : r.relation === 'incoming' ? (
+                              <ArcadeButton
+                                label="Accept"
+                                size="sm"
+                                onPress={() => void respondRequest(r.id, 'accept')}
+                              />
+                            ) : (
+                              <ArcadeButton
+                                label="Add"
+                                variant="secondary"
+                                size="sm"
+                                onPress={() =>
+                                  void sendFriendRequest({ targetUserId: r.id })
+                                }
+                              />
+                            )}
                           </View>
-                          {r.relation === 'friend' ? (
-                            <Text style={styles.limeMeta}>Friends ✓</Text>
-                          ) : r.relation === 'outgoing' ? (
-                            <Text style={styles.mutedMeta}>Requested</Text>
-                          ) : r.relation === 'incoming' ? (
+                        ))}
+                      </View>
+                    )}
+
+                    {incoming.length > 0 && (
+                      <View style={{ gap: 8 }}>
+                        <Text style={[styles.sectionLabel, { color: colors.orange }]}>
+                          INCOMING REQUESTS ({incoming.length})
+                        </Text>
+                        {incoming.map((req) => (
+                          <View key={req.id} style={[styles.rowCard, styles.rowHighlight]}>
+                            <AvatarBadge avatarId={req.avatarId} size="sm" />
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.rowTitle}>{req.displayName}</Text>
+                              <Text style={styles.rowSub}>@{req.username}</Text>
+                            </View>
                             <ArcadeButton
                               label="Accept"
-                              variant="lime"
                               size="sm"
-                              onPress={() => void respondRequest(r.id, 'accept')}
+                              onPress={() => void respondRequest(req.id, 'accept')}
                             />
-                          ) : (
-                            <ArcadeButton
-                              label="+ Add"
-                              size="sm"
-                              onPress={() =>
-                                void sendFriendRequest({ targetUserId: r.id })
-                              }
-                            />
-                          )}
-                        </View>
-                      ))}
-                    </View>
-                  )}
+                            <Pressable
+                              onPress={() => void respondRequest(req.id, 'decline')}
+                              style={styles.iconHit}
+                            >
+                              <Ionicons name="close" size={18} color={colors.textMuted} />
+                            </Pressable>
+                          </View>
+                        ))}
+                      </View>
+                    )}
 
-                  {/* Incoming Requests */}
-                  {incoming.length > 0 && (
                     <View style={{ gap: 8 }}>
-                      <Text style={styles.fieldLabel}>
-                        INCOMING REQUESTS ({incoming.length})
+                      <Text style={styles.sectionLabel}>
+                        YOUR FRIENDS ({friends.length})
                       </Text>
-                      {incoming.map((req) => (
-                        <View key={req.id} style={styles.friendRow}>
-                          <AvatarBadge avatarId={req.avatarId} size="sm" />
+                      {friends.length === 0 ? (
+                        <Text style={styles.emptyText}>
+                          No friends added yet. Search a friend&apos;s @username above to team up!
+                        </Text>
+                      ) : (
+                        friends.map((fr) => (
+                          <View key={fr.id} style={styles.rowCard}>
+                            <AvatarBadge avatarId={fr.avatarId} size="sm" isOnline={fr.isOnline} />
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.rowTitle}>{fr.displayName}</Text>
+                              <Text style={styles.rowSub}>
+                                @{fr.username}
+                                {fr.isOnline ? ' · Online' : ''}
+                              </Text>
+                            </View>
+                            <Pressable
+                              onPress={() =>
+                                Alert.alert(
+                                  'Remove Friend?',
+                                  `Remove ${fr.displayName} from your friends list?`,
+                                  [
+                                    { text: 'Cancel', style: 'cancel' },
+                                    {
+                                      text: 'Remove',
+                                      style: 'destructive',
+                                      onPress: () => void removeFriend(fr.id),
+                                    },
+                                  ]
+                                )
+                              }
+                              style={styles.iconHit}
+                            >
+                              <Ionicons
+                                name="person-remove-outline"
+                                size={17}
+                                color={colors.textMuted}
+                              />
+                            </Pressable>
+                          </View>
+                        ))
+                      )}
+                    </View>
+
+                    {outgoing.length > 0 && (
+                      <View style={{ gap: 6, marginTop: 4 }}>
+                        <Text style={styles.sectionLabel}>
+                          SENT REQUESTS ({outgoing.length})
+                        </Text>
+                        {outgoing.map((req) => (
+                          <View key={req.id} style={styles.rowCard}>
+                            <AvatarBadge avatarId={req.avatarId} size="sm" />
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.rowTitle}>{req.displayName}</Text>
+                              <Text style={styles.rowSub}>@{req.username}</Text>
+                            </View>
+                            <Text style={styles.badgeMuted}>Requested</Text>
+                          </View>
+                        ))}
+                      </View>
+                    )}
+                  </ArcadeCard>
+                ) : (
+                  <ArcadeCard style={{ gap: 12 }}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.sectionLabel}>
+                        ROOM INVITES ({invites.length})
+                      </Text>
+                      <Pressable onPress={() => void loadSocial()}>
+                        <Text style={[styles.badgeLime, { fontSize: 12 }]}>Refresh</Text>
+                      </Pressable>
+                    </View>
+
+                    {invites.length === 0 ? (
+                      <Text style={styles.emptyText}>
+                        No active room invites right now. When a friend invites you, it will pop up here!
+                      </Text>
+                    ) : (
+                      invites.map((inv) => (
+                        <View key={inv.id} style={[styles.rowCard, styles.rowHighlight]}>
+                          <AvatarBadge avatarId={inv.hostAvatar} size="sm" isOnline />
                           <View style={{ flex: 1 }}>
-                            <Text style={styles.friendName}>{req.displayName}</Text>
-                            <Text style={styles.friendHandle}>@{req.username}</Text>
+                            <Text style={styles.rowTitle}>
+                              {inv.hostName} → {inv.roomName}
+                            </Text>
+                            <Text style={styles.rowSub}>
+                              {inv.gameName} · #{inv.roomCode}
+                            </Text>
                           </View>
                           <ArcadeButton
-                            label="Accept"
-                            variant="lime"
+                            label={joiningInviteId === inv.id ? '…' : 'Join'}
                             size="sm"
-                            onPress={() => void respondRequest(req.id, 'accept')}
+                            onPress={() => joinInvitedRoom(inv)}
                           />
                           <Pressable
-                            onPress={() => void respondRequest(req.id, 'decline')}
-                            style={{ padding: 6 }}
+                            onPress={() => void dismissInvite(inv.id)}
+                            style={styles.iconHit}
                           >
                             <Ionicons name="close" size={18} color={colors.textMuted} />
                           </Pressable>
                         </View>
-                      ))}
-                    </View>
-                  )}
-
-                  {/* Outgoing Requests */}
-                  {outgoing.length > 0 && (
-                    <View style={{ gap: 6 }}>
-                      <Text style={styles.fieldLabel}>
-                        SENT REQUESTS ({outgoing.length})
-                      </Text>
-                      {outgoing.map((o) => (
-                        <View key={o.id} style={styles.friendRow}>
-                          <AvatarBadge avatarId={o.avatarId} size="sm" />
-                          <View style={{ flex: 1 }}>
-                            <Text style={styles.friendName}>{o.displayName}</Text>
-                            <Text style={styles.friendHandle}>@{o.username}</Text>
-                          </View>
-                          <Text style={styles.mutedMeta}>Pending…</Text>
-                        </View>
-                      ))}
-                    </View>
-                  )}
-
-                  {/* Friends Roster */}
-                  {friends.length === 0 ? (
-                    <Text style={styles.cardSub}>
-                      No friends yet. Search above to build your game-night squad!
-                    </Text>
-                  ) : (
-                    friends.map((fr) => (
-                      <View key={fr.id} style={styles.friendRow}>
-                        <AvatarBadge
-                          avatarId={fr.avatarId}
-                          size="sm"
-                          isOnline={fr.isOnline}
-                        />
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.friendName}>{fr.displayName}</Text>
-                          <Text style={styles.friendHandle}>
-                            @{fr.username} · {fr.isOnline ? '🟢 Online' : 'Offline'}
-                          </Text>
-                        </View>
-                        {activeRoom && (
-                          <ArcadeButton
-                            label="Invite"
-                            size="sm"
-                            onPress={() => {
-                              getChaosSocket().emit(
-                                'room:invite:send',
-                                { targetUserId: fr.id },
-                                (res) => {
-                                  if (res?.ok) {
-                                    toast(`Invited ${fr.displayName}!`, 'success');
-                                  } else {
-                                    toast(res?.error || 'Invite failed', 'error');
-                                  }
-                                }
-                              );
-                            }}
-                          />
-                        )}
-                        <Pressable
-                          onPress={() => void removeFriend(fr.id)}
-                          hitSlop={8}
-                          style={{ padding: 6 }}
-                        >
-                          <Ionicons
-                            name="person-remove-outline"
-                            size={17}
-                            color={colors.textMuted}
-                          />
-                        </Pressable>
-                      </View>
-                    ))
-                  )}
-                </ArcadeCard>
-              )
-            )}
-
-            {/* SUB-TAB 3: INVITES SECTION */}
-            {subTab === 'invites' && (
-              <ArcadeCard style={{ gap: 12 }}>
-                <View style={styles.rowBetween}>
-                  <Text style={styles.cardTitle}>
-                    Room Invites ({invites.length})
-                  </Text>
-                  <ArcadeButton
-                    label="Refresh"
-                    variant="secondary"
-                    size="sm"
-                    onPress={() => void loadSocial()}
-                  />
-                </View>
-
-                {invites.length === 0 ? (
-                  <Text style={styles.cardSub}>
-                    No active room invites right now. When a friend invites you to a room, it will pop up here!
-                  </Text>
-                ) : (
-                  invites.map((inv) => (
-                    <View key={inv.id} style={styles.inviteRow}>
-                      <AvatarBadge avatarId={inv.hostAvatar} size="sm" isOnline />
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.friendName}>
-                          {inv.hostName} → {inv.roomName}
-                        </Text>
-                        <Text style={styles.friendHandle}>
-                          {inv.gameName} · Code {inv.roomCode}
-                        </Text>
-                      </View>
-                      <ArcadeButton
-                        label={joiningInviteId === inv.id ? '…' : 'Join'}
-                        size="sm"
-                        onPress={() => joinInvitedRoom(inv)}
-                      />
-                      <Pressable
-                        onPress={() => void dismissInvite(inv.id)}
-                        style={{ padding: 6 }}
-                      >
-                        <Ionicons name="close" size={18} color={colors.textMuted} />
-                      </Pressable>
-                    </View>
-                  ))
+                      ))
+                    )}
+                  </ArcadeCard>
                 )}
-              </ArcadeCard>
+              </>
             )}
           </>
         ) : (
           /* SIGNED OUT AUTH CARD */
-          <ArcadeCard style={{ gap: 12 }}>
-            <Text style={styles.kickerLime}>PLAYER ACCOUNT</Text>
-            <Text style={styles.cardTitle}>Sign In to CHAOS</Text>
+          <ArcadeCard style={{ gap: 14 }}>
+            <View style={styles.rowBetween}>
+              <View>
+                <Text style={styles.kickerLime}>PLAYER ACCOUNT</Text>
+                <Text style={styles.cardTitle}>Sign In to CHAOS</Text>
+              </View>
+              <Pressable
+                style={styles.gearInlineBtn}
+                onPress={() => {
+                  triggerHaptic('light');
+                  setSettingsOpen(true);
+                }}
+              >
+                <Ionicons name="settings-outline" size={20} color={colors.textSecondary} />
+              </Pressable>
+            </View>
+
             <Text style={styles.cardSub}>
-              Sign in to add friends, send instant room invites, and track career victories.
+              Save your stats, add friends, and get instant room invite notifications.
             </Text>
 
             <Pressable
@@ -862,32 +841,32 @@ export default function ProfileHubScreen() {
               onPress={() => void handleGoogleSignIn()}
               style={({ pressed }) => [
                 styles.googleBtn,
-                pressed && { opacity: 0.85, transform: [{ translateY: 1 }] },
+                pressed && { opacity: 0.88, transform: [{ translateY: 1 }] },
               ]}
             >
               <Ionicons name="logo-google" size={18} color="#101014" />
               <Text style={styles.googleBtnText}>
-                {googleBusy ? 'Connecting to Google...' : 'Continue with Google'}
+                {googleBusy ? 'Connecting to Google…' : 'Continue with Google'}
               </Text>
             </Pressable>
 
             <View style={styles.orDivider}>
               <View style={styles.orLine} />
-              <Text style={styles.orText}>OR USE EMAIL / GUEST</Text>
+              <Text style={styles.orText}>OR</Text>
               <View style={styles.orLine} />
             </View>
 
-            <View style={styles.subTabs}>
+            <View style={styles.segmented}>
               {(['login', 'register', 'guest'] as const).map((m) => (
                 <Pressable
                   key={m}
-                  style={[styles.subTab, authMode === m && styles.subTabActive]}
+                  style={[styles.segTab, authMode === m && styles.segTabActive]}
                   onPress={() => setAuthMode(m)}
                 >
                   <Text
                     style={[
-                      styles.subTabText,
-                      authMode === m && styles.subTabTextActive,
+                      styles.segText,
+                      authMode === m && styles.segTextActive,
                     ]}
                   >
                     {m === 'login' ? 'Sign In' : m === 'register' ? 'Register' : 'Guest'}
@@ -897,59 +876,47 @@ export default function ProfileHubScreen() {
             </View>
 
             {authMode !== 'guest' && (
-              <>
-                <Text style={styles.fieldLabel}>EMAIL</Text>
-                <TextInput
-                  value={email}
-                  onChangeText={setEmail}
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  placeholder="you@example.com"
-                  placeholderTextColor={colors.textMuted}
-                  style={styles.input}
-                />
-              </>
+              <TextInput
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                keyboardType="email-address"
+                placeholder="Email address"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
             )}
 
             {authMode === 'register' && (
-              <>
-                <Text style={styles.fieldLabel}>USERNAME</Text>
-                <TextInput
-                  value={username}
-                  onChangeText={setUsername}
-                  autoCapitalize="none"
-                  placeholder="chaos_legend"
-                  placeholderTextColor={colors.textMuted}
-                  style={styles.input}
-                />
-              </>
+              <TextInput
+                value={username}
+                onChangeText={setUsername}
+                autoCapitalize="none"
+                placeholder="Username (e.g. chaos_legend)"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
             )}
 
             {authMode !== 'login' && (
-              <>
-                <Text style={styles.fieldLabel}>DISPLAY NAME</Text>
-                <TextInput
-                  value={displayName}
-                  onChangeText={setDisplayName}
-                  placeholder="Your party nickname"
-                  placeholderTextColor={colors.textMuted}
-                  style={styles.input}
-                />
-              </>
+              <TextInput
+                value={displayName}
+                onChangeText={setDisplayName}
+                placeholder="Display name"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
             )}
 
             {authMode !== 'guest' && (
-              <>
-                <Text style={styles.fieldLabel}>PASSWORD</Text>
-                <TextInput
-                  value={password}
-                  onChangeText={setPassword}
-                  secureTextEntry
-                  placeholder="••••••••"
-                  placeholderTextColor={colors.textMuted}
-                  style={styles.input}
-                />
-              </>
+              <TextInput
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry
+                placeholder="Password"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
             )}
 
             <ArcadeButton
@@ -968,122 +935,353 @@ export default function ProfileHubScreen() {
             />
           </ArcadeCard>
         )}
-
-        {/* Preferences & Server Configuration */}
-        <ArcadeCard style={{ gap: 12 }}>
-          <Text style={styles.cardTitle}>Preferences &amp; Server</Text>
-
-          <View style={styles.switchRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.friendName}>Sound &amp; Voice Announcer</Text>
-              <Text style={styles.friendHandle}>
-                Arena TTS announcements &amp; tactile effects
-              </Text>
-            </View>
-            <Switch
-              value={soundEnabled}
-              onValueChange={toggleSound}
-              trackColor={{ false: colors.surfaceSecondary, true: colors.orange }}
-            />
-          </View>
-
-          <Text style={styles.fieldLabel}>CHAOS SERVER URL</Text>
-          <TextInput
-            value={customUrl}
-            onChangeText={setCustomUrl}
-            autoCapitalize="none"
-            placeholder="https://chaos-xagx.onrender.com"
-            placeholderTextColor={colors.textMuted}
-            style={styles.input}
-          />
-          {pingStatus ? <Text style={styles.friendHandle}>{pingStatus}</Text> : null}
-
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <ArcadeButton
-              label="Save & Test"
-              variant="secondary"
-              size="sm"
-              style={{ flex: 1 }}
-              onPress={handleServerSave}
-            />
-            <ArcadeButton
-              label="Reset Auto"
-              variant="ghost"
-              size="sm"
-              onPress={async () => {
-                await updateServerUrl(null);
-                setCustomUrl(useChaosStore.getState().serverUrl);
-                setPingStatus('Reset to default server');
-              }}
-            />
-          </View>
-
-          <ArcadeButton
-            label="Check for App Updates"
-            variant="secondary"
-            size="sm"
-            onPress={async () => {
-              if (__DEV__) {
-                toast('OTA update checks run in production builds.', 'info');
-                return;
-              }
-              try {
-                const check = await Updates.checkForUpdateAsync();
-                if (!check.isAvailable) {
-                  toast('You are on the latest version!', 'success');
-                  return;
-                }
-                toast('Downloading update…', 'info');
-                await Updates.fetchUpdateAsync();
-                Alert.alert(
-                  'Update Ready',
-                  'A new CHAOS update has been downloaded. Restart now to apply it?',
-                  [
-                    { text: 'Later', style: 'cancel' },
-                    { text: 'Restart Now', onPress: () => void Updates.reloadAsync() },
-                  ]
-                );
-              } catch {
-                toast('Could not check for updates right now.', 'error');
-              }
-            }}
-          />
-
-          <Pressable
-            style={styles.deleteLinkBtn}
-            onPress={() => void Linking.openURL('https://chaos.habib.ninja/privacy')}
-          >
-            <Text style={styles.privacyLinkText}>
-              Privacy Policy &amp; Account Deletion Info ↗
-            </Text>
-          </Pressable>
-        </ArcadeCard>
       </ScrollView>
+
+      {/* EDIT PROFILE MODAL */}
+      <Modal
+        visible={editOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEditOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.cardTitle}>Edit Profile</Text>
+              <Pressable onPress={() => setEditOpen(false)} style={styles.iconHit}>
+                <Ionicons name="close" size={22} color={colors.textSecondary} />
+              </Pressable>
+            </View>
+
+            <Text style={styles.sectionLabel}>DISPLAY NAME</Text>
+            <TextInput
+              value={displayName}
+              onChangeText={setDisplayName}
+              placeholder="Your nickname"
+              placeholderTextColor={colors.textMuted}
+              maxLength={24}
+              style={styles.input}
+            />
+
+            <Text style={styles.sectionLabel}>AVATAR</Text>
+            <View style={styles.avatarGrid}>
+              {AVATAR_PRESETS.map((av) => {
+                const selected = avatarId === av.id;
+                return (
+                  <Pressable
+                    key={av.id}
+                    style={[
+                      styles.avatarItem,
+                      selected && styles.avatarItemSelected,
+                    ]}
+                    onPress={() => {
+                      triggerHaptic('light');
+                      setAvatarId(av.id);
+                    }}
+                  >
+                    <Text style={{ fontSize: 22 }}>{av.emoji}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <ArcadeButton
+              label={busy ? 'Saving…' : 'Save Changes'}
+              fullWidth
+              onPress={handleSaveProfile}
+            />
+          </View>
+        </View>
+      </Modal>
+
+      {/* ORGANIZED SETTINGS MODAL */}
+      <Modal
+        visible={settingsOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSettingsOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { maxHeight: '86%' }]}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.cardTitle}>Settings</Text>
+              <Pressable onPress={() => setSettingsOpen(false)} style={styles.iconHit}>
+                <Ionicons name="close" size={22} color={colors.textSecondary} />
+              </Pressable>
+            </View>
+
+            <ScrollView contentContainerStyle={{ gap: 10 }}>
+              {/* Notifications Row */}
+              {user && !user.isGuest && (
+                <View style={styles.settingRow}>
+                  <Ionicons
+                    name={pushState === 'granted' ? 'notifications' : 'notifications-outline'}
+                    size={20}
+                    color={pushState === 'granted' ? colors.lime : colors.orange}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rowTitle}>Push Notifications</Text>
+                    <Text style={styles.rowSub}>
+                      {pushState === 'granted'
+                        ? 'Enabled for friend requests & invites'
+                        : pushState === 'denied'
+                          ? 'Blocked in Android settings'
+                          : 'Tap Enable to turn on alerts'}
+                    </Text>
+                  </View>
+                  {pushState === 'granted' ? (
+                    <ArcadeButton
+                      label="Test"
+                      variant="secondary"
+                      size="sm"
+                      onPress={() => void handleTestPush()}
+                    />
+                  ) : (
+                    <ArcadeButton
+                      label="Enable"
+                      variant="primary"
+                      size="sm"
+                      onPress={() => void handleEnablePush()}
+                    />
+                  )}
+                </View>
+              )}
+
+              {/* Sound & Voice Toggle */}
+              <View style={styles.settingRow}>
+                <Ionicons
+                  name={soundEnabled ? 'volume-high-outline' : 'volume-mute-outline'}
+                  size={20}
+                  color={colors.orange}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowTitle}>Sound &amp; Voice</Text>
+                  <Text style={styles.rowSub}>Game audio effects &amp; announcer</Text>
+                </View>
+                <Switch
+                  value={soundEnabled}
+                  onValueChange={toggleSound}
+                  trackColor={{ false: colors.surfaceSecondary, true: colors.orange }}
+                />
+              </View>
+
+              {/* App Updates */}
+              <Pressable
+                style={styles.settingRow}
+                onPress={() => void handleCheckUpdates()}
+              >
+                <Ionicons name="cloud-download-outline" size={20} color={colors.lime} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowTitle}>Check for App Updates</Text>
+                  <Text style={styles.rowSub}>Install the latest CHAOS update</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+              </Pressable>
+
+              {/* Privacy Policy */}
+              <Pressable
+                style={styles.settingRow}
+                onPress={() => void Linking.openURL('https://chaos.habib.ninja/privacy')}
+              >
+                <Ionicons name="shield-checkmark-outline" size={20} color={colors.purple} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowTitle}>Privacy Policy</Text>
+                  <Text style={styles.rowSub}>chaos.habib.ninja/privacy</Text>
+                </View>
+                <Ionicons name="open-outline" size={16} color={colors.textMuted} />
+              </Pressable>
+
+              {/* Collapsible Advanced Server Section */}
+              <Pressable
+                style={styles.settingRow}
+                onPress={() => setAdvancedOpen((o) => !o)}
+              >
+                <Ionicons name="server-outline" size={20} color={colors.textSecondary} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowTitle}>Advanced Connection</Text>
+                  <Text style={styles.rowSub}>
+                    {backendKind === 'cloudflare'
+                      ? 'Backup: Cloudflare Edge'
+                      : 'Primary: Render'}
+                  </Text>
+                </View>
+                <Ionicons
+                  name={advancedOpen ? 'chevron-up' : 'chevron-down'}
+                  size={18}
+                  color={colors.textMuted}
+                />
+              </Pressable>
+
+              {advancedOpen && (
+                <View style={styles.advancedBox}>
+                  <Text style={styles.sectionLabel}>CUSTOM SERVER URL</Text>
+                  <TextInput
+                    value={customUrl}
+                    onChangeText={setCustomUrl}
+                    autoCapitalize="none"
+                    placeholder="https://chaos-xagx.onrender.com"
+                    placeholderTextColor={colors.textMuted}
+                    style={styles.input}
+                  />
+                  {pingStatus ? <Text style={styles.rowSub}>{pingStatus}</Text> : null}
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <ArcadeButton
+                      label="Save & Test"
+                      variant="secondary"
+                      size="sm"
+                      style={{ flex: 1 }}
+                      onPress={handleServerSave}
+                    />
+                    <ArcadeButton
+                      label="Reset Auto"
+                      variant="ghost"
+                      size="sm"
+                      onPress={async () => {
+                        await updateServerUrl(null);
+                        setCustomUrl(useChaosStore.getState().serverUrl);
+                        setPingStatus('Reset to default auto failover');
+                      }}
+                    />
+                  </View>
+                </View>
+              )}
+
+              {/* Account Actions */}
+              {user && (
+                <View style={styles.accountActions}>
+                  <ArcadeButton
+                    label="Sign Out"
+                    variant="secondary"
+                    fullWidth
+                    onPress={() => {
+                      setSettingsOpen(false);
+                      void signOut();
+                    }}
+                  />
+                  {!user.isGuest && (
+                    <Pressable
+                      style={styles.deleteBtn}
+                      onPress={handleDeleteAccount}
+                    >
+                      <Ionicons name="trash-outline" size={14} color={colors.error} />
+                      <Text style={styles.deleteText}>Delete Account Permanently</Text>
+                    </Pressable>
+                  )}
+                </View>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 15, gap: 14, paddingBottom: 36 },
-  identityCard: { gap: 12 },
-  identityTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  kickerLime: { color: colors.lime, fontSize: 10, fontWeight: '900', letterSpacing: 1.2 },
-  identityName: { color: colors.text, fontSize: 20, fontWeight: '900' },
-  identitySub: { color: colors.textSecondary, fontSize: 12, marginTop: 1 },
-  statsRow: { flexDirection: 'row', gap: 8 },
-  statBox: {
-    flex: 1,
-    backgroundColor: '#15151B',
-    borderRadius: 12,
-    padding: 10,
+  content: { padding: 14, gap: 14, paddingBottom: 38 },
+
+  // Hero Player Card
+  heroCard: {
     alignItems: 'center',
+    paddingVertical: 20,
+    gap: 8,
+    position: 'relative',
+  },
+  gearBtn: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: '#22212A',
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gearInlineBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: '#22212A',
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroAvatarWrap: {
+    position: 'relative',
+  },
+  editBadge: {
+    position: 'absolute',
+    bottom: -2,
+    right: -2,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: colors.orange,
+    borderWidth: 2,
+    borderColor: '#19191F',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroName: {
+    color: colors.text,
+    fontSize: 22,
+    fontWeight: '900',
+    marginTop: 2,
+  },
+  handlePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: '#15151B',
     borderWidth: 1,
     borderColor: colors.border,
   },
-  statNum: { color: colors.lime, fontSize: 18, fontWeight: '900' },
-  statLabel: { color: colors.textMuted, fontSize: 9.5, fontWeight: '900', marginTop: 2 },
-  subTabs: {
+  handlePillText: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  statsStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
+    marginTop: 8,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  statCol: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  statDivider: {
+    width: 1,
+    height: 28,
+    backgroundColor: colors.border,
+  },
+  statNum: {
+    color: colors.lime,
+    fontSize: 20,
+    fontWeight: '900',
+  },
+  statLabel: {
+    color: colors.textMuted,
+    fontSize: 9.5,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+    marginTop: 2,
+  },
+
+  // Segmented Social Tabs
+  segmented: {
     flexDirection: 'row',
     backgroundColor: '#15151B',
     borderRadius: 13,
@@ -1092,57 +1290,57 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.border,
   },
-  subTab: {
+  segTab: {
     flex: 1,
-    paddingVertical: 9,
-    borderRadius: 10,
-    alignItems: 'center',
-  },
-  subTabActive: { backgroundColor: colors.orange },
-  subTabText: { color: colors.textSecondary, fontSize: 12.5, fontWeight: '800' },
-  subTabTextActive: { color: '#101014', fontWeight: '900' },
-  cardTitle: { color: colors.text, fontSize: 18, fontWeight: '900' },
-  cardSub: { color: colors.textSecondary, fontSize: 13, lineHeight: 18 },
-  fieldLabel: {
-    color: colors.textMuted,
-    fontSize: 10.5,
-    fontWeight: '900',
-    letterSpacing: 1,
-    marginBottom: -4,
-  },
-  input: {
-    backgroundColor: '#131318',
-    color: colors.text,
-    paddingHorizontal: 13,
-    paddingVertical: 11,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.12)',
-    fontSize: 14,
-  },
-  avatarGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  avatarItem: {
-    width: '22.8%',
-    height: 46,
-    borderRadius: 11,
-    backgroundColor: '#15151B',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: colors.border,
-  },
-  avatarItemSelected: {
-    borderColor: colors.orange,
-    backgroundColor: 'rgba(255,101,72,0.16)',
-  },
-  rowBetween: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+  segTabActive: {
+    backgroundColor: colors.orange,
+  },
+  segText: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  segTextActive: {
+    color: '#101014',
+    fontWeight: '900',
+  },
+
+  // Social Cards
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
   },
-  searchAddRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  friendRow: {
+  searchBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#131318',
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.12)',
+    paddingHorizontal: 11,
+  },
+  searchInput: {
+    flex: 1,
+    color: colors.text,
+    fontSize: 13.5,
+    paddingVertical: 10,
+  },
+  sectionLabel: {
+    color: colors.textMuted,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 1,
+  },
+  rowCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -1152,33 +1350,71 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  inviteRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 11,
-    borderRadius: 12,
-    backgroundColor: '#15151B',
-    borderWidth: 1.5,
+  rowHighlight: {
     borderColor: 'rgba(255,101,72,0.45)',
   },
-  friendName: { color: colors.text, fontSize: 14, fontWeight: '800' },
-  friendHandle: { color: colors.textSecondary, fontSize: 11.5, marginTop: 1 },
-  limeMeta: { color: colors.lime, fontSize: 12, fontWeight: '800' },
-  mutedMeta: { color: colors.textMuted, fontSize: 12, fontWeight: '700' },
-  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  deleteLinkBtn: { paddingVertical: 6, alignItems: 'center' },
-  deleteLinkText: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: '700',
-    textDecorationLine: 'underline',
+  rowTitle: {
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '800',
   },
-  privacyLinkText: { color: colors.purple, fontSize: 12, fontWeight: '800' },
-  pushRow: {
+  rowSub: {
+    color: colors.textSecondary,
+    fontSize: 11.5,
+    marginTop: 1,
+  },
+  badgeLime: {
+    color: colors.lime,
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  badgeMuted: {
+    color: colors.textMuted,
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  emptyText: {
+    color: colors.textSecondary,
+    fontSize: 12.5,
+    lineHeight: 18,
+    paddingVertical: 4,
+  },
+  iconHit: {
+    padding: 6,
+  },
+  rowBetween: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 8,
+  },
+
+  // Auth Card
+  kickerLime: {
+    color: colors.lime,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 1.2,
+  },
+  cardTitle: {
+    color: colors.text,
+    fontSize: 18,
+    fontWeight: '900',
+  },
+  cardSub: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  input: {
+    backgroundColor: '#131318',
+    color: colors.text,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.12)',
+    fontSize: 14,
   },
   googleBtn: {
     backgroundColor: '#FFFFFF',
@@ -1201,7 +1437,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginVertical: 2,
   },
   orLine: {
     flex: 1,
@@ -1212,6 +1447,81 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: 10,
     fontWeight: '900',
-    letterSpacing: 0.8,
+    letterSpacing: 1,
+  },
+
+  // Modals
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(8,8,12,0.82)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 18,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 400,
+    backgroundColor: '#191921',
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    padding: 18,
+    gap: 12,
+  },
+  avatarGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  avatarItem: {
+    width: '22.8%',
+    height: 46,
+    borderRadius: 11,
+    backgroundColor: '#131318',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: colors.border,
+  },
+  avatarItemSelected: {
+    borderColor: colors.orange,
+    backgroundColor: 'rgba(255,101,72,0.16)',
+  },
+  settingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: 13,
+    backgroundColor: '#14141A',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  advancedBox: {
+    padding: 12,
+    borderRadius: 13,
+    backgroundColor: '#111116',
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 10,
+  },
+  accountActions: {
+    marginTop: 8,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    gap: 10,
+  },
+  deleteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+  },
+  deleteText: {
+    color: colors.error,
+    fontSize: 12,
+    fontWeight: '800',
   },
 });
