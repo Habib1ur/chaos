@@ -9,9 +9,11 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import type { WinCelebrationEvent } from '@chaos/shared';
+import { getWinnerLineFromBanner, type WinCelebrationEvent } from '@chaos/shared';
 import { AvatarBadge } from '../AvatarBadge';
 import { chaosSound } from '../../lib/sound';
+import { speakAnnouncement } from '../../lib/feedback';
+import { useChaosStore } from '../../stores/useChaosStore';
 import { colors } from '../../theme/colors';
 
 const PALETTE = ['#FF6548', '#9B72FF', '#C5F36A', '#F4BD68', '#F5F0E8', '#38BDF8'];
@@ -73,6 +75,11 @@ export function VictoryCelebration({ event }: { event: WinCelebrationEvent | nul
     setActiveEvent(event);
 
     chaosSound.crown();
+    const soundEnabled = useChaosStore.getState().soundEnabled;
+    speakAnnouncement(
+      getWinnerLineFromBanner(event.headline, event.subtitle, event.kind),
+      soundEnabled
+    );
     if (Platform.OS !== 'web') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       const h2 = setTimeout(() => {

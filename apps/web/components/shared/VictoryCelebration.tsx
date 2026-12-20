@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Crown, Sparkles, Trophy } from 'lucide-react';
-import type { WinCelebrationEvent } from '@chaos/shared';
+import { getWinnerLineFromBanner, type WinCelebrationEvent } from '@chaos/shared';
 import { chaosSound } from '@/lib/sound';
+import { announceMoment } from '@/lib/announcer';
 import { AvatarBadge } from './AvatarBadge';
 
 const COLORS = ['#FF6548', '#9B72FF', '#C5F36A', '#F4BD68', '#F5F0E8', '#38BDF8'];
@@ -32,6 +33,9 @@ export function VictoryCelebration({ event }: { event: WinCelebrationEvent | nul
     lastKeyRef.current = event.key;
     setVisible(true);
     chaosSound.victory();
+    if (event.kind === 'round') {
+      announceMoment(getWinnerLineFromBanner(event.headline, event.subtitle, event.kind), false, 1.08, 1.12);
+    }
 
     const hideTimer = window.setTimeout(() => {
       setVisible(false);

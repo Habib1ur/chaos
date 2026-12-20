@@ -1,6 +1,13 @@
 'use client';
 
-import type { GameResultSummary } from '@chaos/shared';
+import {
+  getArenaEntryLine,
+  getDrawLine,
+  getGameStartLine,
+  getRoundWinLine,
+  getWinnerLine,
+  type GameResultSummary,
+} from '@chaos/shared';
 import { useChaosStore } from '@/stores/useChaosStore';
 import { chaosSound } from './sound';
 
@@ -9,6 +16,7 @@ interface QueuedAnnouncement {
   stinger?: 'arena' | 'hype' | 'none';
   kind?: 'entry' | 'moment' | 'winner';
   rate?: number;
+  pitch?: number;
 }
 
 const MAX_PENDING_ENTRIES = 4;
@@ -128,8 +136,12 @@ function processNext() {
     const voice = resolveFastVoice();
     if (voice) utterance.voice = voice;
     utterance.lang = voice?.lang || 'en-US';
-    utterance.pitch = 1.1;
-    utterance.rate = next.rate ?? 1.18;
+    utterance.pitch =
+      next.pitch ??
+      (next.kind === 'winner' ? 1.14 : next.kind === 'entry' ? 1.08 : 1.04);
+    utterance.rate =
+      next.rate ??
+      (next.kind === 'winner' ? 1.08 : next.kind === 'entry' ? 1.14 : 1.08);
     utterance.volume = 1.0;
 
     utterance.onend = finishAndAdvance;
@@ -172,13 +184,45 @@ export function announceArenaEntry(nickname: string) {
   const clean = nickname.trim();
   if (!clean) return;
   enqueueAnnouncement({
-    text: `${clean} entered the arena`,
+    text: getArenaEntryLine(clean),
     stinger: 'arena',
     kind: 'entry',
   });
 }
 
-export function announceMoment(text: string, withStinger = true, rate?: number) {
+export function announceGameStart(gameName: string) {
+  const clean = gameName.trim();
+  if (!clean) return;
+  enqueueAnnouncement({
+    text: getGameStartLine(clean),
+    stinger: 'hype',
+    kind: 'moment',
+    pitch: 1.08,
+    rate: 1.1,
+  });
+}
+
+export function announceRoundWin(winnerName: string, subtitle?: string) {
+  enqueueAnnouncement({
+    text: getRoundWinLine(winnerName, subtitle),
+    stinger: 'hype',
+    kind: 'winner',
+    pitch: 1.12,
+    rate: 1.08,
+  });
+}
+
+export function announceDraw() {
+  enqueueAnnouncement({
+    text: getDrawLine(),
+    stinger: 'none',
+    kind: 'moment',
+    pitch: 0.98,
+    rate: 1.02,
+  });
+}
+
+export function announceMoment(text: string, withStinger = true, rate?: number, pitch?: number) {
   const clean = text.trim();
   if (!clean) return;
   enqueueAnnouncement({
@@ -186,30 +230,16 @@ export function announceMoment(text: string, withStinger = true, rate?: number) 
     stinger: withStinger ? 'hype' : 'none',
     kind: 'moment',
     rate,
+    pitch,
   });
 }
 
 export function announceWinner(results: GameResultSummary) {
-  const champ = results.rankings[0];
-  const topHighlight = results.highlights[0]?.title;
-
-  if (results.gameId === 'imposter' && topHighlight) {
-    const mvpPart = champ ? ` ${champ.nickname} takes MVP with ${champ.score} points!` : '';
-    enqueueAnnouncement({
-      text: `What a match! ${topHighlight}${mvpPart}`,
-      stinger: 'hype',
-      kind: 'winner',
-    });
-    return;
-  }
-
-  if (champ) {
-    enqueueAnnouncement({
-      text: `Boom! ${champ.nickname} takes the crown in ${results.gameName} with ${champ.score} points!`,
-      stinger: 'hype',
-      kind: 'winner',
-    });
-  }
+  enqueueAnnouncement({
+    text: getWinnerLine(results),
+    stinger: 'hype',
+    kind: 'winner',
+  });
 }
 
 export function clearAnnouncer() {
