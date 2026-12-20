@@ -249,7 +249,7 @@ export function DoodlCanvas({
       <div
         ref={containerRef}
         className={`relative w-full rounded-xl overflow-hidden border-2 border-arcade-border bg-white shadow-lg ${
-          isFullscreen ? 'h-[68vh]' : 'aspect-[16/10]'
+          isFullscreen ? 'h-[72vh]' : 'aspect-[4/4.2] min-h-[340px] sm:min-h-0 sm:aspect-[16/10]'
         }`}
       >
         <canvas

@@ -107,8 +107,8 @@ export function DoodlView({ room, state, priv, playerId, isHost }: Props) {
   const { width, height } = useWindowDimensions();
 
   const [fullscreen, setFullscreen] = useState(false);
-  const canvasW = fullscreen ? Math.min(width - 16, 680) : Math.min(width - 30, 440);
-  const canvasH = Math.round((canvasW * 10) / 16);
+  const canvasW = fullscreen ? Math.min(width - 16, 680) : Math.min(width - 22, 480);
+  const canvasH = Math.round(canvasW * (fullscreen ? 0.92 : 1.02));
 
   const isDrawer = state.currentDrawerId === playerId;
   const canDraw = isDrawer && state.phase === 'DRAWING';
