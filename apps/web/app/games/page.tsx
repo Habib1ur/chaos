@@ -141,9 +141,9 @@ export default function GamesPage() {
                     setSelectedGame(game);
                   }
                 }}
-                className="arcade-card arcade-card-interactive aspect-square flex flex-col justify-between cursor-pointer text-left overflow-hidden relative group"
+                className="arcade-card arcade-card-interactive aspect-[4/4.35] sm:aspect-square flex flex-col justify-between cursor-pointer text-left overflow-hidden relative group"
               >
-                <div className="relative h-[46%] sm:h-[52%] w-full overflow-hidden shrink-0">
+                <div className="relative h-[52%] w-full overflow-hidden shrink-0">
                   <GameArtwork gameId={game.id} />
                   <button
                     type="button"
@@ -161,10 +161,10 @@ export default function GamesPage() {
 
                 <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between gap-1 min-h-0">
                   <div className="min-w-0">
-                    <h2 className="font-display font-bold text-[13px] sm:text-[15px] text-arcade-text truncate group-hover:text-arcade-orange transition-colors leading-tight">
+                    <h2 className="font-display font-bold text-sm sm:text-[15px] text-arcade-text truncate group-hover:text-arcade-orange transition-colors leading-tight">
                       {game.name}
                     </h2>
-                    <p className="text-[10.5px] sm:text-[11px] text-arcade-text-secondary truncate mt-0.5 leading-tight">
+                    <p className="text-[11px] text-arcade-text-secondary truncate mt-0.5 leading-tight">
                       {game.tagline}
                     </p>
                   </div>
@@ -179,7 +179,7 @@ export default function GamesPage() {
                     <Link
                       href={`/room/create?game=${game.id}`}
                       onClick={(e) => e.stopPropagation()}
-                      className="inline-flex items-center justify-center bg-arcade-orange text-[#101014] font-display font-extrabold text-[10px] sm:text-xs px-2.5 sm:px-3 py-1 rounded-lg hover:brightness-110 active:scale-95 transition-all shrink-0 leading-none"
+                      className="arcade-btn-primary text-xs px-3.5 py-2 shrink-0"
                     >
                       Play
                     </Link>
