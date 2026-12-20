@@ -10,6 +10,7 @@ export const GAME_IDS = [
   'dots-and-boxes',
   'chess',
   'rock-paper-scissors',
+  'memory-match',
   'most-likely-to',
   'never-have-i-ever',
   'would-you-rather',
@@ -233,6 +234,19 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     estimatedMinutes: '1–4 min',
     featured: true,
     badge: 'Quick 1v1',
+  },
+  {
+    id: 'memory-match',
+    name: 'Memory Match',
+    tagline: 'Flip pairs. Remember everything.',
+    description:
+      '4×4 neon card-matching battle for 2–4 players! Find matching pairs to earn points and chain bonus turns, or out-memorize AI bots.',
+    categories: ['featured', 'party', 'social', 'quick'],
+    minPlayers: 2,
+    maxPlayers: 4,
+    estimatedMinutes: '3–7 min',
+    featured: true,
+    badge: 'Memory 2–4p',
   },
   {
     id: 'most-likely-to',

@@ -37,6 +37,7 @@ import {
   type DotsAndBoxesState,
   type ChessState,
   type RockPaperScissorsState,
+  type MemoryMatchState,
   type UnoState,
 } from '@chaos/shared';
 import { roomSessionKey, useChaosStore } from '../../stores/useChaosStore';
@@ -65,6 +66,7 @@ import { TicTacToeView } from '../../components/games/TicTacToeView';
 import { DotsAndBoxesView } from '../../components/games/DotsAndBoxesView';
 import { ChessView } from '../../components/games/ChessView';
 import { RpsView } from '../../components/games/RpsView';
+import { MemoryView } from '../../components/games/MemoryView';
 import { colors } from '../../theme/colors';
 import {
   speakAnnouncement,
@@ -475,6 +477,14 @@ export default function RoomScreen() {
             state={gameState as RockPaperScissorsState}
             playerId={playerId}
             isHost={isHost}
+          />
+        );
+      case 'memory-match':
+        return (
+          <MemoryView
+            room={room}
+            state={gameState as MemoryMatchState}
+            playerId={playerId}
           />
         );
       default:

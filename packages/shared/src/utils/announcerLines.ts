@@ -131,6 +131,10 @@ const GAME_WINNER_TEMPLATES: Partial<Record<GameId, readonly string[]>> = {
     'Mind reader! {name} wins Rock Paper Scissors with {score} points!',
     'Clutched the showdown! {name} takes it with {score} points!',
   ],
+  'memory-match': [
+    'Photographic memory! {name} wins Memory Match with {score} points!',
+    'Unbelievable recall! {name} matched their way to victory with {score} points!',
+  ],
 };
 
 export function getWinnerLine(results: GameResultSummary): string {

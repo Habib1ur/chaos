@@ -82,6 +82,13 @@ export const ART_STYLES: Record<GameId, ArtStyle> = {
     emoji: '✌️',
     tag: 'QUICK 1V1',
   },
+  'memory-match': {
+    bg: '#162126',
+    accent: '#C5F36A',
+    secondary: '#8354F5',
+    emoji: '🧠',
+    tag: 'MEMORY 2–4P',
+  },
   'truth-dare': {
     bg: '#26181A',
     accent: '#FF6548',

@@ -645,6 +645,27 @@ export interface RockPaperScissorsState {
   lastActionText: string;
 }
 
+export interface MemoryCardView {
+  index: number;
+  /** Null when face-down (anti-cheat: symbol hidden until flipped or matched) */
+  symbol: string | null;
+  matchedBy: string | null;
+  isFlipped: boolean;
+}
+
+export interface MemoryMatchState {
+  gameId: 'memory-match';
+  phase: 'playing' | 'mismatch' | 'finished';
+  turnOrder: string[];
+  activePlayerId: string;
+  playerColors: Record<string, string>;
+  cards: MemoryCardView[]; // 16 cards (4x4 = 8 pairs)
+  flippedIndices: number[];
+  pairCounts: Record<string, number>;
+  winnerId: string | null;
+  lastActionText: string;
+}
+
 export type ActiveGameState =
   | TruthDareState
   | KingsGameState
@@ -657,7 +678,8 @@ export type ActiveGameState =
   | TicTacToeState
   | DotsAndBoxesState
   | ChessState
-  | RockPaperScissorsState;
+  | RockPaperScissorsState
+  | MemoryMatchState;
 
 export interface GameResultSummary {
   gameId: GameId;

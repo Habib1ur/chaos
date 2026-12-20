@@ -20,6 +20,7 @@ import { TicTacToeEngine } from '../games/tic-tac-toe/ticTacToeEngine';
 import { DotsAndBoxesEngine } from '../games/dots-and-boxes/dotsAndBoxesEngine';
 import { ChessEngine } from '../games/chess/chessEngine';
 import { RpsEngine } from '../games/rock-paper-scissors/rpsEngine';
+import { MemoryMatchEngine } from '../games/memory-match/memoryEngine';
 import { DoodlEngine } from '../games/doodl/doodlEngine';
 import { UnoEngine } from '../games/uno/unoEngine';
 import { clearBotTimers, scheduleBotTurn } from '../games/botRunner';
@@ -73,6 +74,8 @@ export function createEngineForGame(gameId: GameId, imposterUsedWords: string[] 
       return new ChessEngine();
     case 'rock-paper-scissors':
       return new RpsEngine();
+    case 'memory-match':
+      return new MemoryMatchEngine();
     default:
       return new PartyGamesEngine(gameId);
   }

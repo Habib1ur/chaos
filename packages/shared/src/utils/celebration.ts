@@ -83,6 +83,18 @@ export function detectWinFromGameState(
     return null;
   }
 
+  // Memory Match
+  if (state.gameId === 'memory-match' && 'pairCounts' in state && state.phase === 'finished' && state.winnerId) {
+    const count = state.pairCounts[state.winnerId] ?? 0;
+    return {
+      key: `mem:${state.winnerId}:${count}`,
+      headline: `${nameOf(state.winnerId)} Wins!`,
+      subtitle: `Memory Match · ${count} pairs`,
+      avatarId: avatarOf(state.winnerId),
+      kind: 'match',
+    };
+  }
+
   // Ludo
   if (state.gameId === 'ludo' && 'turnOrder' in state && state.phase === 'finished' && state.winnerId) {
     return {

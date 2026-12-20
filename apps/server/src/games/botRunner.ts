@@ -231,6 +231,18 @@ function runBotStep(
     return;
   }
 
+  // 0.9 MEMORY MATCH
+  if (state.gameId === 'memory-match' && 'pairCounts' in state) {
+    if (state.phase !== 'playing') return;
+    if (!botSet.has(state.activePlayerId)) return;
+    const hidden = state.cards
+      .filter((c) => !c.isFlipped && c.matchedBy === null)
+      .map((c) => c.index);
+    if (hidden.length === 0) return;
+    engine.handleAction(ctx, state.activePlayerId, 'flip', { index: pickRandom(hidden) });
+    return;
+  }
+
   // 1. LUDO
   if (state.gameId === 'ludo' && 'turnOrder' in state) {
     if (state.phase === 'finished') return;
