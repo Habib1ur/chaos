@@ -53,14 +53,33 @@ export default {
     }
 
     if (p === '/health/db') {
+      let dbStatus = 'do-sqlite';
+      let ok = true;
+      if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
+        try {
+          const base = env.SUPABASE_URL.replace(/\/+$/, '');
+          const sbRes = await fetch(`${base}/rest/v1/User?select=id&limit=1`, {
+            method: 'GET',
+            headers: {
+              apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+              Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+            },
+          });
+          ok = sbRes.ok;
+          dbStatus = sbRes.ok ? 'supabase-connected' : `supabase-error-${sbRes.status}`;
+        } catch {
+          ok = false;
+          dbStatus = 'supabase-unreachable';
+        }
+      }
       return withCors(
         new Response(
           JSON.stringify({
-            ok: true,
-            db: 'do-sqlite',
+            ok,
+            db: dbStatus,
             timestamp: new Date().toISOString(),
           }),
-          { headers: { 'Content-Type': 'application/json' } }
+          { status: ok ? 200 : 503, headers: { 'Content-Type': 'application/json' } }
         ),
         cors
       );
