@@ -13,12 +13,29 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
   const reactions = useChaosStore((s) => s.reactions);
   const socket = getChaosSocket();
   const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [kbOffset, setKbOffset] = useState(0);
 
   useEffect(() => {
     if (listRef.current) {
       listRef.current.scrollTop = listRef.current.scrollHeight;
     }
   }, [chatMessages.length]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.visualViewport) return;
+    const vv = window.visualViewport;
+    const update = () => {
+      const diff = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      setKbOffset(diff > 100 ? diff : 0);
+    };
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    return () => {
+      vv.removeEventListener('resize', update);
+      vv.removeEventListener('scroll', update);
+    };
+  }, []);
 
   const sendMessage = (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,7 +55,10 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
   };
 
   return (
-    <div className="arcade-card p-4 flex flex-col h-[460px] lg:h-auto lg:flex-1 lg:min-h-0 overflow-hidden">
+    <div
+      className="arcade-card p-4 flex flex-col h-[460px] lg:h-auto lg:flex-1 lg:min-h-0 overflow-hidden transition-[margin] duration-150"
+      style={kbOffset > 0 ? { marginBottom: kbOffset } : undefined}
+    >
       <div className="flex items-center justify-between pb-2.5 border-b border-arcade-divider shrink-0">
         <h3 className="font-display font-bold text-sm text-arcade-text">Room Chat</h3>
         {reactions.length > 0 && (
@@ -106,11 +126,20 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
             Chat message
           </label>
           <input
+            ref={inputRef}
             id="room-chat-input"
             name="chatMessage"
             type="text"
             maxLength={300}
             value={text}
+            onFocus={() => {
+              setTimeout(() => {
+                inputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                if (listRef.current) {
+                  listRef.current.scrollTop = listRef.current.scrollHeight;
+                }
+              }, 160);
+            }}
             onChange={(e) => {
               setText(e.target.value);
               if (sendError) setSendError(null);

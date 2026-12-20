@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -346,6 +347,23 @@ export default function RoomScreen() {
       }
     });
   };
+
+  const chatScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const showEv = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEv = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const s1 = Keyboard.addListener(showEv, (e) => {
+      setKeyboardHeight(e.endCoordinates?.height ?? 0);
+      setTimeout(() => chatScrollRef.current?.scrollToEnd({ animated: true }), 80);
+    });
+    const s2 = Keyboard.addListener(hideEv, () => setKeyboardHeight(0));
+    return () => {
+      s1.remove();
+      s2.remove();
+    };
+  }, []);
 
   const handleSendChat = () => {
     const clean = chatInput.trim();
@@ -980,10 +998,21 @@ export default function RoomScreen() {
 
         {tab === 'chat' && (
           <KeyboardAvoidingView
-            style={{ flex: 1 }}
+            style={{
+              flex: 1,
+              paddingBottom: Platform.OS === 'android' ? keyboardHeight : 0,
+            }}
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
           >
-            <ScrollView contentContainerStyle={styles.chatList}>
+            <ScrollView
+              ref={chatScrollRef}
+              contentContainerStyle={styles.chatList}
+              keyboardShouldPersistTaps="handled"
+              onContentSizeChange={() =>
+                chatScrollRef.current?.scrollToEnd({ animated: true })
+              }
+            >
               {chatMessages.length === 0 ? (
                 <Text style={styles.emptyChat}>
                   No messages yet. Say hi or talk trash!
@@ -1015,6 +1044,12 @@ export default function RoomScreen() {
                 value={chatInput}
                 onChangeText={setChatInput}
                 onSubmitEditing={handleSendChat}
+                onFocus={() =>
+                  setTimeout(
+                    () => chatScrollRef.current?.scrollToEnd({ animated: true }),
+                    120
+                  )
+                }
                 returnKeyType="send"
                 editable={room.settings.enableChat}
                 placeholder={
