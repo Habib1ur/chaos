@@ -94,6 +94,51 @@ export default {
       );
     }
 
+    // Cloudflare Realtime Serverless SFU proxy (keeps API token secret on edge)
+    if (p === '/api/sfu/status' && req.method === 'GET') {
+      const enabled = Boolean(env.CF_CALLS_APP_ID && env.CF_CALLS_APP_SECRET);
+      return withCors(
+        new Response(JSON.stringify({ ok: true, enabled }), {
+          headers: { 'Content-Type': 'application/json' },
+        }),
+        cors
+      );
+    }
+
+    if (p.startsWith('/api/sfu/sessions')) {
+      const appId = env.CF_CALLS_APP_ID?.trim();
+      const appSecret = env.CF_CALLS_APP_SECRET?.trim();
+      if (!appId || !appSecret) {
+        return withCors(
+          new Response(JSON.stringify({ ok: false, error: 'SFU not configured.' }), {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+          cors
+        );
+      }
+
+      const subPath = p.replace(/^\/api\/sfu/, ''); // e.g. /sessions/new, /sessions/:id/tracks/new, /sessions/:id/renegotiate
+      const cfUrl = `https://rtc.live.cloudflare.com/v1/apps/${appId}${subPath}`;
+      const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await req.text();
+      const cfRes = await fetch(cfUrl, {
+        method: req.method,
+        headers: {
+          Authorization: `Bearer ${appSecret}`,
+          'Content-Type': 'application/json',
+        },
+        body,
+      });
+      const text = await cfRes.text();
+      return withCors(
+        new Response(text, {
+          status: cfRes.status,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+        cors
+      );
+    }
+
     // Reserve a unique room code for WebSocket room creation
     if (p === '/api/rooms/new-code' && req.method === 'GET') {
       return withCors(

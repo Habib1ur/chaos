@@ -18,6 +18,8 @@ export interface Env {
   SESSION_SECRET?: string;
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
+  CF_CALLS_APP_ID?: string;
+  CF_CALLS_APP_SECRET?: string;
 }
 
 export interface WsClientFrame {

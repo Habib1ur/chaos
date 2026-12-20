@@ -63,6 +63,7 @@ export class RoomDurableObject extends DurableObject<Env> {
   private readonly peers = new Map<WebSocket, ConnectedPeer>();
   private readonly playerSessions = new Map<string, string>(); // playerId -> sessionToken
   private readonly voiceParticipants = new Map<string, VoiceParticipant>(); // playerId -> VoiceParticipant
+  private readonly sfuTracks = new Map<string, { sessionId: string; trackName: string }>(); // playerId -> published SFU audio track
 
   private getIceServers(): IceServerConfig[] {
     return [
@@ -71,8 +72,12 @@ export class RoomDurableObject extends DurableObject<Env> {
   }
 
   private removeVoiceParticipant(playerId: string): void {
+    const hadSfu = this.sfuTracks.delete(playerId);
     if (this.voiceParticipants.delete(playerId)) {
       this.broadcast('voice:participant:left', { playerId });
+    }
+    if (hadSfu) {
+      this.broadcast('voice:sfu:removed', { playerId });
     }
   }
 
@@ -735,12 +740,41 @@ export class RoomDurableObject extends DurableObject<Env> {
       participant.connectionState = 'connected';
       this.voiceParticipants.set(me.id, participant);
       const list = Array.from(this.voiceParticipants.values());
+      const sfuEnabled = Boolean(this.env.CF_CALLS_APP_ID && this.env.CF_CALLS_APP_SECRET);
+      const sfuTrackList = Array.from(this.sfuTracks.entries()).map(([playerId, info]) => ({
+        playerId,
+        sessionId: info.sessionId,
+        trackName: info.trackName,
+      }));
       reply({
         ok: true,
-        data: { participants: list, iceServers: this.getIceServers() },
+        data: {
+          participants: list,
+          iceServers: this.getIceServers(),
+          sfuEnabled,
+          sfuTracks: sfuTrackList,
+        },
       });
       this.broadcast('voice:participant:joined', participant);
       this.broadcast('voice:participants', list);
+      return;
+    }
+
+    if (e === 'voice:sfu:publish') {
+      const sessionId = typeof d.sessionId === 'string' ? d.sessionId : '';
+      const trackName = typeof d.trackName === 'string' ? d.trackName : '';
+      if (sessionId && trackName) {
+        this.sfuTracks.set(peer.playerId, { sessionId, trackName });
+        for (const [sock, info] of this.peers.entries()) {
+          if (info.playerId && info.playerId !== peer.playerId) {
+            this.send(sock, {
+              e: 'voice:sfu:track',
+              d: { playerId: peer.playerId, sessionId, trackName },
+            });
+          }
+        }
+      }
+      reply({ ok: true });
       return;
     }
 

@@ -6,6 +6,7 @@ import { getChaosSocket } from '@/lib/socket';
 import { useChaosStore } from '@/stores/useChaosStore';
 import { useVoiceStore } from '@/stores/useVoiceStore';
 import { useToastStore } from '@/components/shared/Toast';
+import { CfSfuClient, type SfuTrackRef } from '@/lib/cfSfuClient';
 
 interface VoiceContextValue {
   joinVoice: () => Promise<void>;
@@ -47,6 +48,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
 
   const localStreamRef = useRef<MediaStream | null>(null);
   const peersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  const sfuRef = useRef<CfSfuClient | null>(null);
   const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const remoteAudioRef = useRef<Map<string, HTMLAudioElement>>(new Map());
   const iceServersRef = useRef<IceServerConfig[]>([]);
@@ -88,11 +90,60 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       }
       localStreamRef.current = null;
     }
+    if (sfuRef.current) {
+      sfuRef.current.close();
+      sfuRef.current = null;
+    }
     for (const peerId of Array.from(peersRef.current.keys())) {
       cleanupPeer(peerId);
     }
+    for (const audio of remoteAudioRef.current.values()) {
+      audio.srcObject = null;
+      audio.remove();
+    }
+    remoteAudioRef.current.clear();
     lastSpeakingRef.current = false;
   }, [cleanupPeer]);
+
+  const attachRemoteStream = useCallback((targetPlayerId: string, stream: MediaStream) => {
+    let audio = remoteAudioRef.current.get(targetPlayerId);
+    if (!audio) {
+      audio = document.createElement('audio');
+      audio.autoplay = true;
+      audio.setAttribute('playsinline', 'true');
+      document.body.appendChild(audio);
+      remoteAudioRef.current.set(targetPlayerId, audio);
+    }
+    audio.srcObject = stream;
+
+    const state = useVoiceStore.getState();
+    const vol = state.peerVolumes[targetPlayerId] ?? 100;
+    audio.muted = state.isDeafened;
+    audio.volume = Math.min(1, vol / 100);
+
+    if (
+      state.selectedOutputId &&
+      'setSinkId' in audio &&
+      typeof (audio as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> })
+        .setSinkId === 'function'
+    ) {
+      (audio as HTMLAudioElement & { setSinkId: (id: string) => Promise<void> })
+        .setSinkId(state.selectedOutputId)
+        .catch(() => {});
+    }
+
+    audio.play().catch(() => {
+      const resumeAudio = () => {
+        for (const el of remoteAudioRef.current.values()) {
+          el.play().catch(() => {});
+        }
+        window.removeEventListener('pointerdown', resumeAudio);
+        window.removeEventListener('keydown', resumeAudio);
+      };
+      window.addEventListener('pointerdown', resumeAudio, { passive: true });
+      window.addEventListener('keydown', resumeAudio, { passive: true });
+    });
+  }, []);
 
   const createPeerConnection = useCallback(
     (targetPlayerId: string) => {
@@ -123,46 +174,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
 
       pc.ontrack = (event) => {
         const stream = event.streams[0] ?? (event.track ? new MediaStream([event.track]) : null);
-        if (!stream) return;
-
-        let audio = remoteAudioRef.current.get(targetPlayerId);
-        if (!audio) {
-          audio = document.createElement('audio');
-          audio.autoplay = true;
-          audio.setAttribute('playsinline', 'true');
-          document.body.appendChild(audio);
-          remoteAudioRef.current.set(targetPlayerId, audio);
-        }
-        audio.srcObject = stream;
-
-        const state = useVoiceStore.getState();
-        const vol = state.peerVolumes[targetPlayerId] ?? 100;
-        audio.muted = state.isDeafened;
-        audio.volume = Math.min(1, vol / 100);
-
-        if (
-          state.selectedOutputId &&
-          'setSinkId' in audio &&
-          typeof (audio as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> })
-            .setSinkId === 'function'
-        ) {
-          (audio as HTMLAudioElement & { setSinkId: (id: string) => Promise<void> })
-            .setSinkId(state.selectedOutputId)
-            .catch(() => {});
-        }
-
-        // Explicitly trigger playback and retry on next user gesture if autoplay is blocked
-        audio.play().catch(() => {
-          const resumeAudio = () => {
-            for (const el of remoteAudioRef.current.values()) {
-              el.play().catch(() => {});
-            }
-            window.removeEventListener('pointerdown', resumeAudio);
-            window.removeEventListener('keydown', resumeAudio);
-          };
-          window.addEventListener('pointerdown', resumeAudio, { passive: true });
-          window.addEventListener('keydown', resumeAudio, { passive: true });
-        });
+        if (stream) attachRemoteStream(targetPlayerId, stream);
       };
 
       pc.onconnectionstatechange = () => {
@@ -295,9 +307,33 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
         iceServersRef.current = res.data.iceServers;
         store.setParticipants(res.data.participants);
         store.setStatus('connected', null);
+
+        const extended = res.data as {
+          sfuEnabled?: boolean;
+          sfuTracks?: SfuTrackRef[];
+        };
+        const meId = useChaosStore.getState().playerId;
+
+        if (extended.sfuEnabled) {
+          try {
+            const sfu = new CfSfuClient(res.data.iceServers, attachRemoteStream);
+            sfuRef.current = sfu;
+            const pub = await sfu.connectAndPublish(stream);
+            socket.emit('voice:sfu:publish', pub);
+            for (const ref of extended.sfuTracks ?? []) {
+              if (ref.playerId !== meId) sfu.subscribeTrack(ref);
+            }
+            toast('Joined Cloudflare SFU voice (mic muted)', 'success');
+            return;
+          } catch {
+            // Fall back cleanly to P2P if SFU handshake fails
+            sfuRef.current?.close();
+            sfuRef.current = null;
+          }
+        }
+
         toast('Joined voice chat (mic muted)', 'success');
 
-        const meId = useChaosStore.getState().playerId;
         for (const peer of res.data.participants) {
           if (peer.playerId === meId) continue;
           const pc = createPeerConnection(peer.playerId);
@@ -382,6 +418,9 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       localStreamRef.current = newStream;
       startSpeakingDetection(newStream);
 
+      if (sfuRef.current) {
+        await sfuRef.current.replaceLocalTrack(newTrack);
+      }
       for (const pc of peersRef.current.values()) {
         const sender = pc.getSenders().find((s) => s.track?.kind === 'audio');
         if (sender) {
@@ -406,8 +445,26 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     };
 
     const onParticipantLeft = ({ playerId: leftId }: { playerId: string }) => {
+      sfuRef.current?.removePlayer(leftId);
       cleanupPeer(leftId);
       useVoiceStore.getState().removeParticipant(leftId);
+    };
+
+    const onSfuTrack = (ref: SfuTrackRef) => {
+      const meId = useChaosStore.getState().playerId;
+      if (ref.playerId !== meId && sfuRef.current) {
+        sfuRef.current.subscribeTrack(ref);
+      }
+    };
+
+    const onSfuRemoved = ({ playerId: leftId }: { playerId: string }) => {
+      sfuRef.current?.removePlayer(leftId);
+      const audio = remoteAudioRef.current.get(leftId);
+      if (audio) {
+        audio.srcObject = null;
+        audio.remove();
+        remoteAudioRef.current.delete(leftId);
+      }
     };
 
     const onParticipantUpdated = (p: Parameters<ReturnType<typeof useVoiceStore.getState>['upsertParticipant']>[0]) => {
@@ -481,6 +538,8 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     socket.on('voice:offer', onOffer);
     socket.on('voice:answer', onAnswer);
     socket.on('voice:ice-candidate', onIceCandidate);
+    socket.on('voice:sfu:track', onSfuTrack);
+    socket.on('voice:sfu:removed', onSfuRemoved);
 
     return () => {
       socket.off('voice:participants', onParticipants);
@@ -490,6 +549,8 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       socket.off('voice:offer', onOffer);
       socket.off('voice:answer', onAnswer);
       socket.off('voice:ice-candidate', onIceCandidate);
+      socket.off('voice:sfu:track', onSfuTrack);
+      socket.off('voice:sfu:removed', onSfuRemoved);
     };
   }, [cleanupPeer, createPeerConnection]);
 
