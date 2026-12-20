@@ -6,6 +6,7 @@ import { WhoSaidThatEngine } from '../../server/src/games/who-said-that/whoSaidT
 import { ImposterEngine } from '../../server/src/games/imposter/imposterEngine';
 import { UnoEngine } from '../../server/src/games/uno/unoEngine';
 import { LudoEngine } from '../../server/src/games/ludo/ludoEngine';
+import { TicTacToeEngine } from '../../server/src/games/tic-tac-toe/ticTacToeEngine';
 import { DoodlEngine } from '../../server/src/games/doodl/doodlEngine';
 import { PartyGamesEngine } from '../../server/src/games/party-games/partyGamesEngine';
 
@@ -25,6 +26,8 @@ export function createGameEngine(gameId: GameId): GameEngine {
       return new LudoEngine();
     case 'doodl':
       return new DoodlEngine();
+    case 'tic-tac-toe':
+      return new TicTacToeEngine();
     default:
       return new PartyGamesEngine(gameId);
   }

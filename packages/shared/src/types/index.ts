@@ -551,6 +551,25 @@ export interface UnoPrivateState {
   drawnPlayableCardId: string | null;
 }
 
+export interface TicTacToeState {
+  gameId: 'tic-tac-toe';
+  phase: 'playing' | 'round-over' | 'finished';
+  board: Array<'X' | 'O' | null>; // 9 cells (0..8)
+  playerXId: string;
+  playerOId: string;
+  currentTurnPlayerId: string;
+  round: number;
+  targetWins: number;
+  wins: Record<string, number>;
+  draws: number;
+  winnerId: string | null;
+  isDraw: boolean;
+  winningLine: number[] | null;
+  lastMoveIndex: number | null;
+  queuePlayerIds: string[];
+  lastActionText: string;
+}
+
 export type ActiveGameState =
   | TruthDareState
   | KingsGameState
@@ -559,7 +578,8 @@ export type ActiveGameState =
   | ImposterState
   | LudoState
   | DoodlState
-  | UnoState;
+  | UnoState
+  | TicTacToeState;
 
 export interface GameResultSummary {
   gameId: GameId;

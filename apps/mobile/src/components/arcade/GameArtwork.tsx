@@ -47,6 +47,13 @@ export const ART_STYLES: Record<GameId, ArtStyle> = {
     emoji: '🃏',
     tag: 'CARD CLASSIC',
   },
+  'tic-tac-toe': {
+    bg: '#161726',
+    accent: '#FF6548',
+    secondary: '#9B72FF',
+    emoji: '❌',
+    tag: 'CLASSIC 1V1',
+  },
   doodl: {
     bg: '#132421',
     accent: '#10B981',

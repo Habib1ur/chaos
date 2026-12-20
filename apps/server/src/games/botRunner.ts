@@ -3,6 +3,7 @@ import type { ActiveGameState, LudoState, UnoColor } from '@chaos/shared';
 import type { InternalRoom } from '../rooms/roomManager';
 import type { GameRuntimeContext } from './engine';
 import { getGlobalTrackIndex } from './ludo/ludoEngine';
+import { findTicTacToeWinner } from './tic-tac-toe/ticTacToeEngine';
 import type { UnoEngine } from './uno/unoEngine';
 
 const SAFE_TRACK_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
@@ -137,6 +138,40 @@ function runBotStep(
   botIds: string[]
 ): void {
   const botSet = new Set(botIds);
+
+  // 0. TIC TAC TOE (Smart Win / Block / Center / Corner AI)
+  if (state.gameId === 'tic-tac-toe' && 'board' in state) {
+    if (state.phase !== 'playing') return;
+    if (!botSet.has(state.currentTurnPlayerId)) return;
+
+    const mySym: 'X' | 'O' = state.currentTurnPlayerId === state.playerXId ? 'X' : 'O';
+    const oppSym: 'X' | 'O' = mySym === 'X' ? 'O' : 'X';
+    const empty = state.board
+      .map((cell, idx) => (cell === null ? idx : -1))
+      .filter((idx) => idx >= 0);
+    if (empty.length === 0) return;
+
+    for (const idx of empty) {
+      const copy = [...state.board];
+      copy[idx] = mySym;
+      if (findTicTacToeWinner(copy)) {
+        engine.handleAction(ctx, state.currentTurnPlayerId, 'move', { index: idx });
+        return;
+      }
+    }
+    for (const idx of empty) {
+      const copy = [...state.board];
+      copy[idx] = oppSym;
+      if (findTicTacToeWinner(copy)) {
+        engine.handleAction(ctx, state.currentTurnPlayerId, 'move', { index: idx });
+        return;
+      }
+    }
+    const preferred = [4, 0, 2, 6, 8].find((i) => state.board[i] === null);
+    const chosen = preferred ?? pickRandom(empty);
+    engine.handleAction(ctx, state.currentTurnPlayerId, 'move', { index: chosen });
+    return;
+  }
 
   // 1. LUDO
   if (state.gameId === 'ludo' && 'turnOrder' in state) {

@@ -6,6 +6,7 @@ export const GAME_IDS = [
   'who-said-that',
   'ludo',
   'uno',
+  'tic-tac-toe',
   'most-likely-to',
   'never-have-i-ever',
   'would-you-rather',
@@ -177,6 +178,19 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     estimatedMinutes: '8–20 min',
     featured: true,
     badge: 'Draw & Guess',
+  },
+  {
+    id: 'tic-tac-toe',
+    name: 'Tic Tac Toe',
+    tagline: '3 in a row. Zero mercy.',
+    description:
+      'Classic head-to-head 3×3 neon showdown! First to 3 wins takes the match, with live spectators rotating in as challengers and smart AI bot support.',
+    categories: ['featured', 'party', 'social', 'quick'],
+    minPlayers: 2,
+    maxPlayers: 12,
+    estimatedMinutes: '2–6 min',
+    featured: true,
+    badge: 'Classic 1v1',
   },
   {
     id: 'most-likely-to',
