@@ -79,6 +79,13 @@ const TicTacToeView = dynamic(
     import('@/components/games/tic-tac-toe/TicTacToeView').then((m) => m.TicTacToeView),
   { ssr: false }
 );
+const DotsAndBoxesView = dynamic(
+  () =>
+    import('@/components/games/dots-and-boxes/DotsAndBoxesView').then(
+      (m) => m.DotsAndBoxesView
+    ),
+  { ssr: false }
+);
 const KingsGameView = dynamic(
   () => import('@/components/games/KingsGameView').then((m) => m.KingsGameView),
   { ssr: false }
@@ -727,6 +734,9 @@ export default function RoomPage() {
                     isHost={isHost}
                   />
                 )}
+                {gameState.gameId === 'dots-and-boxes' && 'hLines' in gameState && (
+                  <DotsAndBoxesView room={room} state={gameState} playerId={playerId} />
+                )}
                 {gameState.gameId !== 'truth-dare' &&
                   gameState.gameId !== 'kings-game' &&
                   gameState.gameId !== 'who-said-that' &&
@@ -734,7 +744,8 @@ export default function RoomPage() {
                   gameState.gameId !== 'ludo' &&
                   gameState.gameId !== 'doodl' &&
                   gameState.gameId !== 'uno' &&
-                  gameState.gameId !== 'tic-tac-toe' && (
+                  gameState.gameId !== 'tic-tac-toe' &&
+                  gameState.gameId !== 'dots-and-boxes' && (
                     <PartyGameView room={room} state={gameState} playerId={playerId} />
                   )}
               </div>

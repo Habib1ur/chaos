@@ -17,6 +17,7 @@ import { PartyGamesEngine } from '../games/party-games/partyGamesEngine';
 import { ImposterEngine } from '../games/imposter/imposterEngine';
 import { LudoEngine } from '../games/ludo/ludoEngine';
 import { TicTacToeEngine } from '../games/tic-tac-toe/ticTacToeEngine';
+import { DotsAndBoxesEngine } from '../games/dots-and-boxes/dotsAndBoxesEngine';
 import { DoodlEngine } from '../games/doodl/doodlEngine';
 import { UnoEngine } from '../games/uno/unoEngine';
 import { clearBotTimers, scheduleBotTurn } from '../games/botRunner';
@@ -64,6 +65,8 @@ export function createEngineForGame(gameId: GameId, imposterUsedWords: string[] 
       return new UnoEngine();
     case 'tic-tac-toe':
       return new TicTacToeEngine();
+    case 'dots-and-boxes':
+      return new DotsAndBoxesEngine();
     default:
       return new PartyGamesEngine(gameId);
   }

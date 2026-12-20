@@ -54,6 +54,13 @@ export const ART_STYLES: Record<GameId, ArtStyle> = {
     emoji: '❌',
     tag: 'CLASSIC 1V1',
   },
+  'dots-and-boxes': {
+    bg: '#131D28',
+    accent: '#38BDF8',
+    secondary: '#C5F36A',
+    emoji: '🟦',
+    tag: 'STRATEGY',
+  },
   doodl: {
     bg: '#132421',
     accent: '#10B981',

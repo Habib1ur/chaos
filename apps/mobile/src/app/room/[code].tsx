@@ -32,6 +32,7 @@ import {
   type PartyGameState,
   type ReactionEmoji,
   type TicTacToeState,
+  type DotsAndBoxesState,
   type UnoState,
 } from '@chaos/shared';
 import { roomSessionKey, useChaosStore } from '../../stores/useChaosStore';
@@ -56,6 +57,7 @@ import { UnoView } from '../../components/games/UnoView';
 import { LudoView } from '../../components/games/LudoView';
 import { DoodlView } from '../../components/games/DoodlView';
 import { TicTacToeView } from '../../components/games/TicTacToeView';
+import { DotsAndBoxesView } from '../../components/games/DotsAndBoxesView';
 import { colors } from '../../theme/colors';
 import {
   speakAnnouncement,
@@ -438,6 +440,14 @@ export default function RoomScreen() {
             state={gameState as TicTacToeState}
             playerId={playerId}
             isHost={isHost}
+          />
+        );
+      case 'dots-and-boxes':
+        return (
+          <DotsAndBoxesView
+            room={room}
+            state={gameState as DotsAndBoxesState}
+            playerId={playerId}
           />
         );
       default:

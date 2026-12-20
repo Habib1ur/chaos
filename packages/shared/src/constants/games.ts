@@ -7,6 +7,7 @@ export const GAME_IDS = [
   'ludo',
   'uno',
   'tic-tac-toe',
+  'dots-and-boxes',
   'most-likely-to',
   'never-have-i-ever',
   'would-you-rather',
@@ -191,6 +192,19 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     estimatedMinutes: '2–6 min',
     featured: true,
     badge: 'Classic 1v1',
+  },
+  {
+    id: 'dots-and-boxes',
+    name: 'Dots & Boxes',
+    tagline: 'Draw lines. Claim territory.',
+    description:
+      'Classic 2–4 player neon grid battle! Connect dots to close boxes, chain bonus turns, and outsmart friends or AI bots to own the board.',
+    categories: ['featured', 'party', 'social', 'quick'],
+    minPlayers: 2,
+    maxPlayers: 4,
+    estimatedMinutes: '3–8 min',
+    featured: true,
+    badge: 'Strategy 2–4p',
   },
   {
     id: 'most-likely-to',

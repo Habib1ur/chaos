@@ -570,6 +570,22 @@ export interface TicTacToeState {
   lastActionText: string;
 }
 
+export interface DotsAndBoxesState {
+  gameId: 'dots-and-boxes';
+  phase: 'playing' | 'finished';
+  gridSize: number; // number of boxes per side (4 => 5x5 dots, 16 boxes)
+  turnOrder: string[];
+  activePlayerId: string;
+  playerColors: Record<string, string>;
+  // owner playerId or null
+  hLines: Array<string | null>; // (gridSize + 1) * gridSize
+  vLines: Array<string | null>; // gridSize * (gridSize + 1)
+  boxes: Array<string | null>; // gridSize * gridSize
+  boxCounts: Record<string, number>;
+  lastMove: { kind: 'h' | 'v'; index: number; playerId: string } | null;
+  lastActionText: string;
+}
+
 export type ActiveGameState =
   | TruthDareState
   | KingsGameState
@@ -579,7 +595,8 @@ export type ActiveGameState =
   | LudoState
   | DoodlState
   | UnoState
-  | TicTacToeState;
+  | TicTacToeState
+  | DotsAndBoxesState;
 
 export interface GameResultSummary {
   gameId: GameId;

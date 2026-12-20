@@ -7,6 +7,7 @@ import { ImposterEngine } from '../../server/src/games/imposter/imposterEngine';
 import { UnoEngine } from '../../server/src/games/uno/unoEngine';
 import { LudoEngine } from '../../server/src/games/ludo/ludoEngine';
 import { TicTacToeEngine } from '../../server/src/games/tic-tac-toe/ticTacToeEngine';
+import { DotsAndBoxesEngine } from '../../server/src/games/dots-and-boxes/dotsAndBoxesEngine';
 import { DoodlEngine } from '../../server/src/games/doodl/doodlEngine';
 import { PartyGamesEngine } from '../../server/src/games/party-games/partyGamesEngine';
 
@@ -28,6 +29,8 @@ export function createGameEngine(gameId: GameId): GameEngine {
       return new DoodlEngine();
     case 'tic-tac-toe':
       return new TicTacToeEngine();
+    case 'dots-and-boxes':
+      return new DotsAndBoxesEngine();
     default:
       return new PartyGamesEngine(gameId);
   }

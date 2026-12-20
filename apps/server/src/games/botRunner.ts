@@ -4,6 +4,7 @@ import type { InternalRoom } from '../rooms/roomManager';
 import type { GameRuntimeContext } from './engine';
 import { getGlobalTrackIndex } from './ludo/ludoEngine';
 import { findTicTacToeWinner } from './tic-tac-toe/ticTacToeEngine';
+import { countBoxSides, getAdjacentBoxes } from './dots-and-boxes/dotsAndBoxesEngine';
 import type { UnoEngine } from './uno/unoEngine';
 
 const SAFE_TRACK_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
@@ -170,6 +171,40 @@ function runBotStep(
     const preferred = [4, 0, 2, 6, 8].find((i) => state.board[i] === null);
     const chosen = preferred ?? pickRandom(empty);
     engine.handleAction(ctx, state.currentTurnPlayerId, 'move', { index: chosen });
+    return;
+  }
+
+  // 0.5 DOTS & BOXES (Complete 3-sided boxes, otherwise pick safe edges)
+  if (state.gameId === 'dots-and-boxes' && 'hLines' in state) {
+    if (state.phase !== 'playing') return;
+    if (!botSet.has(state.activePlayerId)) return;
+
+    const moves: Array<{ kind: 'h' | 'v'; index: number }> = [];
+    state.hLines.forEach((v, i) => {
+      if (v === null) moves.push({ kind: 'h', index: i });
+    });
+    state.vLines.forEach((v, i) => {
+      if (v === null) moves.push({ kind: 'v', index: i });
+    });
+    if (moves.length === 0) return;
+
+    // 1. Any move that completes a box (adjacent box has 3 sides filled)
+    for (const m of moves) {
+      const adj = getAdjacentBoxes(state.gridSize, m.kind, m.index);
+      if (adj.some(([r, c]) => countBoxSides(state.gridSize, state.hLines, state.vLines, r, c) === 3)) {
+        engine.handleAction(ctx, state.activePlayerId, 'draw-line', m);
+        return;
+      }
+    }
+    // 2. Safe move (does NOT create a 3-sided box for the opponent)
+    const safeMoves = moves.filter((m) => {
+      const adj = getAdjacentBoxes(state.gridSize, m.kind, m.index);
+      return adj.every(
+        ([r, c]) => countBoxSides(state.gridSize, state.hLines, state.vLines, r, c) < 2
+      );
+    });
+    const chosen = safeMoves.length > 0 ? pickRandom(safeMoves) : pickRandom(moves);
+    engine.handleAction(ctx, state.activePlayerId, 'draw-line', chosen);
     return;
   }
 
