@@ -180,36 +180,7 @@ export function VictoryCelebration({ event }: { event: WinCelebrationEvent | nul
         );
       })}
 
-      {/* Floating Trophy Banner */}
-      <Animated.View
-        style={[
-          styles.banner,
-          {
-            opacity: bannerOpacity,
-            transform: [{ translateY: bannerY }, { scale: bannerScale }],
-          },
-        ]}
-      >
-        <View style={styles.avatarWrap}>
-          {activeEvent.avatarId ? (
-            <AvatarBadge avatarId={activeEvent.avatarId} size="md" />
-          ) : (
-            <Text style={{ fontSize: 28 }}>🏆</Text>
-          )}
-          <Text style={styles.crown}>👑</Text>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.kicker}>
-            {activeEvent.kind === 'match' ? '✨ VICTORY!' : '✨ ROUND WINNER!'}
-          </Text>
-          <Text style={styles.headline} numberOfLines={1}>
-            {activeEvent.headline}
-          </Text>
-          <Text style={styles.subtitle} numberOfLines={1}>
-            {activeEvent.subtitle}
-          </Text>
-        </View>
-      </Animated.View>
+      {/* Multi-cannon Confetti only (no floating banner covering the podium) */}
     </View>
   );
 }
