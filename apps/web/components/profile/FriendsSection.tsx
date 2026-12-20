@@ -40,9 +40,9 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
         outgoingRequests: FriendSummary[];
       }>('/api/friends', { headers: authHeaders() });
       if (res.ok) {
-        setFriends(res.friends);
-        setIncoming(res.incomingRequests);
-        setOutgoing(res.outgoingRequests);
+        setFriends(Array.isArray(res.friends) ? res.friends : []);
+        setIncoming(Array.isArray(res.incomingRequests) ? res.incomingRequests : []);
+        setOutgoing(Array.isArray(res.outgoingRequests) ? res.outgoingRequests : []);
       }
     } catch {
       if (attempt < 2) {
@@ -72,7 +72,7 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
           `/api/friends/search?q=${encodeURIComponent(trimmed)}`,
           { headers: authHeaders() }
         );
-        if (res.ok) setResults(res.results);
+        if (res.ok) setResults(Array.isArray(res.results) ? res.results : []);
       } catch {
         // ignore search error
       }

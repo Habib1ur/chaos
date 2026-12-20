@@ -74,7 +74,7 @@ export default function ProfilePage() {
         headers: { Authorization: `Bearer ${token}` },
       })
         .then((res) => {
-          if (res.ok) setInviteCount(res.invites.length);
+          if (res.ok) setInviteCount(Array.isArray(res.invites) ? res.invites.length : 0);
         })
         .catch(() => {});
     }
