@@ -15,10 +15,7 @@ import {
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import * as Updates from 'expo-updates';
-import {
-  GoogleSignin,
-  statusCodes,
-} from '@react-native-google-signin/google-signin';
+import * as WebBrowser from 'expo-web-browser';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { AVATAR_PRESETS, type RoomInvitePayload } from '@chaos/shared';
 import { ChaosHeader } from '../../components/arcade/ChaosHeader';
@@ -38,14 +35,31 @@ import {
   type PushPermissionState,
 } from '../../lib/notifications';
 
-const GOOGLE_WEB_CLIENT_ID =
-  process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID ||
-  '940463207392-atagmlj79g9pg1ch83j7p7t5uq3dpara.apps.googleusercontent.com';
+const SUPABASE_URL = (
+  process.env.EXPO_PUBLIC_SUPABASE_URL ||
+  'https://agmiokgclvprjppzwfpm.supabase.co'
+).replace(/\/+$/, '');
+const AUTH_REDIRECT_URL = 'chaos://auth/callback';
 
-GoogleSignin.configure({
-  webClientId: GOOGLE_WEB_CLIENT_ID,
-  offlineAccess: false,
-});
+WebBrowser.maybeCompleteAuthSession();
+
+function extractAccessToken(url: string): string | null {
+  const hashIdx = url.indexOf('#');
+  const queryIdx = url.indexOf('?');
+  const parts: string[] = [];
+  if (hashIdx >= 0) parts.push(url.slice(hashIdx + 1));
+  if (queryIdx >= 0) {
+    parts.push(
+      hashIdx > queryIdx ? url.slice(queryIdx + 1, hashIdx) : url.slice(queryIdx + 1)
+    );
+  }
+  for (const part of parts) {
+    const params = new URLSearchParams(part);
+    const token = params.get('access_token');
+    if (token) return token;
+  }
+  return null;
+}
 
 interface FriendSummary {
   id: string;
@@ -66,7 +80,7 @@ export default function ProfileHubScreen() {
   const toggleSound = useChaosStore((s) => s.toggleSound);
   const signInGuest = useChaosStore((s) => s.signInGuest);
   const signInEmail = useChaosStore((s) => s.signInEmail);
-  const signInGoogle = useChaosStore((s) => s.signInGoogle);
+  const signInSupabase = useChaosStore((s) => s.signInSupabase);
   const registerEmail = useChaosStore((s) => s.registerEmail);
   const updateProfile = useChaosStore((s) => s.updateProfile);
   const deleteAccount = useChaosStore((s) => s.deleteAccount);
@@ -310,28 +324,31 @@ export default function ProfileHubScreen() {
     setGoogleBusy(true);
     triggerHaptic('light');
     try {
-      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
-      const res = await GoogleSignin.signIn();
-      if (res.type === 'cancelled') return;
-      const idToken = res.data?.idToken;
-      if (!idToken) {
-        throw new Error('Google Sign-In did not return an ID token.');
+      const authUrl =
+        `${SUPABASE_URL}/auth/v1/authorize` +
+        `?provider=google` +
+        `&redirect_to=${encodeURIComponent(AUTH_REDIRECT_URL)}` +
+        `&prompt=select_account`;
+
+      const res = await WebBrowser.openAuthSessionAsync(authUrl, AUTH_REDIRECT_URL, {
+        showInRecents: false,
+        preferEphemeralSession: false,
+      });
+
+      if (res.type !== 'success' || !res.url) {
+        return;
       }
-      await signInGoogle(idToken);
+      const accessToken = extractAccessToken(res.url);
+      if (!accessToken) {
+        throw new Error('Google Sign-In did not return an access token.');
+      }
+      await signInSupabase(accessToken);
       triggerHaptic('success');
       toast('Signed in with Google!', 'success');
     } catch (err) {
-      const code = (err as { code?: string })?.code;
-      if (code === statusCodes.SIGN_IN_CANCELLED || code === statusCodes.IN_PROGRESS) {
-        return;
-      }
       triggerHaptic('error');
       const message =
-        code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE
-          ? 'Google Play Services is not available on this device.'
-          : err instanceof Error
-            ? err.message
-            : 'Please try again.';
+        err instanceof Error ? err.message : 'Please try again.';
       Alert.alert('Google Sign-In failed', message);
     } finally {
       setGoogleBusy(false);

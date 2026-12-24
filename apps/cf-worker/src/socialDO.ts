@@ -360,6 +360,85 @@ export class SocialDurableObject extends DurableObject<Env> {
       return json({ ok: true, user, token });
     }
 
+    if (p === '/api/auth/supabase' && req.method === 'POST') {
+      const body = (await req.json()) as { accessToken?: string };
+      const accessToken = (body.accessToken || '').trim();
+      if (!accessToken) {
+        return json({ ok: false, error: 'Missing Supabase access token.' }, 400);
+      }
+      if (!this.env.SUPABASE_URL || !this.env.SUPABASE_SERVICE_ROLE_KEY) {
+        return json({ ok: false, error: 'Supabase Auth is not configured on worker.' }, 503);
+      }
+
+      const sbBase = this.env.SUPABASE_URL.replace(/\/+$/, '');
+      const sbRes = await fetch(`${sbBase}/auth/v1/user`, {
+        method: 'GET',
+        headers: {
+          apikey: this.env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${accessToken}`,
+        },
+      });
+      if (!sbRes.ok) {
+        return json({ ok: false, error: 'Invalid or expired Supabase session.' }, 401);
+      }
+
+      const sbUser = (await sbRes.json()) as {
+        email?: string;
+        user_metadata?: { full_name?: string; name?: string };
+      };
+      const email = (sbUser.email || '').trim().toLowerCase();
+      if (!email) {
+        return json({ ok: false, error: 'Supabase account has no email.' }, 401);
+      }
+
+      const displayHint =
+        sbUser.user_metadata?.full_name ||
+        sbUser.user_metadata?.name ||
+        email.split('@')[0] ||
+        'player';
+
+      let record = await this.findUserByEmail(email);
+      if (!record) {
+        const base =
+          displayHint
+            .toLowerCase()
+            .replace(/[^a-z0-9_-]/g, '')
+            .slice(0, 14) || 'player';
+        let username = base;
+        let suffix = 1;
+        while (await this.findUserByUsernameOrEmail(username)) {
+          username = `${base}${suffix++}`;
+        }
+        record = {
+          id: deterministicUserId(email),
+          email,
+          username,
+          displayName: displayHint.slice(0, 24),
+          avatarId: 'fox',
+          passwordHash: '',
+          gamesPlayed: 0,
+          gamesWon: 0,
+          totalScore: 0,
+          createdAt: Date.now(),
+        };
+        await this.saveUser(record);
+      }
+
+      const user = toPublicUser(record);
+      const token = signToken(
+        {
+          userId: user.id,
+          email: user.email,
+          username: user.username,
+          displayName: user.displayName,
+          avatarId: user.avatarId,
+          isGuest: false,
+        },
+        secret
+      );
+      return json({ ok: true, user, token });
+    }
+
     if (p === '/api/auth/google' && req.method === 'POST') {
       const body = (await req.json()) as { credential?: string };
       const credential = (body.credential || '').trim();

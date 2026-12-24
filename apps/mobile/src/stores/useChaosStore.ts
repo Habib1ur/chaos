@@ -55,6 +55,7 @@ interface ChaosStoreState {
   signInGuest: (nickname: string, avatarId: string) => Promise<AuthUser>;
   signInEmail: (email: string, password: string) => Promise<AuthUser>;
   signInGoogle: (credential: string) => Promise<AuthUser>;
+  signInSupabase: (accessToken: string) => Promise<AuthUser>;
   registerEmail: (payload: {
     email: string;
     username: string;
@@ -189,6 +190,20 @@ export const useChaosStore = create<ChaosStoreState>((set, get) => ({
       {
         method: 'POST',
         body: JSON.stringify({ credential }),
+      }
+    );
+    await setStoredItem(AUTH_TOKEN_KEY, res.token);
+    set({ user: res.user });
+    identifySocketWithToken(res.token);
+    return res.user;
+  },
+
+  signInSupabase: async (accessToken) => {
+    const res = await apiFetch<{ ok: boolean; user: AuthUser; token: string }>(
+      '/api/auth/supabase',
+      {
+        method: 'POST',
+        body: JSON.stringify({ accessToken }),
       }
     );
     await setStoredItem(AUTH_TOKEN_KEY, res.token);
