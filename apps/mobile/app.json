@@ -11,7 +11,8 @@
     "backgroundColor": "#101014",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "ninja.habib.chaos"
+      "bundleIdentifier": "ninja.habib.chaos",
+      "bitcode": false
     },
     "android": {
       "package": "ninja.habib.chaos",
@@ -25,7 +26,11 @@
         "VIBRATE",
         "POST_NOTIFICATIONS",
         "RECORD_AUDIO",
-        "MODIFY_AUDIO_SETTINGS"
+        "MODIFY_AUDIO_SETTINGS",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "ACCESS_NETWORK_STATE",
+        "WAKE_LOCK"
       ],
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -92,6 +97,9 @@
     },
     "updates": {
       "url": "https://u.expo.dev/3f11470a-fb78-4f00-a4f8-3fe4bac0c76f"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
     }
   }
 }
