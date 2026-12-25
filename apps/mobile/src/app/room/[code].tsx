@@ -309,7 +309,7 @@ export default function RoomScreen() {
     if (!room) return;
     await Share.share({
       message: `Join my CHAOS party room "${room.name}"! Code: ${room.code}\nhttps://chaos.habib.ninja/room/join?code=${room.code}`,
-    }).catch(() => {});
+    }).catch(() => { });
   };
 
   const handleLeaveRoom = useCallback(() => {
@@ -803,74 +803,95 @@ export default function RoomScreen() {
                         Match Rules &amp; Room Settings
                       </Text>
 
-                    {/* Game-Specific Lobby Panels (1:1 Website Parity) */}
-                    {room.selectedGame === 'imposter' && (
-                      <ImposterLobbySettings
-                        settings={room.settings.imposterSettings}
-                        playerCount={room.players.length}
-                      />
-                    )}
+                      {/* Game-Specific Lobby Panels (1:1 Website Parity) */}
+                      {room.selectedGame === 'imposter' && (
+                        <ImposterLobbySettings
+                          settings={room.settings.imposterSettings}
+                          playerCount={room.players.length}
+                        />
+                      )}
 
-                    {room.selectedGame === 'doodl' && (
-                      <DoodlLobbySettings
-                        settings={room.settings.doodlSettings}
-                        onUpdate={(partial) =>
-                          socket.emit('room:settings:update', {
-                            doodlSettings: partial,
-                          })
-                        }
-                      />
-                    )}
+                      {room.selectedGame === 'doodl' && (
+                        <DoodlLobbySettings
+                          settings={room.settings.doodlSettings}
+                          onUpdate={(partial) =>
+                            socket.emit('room:settings:update', {
+                              doodlSettings: partial,
+                            })
+                          }
+                        />
+                      )}
 
-                    {room.selectedGame === 'uno' && (
-                      <UnoLobbySettings
-                        settings={room.settings.unoSettings}
-                        onUpdate={(partial) =>
-                          socket.emit('room:settings:update', {
-                            unoSettings: partial,
-                          })
-                        }
-                      />
-                    )}
+                      {room.selectedGame === 'uno' && (
+                        <UnoLobbySettings
+                          settings={room.settings.unoSettings}
+                          onUpdate={(partial) =>
+                            socket.emit('room:settings:update', {
+                              unoSettings: partial,
+                            })
+                          }
+                        />
+                      )}
 
-                    {room.selectedGame === 'who-said-that' && (
-                      <View style={styles.subSettingsBox}>
-                        <Text style={styles.subSettingsTitle}>
-                          🎭 Who Said That? Options
-                        </Text>
-                        <View style={styles.rowBtns}>
-                          {(
-                            [
-                              { v: 'classic', l: 'Classic (All)' },
-                              { v: 'spotlight', l: 'Spotlight (1)' },
-                            ] as const
-                          ).map((m) => (
-                            <Pressable
-                              key={m.v}
-                              style={[
-                                styles.settingChip,
-                                room.settings.anonymousMode === m.v &&
+                      {room.selectedGame === 'who-said-that' && (
+                        <View style={styles.subSettingsBox}>
+                          <Text style={styles.subSettingsTitle}>
+                            🎭 Who Said That? Options
+                          </Text>
+                          <View style={styles.rowBtns}>
+                            {(
+                              [
+                                { v: 'classic', l: 'Classic (All)' },
+                                { v: 'spotlight', l: 'Spotlight (1)' },
+                              ] as const
+                            ).map((m) => (
+                              <Pressable
+                                key={m.v}
+                                style={[
+                                  styles.settingChip,
+                                  room.settings.anonymousMode === m.v &&
                                   styles.settingChipActive,
-                              ]}
-                              onPress={() =>
+                                ]}
+                                onPress={() =>
+                                  socket.emit('room:settings:update', {
+                                    anonymousMode: m.v,
+                                  })
+                                }
+                              >
+                                <Text style={styles.settingChipText}>{m.l}</Text>
+                              </Pressable>
+                            ))}
+                          </View>
+                          <View style={styles.switchLine}>
+                            <Text style={styles.switchLabel}>
+                              Reveal True Authors After Vote
+                            </Text>
+                            <Switch
+                              value={room.settings.revealAuthorsInAnonymous}
+                              onValueChange={(v) => {
                                 socket.emit('room:settings:update', {
-                                  anonymousMode: m.v,
-                                })
-                              }
-                            >
-                              <Text style={styles.settingChipText}>{m.l}</Text>
-                            </Pressable>
-                          ))}
+                                  revealAuthorsInAnonymous: v,
+                                });
+                              }}
+                              trackColor={{
+                                false: colors.surfaceSecondary,
+                                true: colors.purple,
+                              }}
+                            />
+                          </View>
                         </View>
+                      )}
+
+                      {room.selectedGame === 'kings-game' && (
                         <View style={styles.switchLine}>
                           <Text style={styles.switchLabel}>
-                            Reveal True Authors After Vote
+                            Prevent Back-to-Back Repeat King
                           </Text>
                           <Switch
-                            value={room.settings.revealAuthorsInAnonymous}
+                            value={room.settings.noConsecutiveKing}
                             onValueChange={(v) => {
                               socket.emit('room:settings:update', {
-                                revealAuthorsInAnonymous: v,
+                                noConsecutiveKing: v,
                               });
                             }}
                             trackColor={{
@@ -879,204 +900,183 @@ export default function RoomScreen() {
                             }}
                           />
                         </View>
-                      </View>
-                    )}
+                      )}
 
-                    {room.selectedGame === 'kings-game' && (
+                      {/* Chess Blitz Clock */}
+                      {room.selectedGame === 'chess' && (
+                        <View style={{ gap: 6 }}>
+                          <Text style={styles.sectionHeader}>Blitz Clock</Text>
+                          <View style={styles.rowBtns}>
+                            {[0, 60, 180, 300].map((sec) => {
+                              const active = (room.settings.chessTimeControlSec ?? 0) === sec;
+                              return (
+                                <Pressable
+                                  key={sec}
+                                  style={[styles.settingChip, active && styles.settingChipActive]}
+                                  onPress={() =>
+                                    socket.emit('room:settings:update', { chessTimeControlSec: sec })
+                                  }
+                                >
+                                  <Text style={styles.settingChipText}>
+                                    {sec === 0 ? 'Off' : `${sec / 60}m`}
+                                  </Text>
+                                </Pressable>
+                              );
+                            })}
+                          </View>
+                        </View>
+                      )}
+
+                      {/* Memory Match Grid Size & Theme */}
+                      {room.selectedGame === 'memory-match' && (
+                        <View style={{ gap: 8 }}>
+                          <Text style={styles.sectionHeader}>Grid Size</Text>
+                          <View style={styles.rowBtns}>
+                            {(['4x4', '4x6', '6x6'] as const).map((sz) => {
+                              const active = (room.settings.memorySettings?.gridSize ?? '4x4') === sz;
+                              return (
+                                <Pressable
+                                  key={sz}
+                                  style={[styles.settingChip, active && styles.settingChipActive]}
+                                  onPress={() =>
+                                    socket.emit('room:settings:update', {
+                                      memorySettings: {
+                                        gridSize: sz,
+                                        themeId: room.settings.memorySettings?.themeId ?? MEMORY_DECK_THEMES[0].id,
+                                      },
+                                    })
+                                  }
+                                >
+                                  <Text style={styles.settingChipText}>{sz}</Text>
+                                </Pressable>
+                              );
+                            })}
+                          </View>
+                          <Text style={styles.sectionHeader}>Card Theme</Text>
+                          <View style={styles.rowBtns}>
+                            {MEMORY_DECK_THEMES.map((t) => {
+                              const active =
+                                (room.settings.memorySettings?.themeId ?? MEMORY_DECK_THEMES[0].id) === t.id;
+                              return (
+                                <Pressable
+                                  key={t.id}
+                                  style={[styles.settingChip, active && styles.settingChipActive]}
+                                  onPress={() =>
+                                    socket.emit('room:settings:update', {
+                                      memorySettings: {
+                                        gridSize: room.settings.memorySettings?.gridSize ?? '4x4',
+                                        themeId: t.id,
+                                      },
+                                    })
+                                  }
+                                >
+                                  <Text style={styles.settingChipText}>{t.name}</Text>
+                                </Pressable>
+                              );
+                            })}
+                          </View>
+                        </View>
+                      )}
+
+                      {/* Who Said That? Messages per Player */}
+                      {room.selectedGame === 'who-said-that' && (
+                        <View style={{ gap: 6 }}>
+                          <Text style={styles.sectionHeader}>Messages / Player</Text>
+                          <View style={styles.rowBtns}>
+                            {[1, 2, 3, 5].map((cnt) => {
+                              const active = (room.settings.anonymousMessagesPerPlayer ?? 1) === cnt;
+                              return (
+                                <Pressable
+                                  key={cnt}
+                                  style={[styles.settingChip, active && styles.settingChipActive]}
+                                  onPress={() =>
+                                    socket.emit('room:settings:update', {
+                                      anonymousMessagesPerPlayer: cnt,
+                                    })
+                                  }
+                                >
+                                  <Text style={styles.settingChipText}>{cnt}</Text>
+                                </Pressable>
+                              );
+                            })}
+                          </View>
+                        </View>
+                      )}
+
+                      {/* Allow Player Submissions Toggle */}
                       <View style={styles.switchLine}>
-                        <Text style={styles.switchLabel}>
-                          Prevent Back-to-Back Repeat King
-                        </Text>
+                        <Text style={styles.switchLabel}>Allow player submissions</Text>
                         <Switch
-                          value={room.settings.noConsecutiveKing}
+                          value={room.settings.allowPlayerSubmissions}
                           onValueChange={(v) => {
-                            socket.emit('room:settings:update', {
-                              noConsecutiveKing: v,
-                            });
+                            socket.emit('room:settings:update', { allowPlayerSubmissions: v });
+                          }}
+                          trackColor={{ false: colors.surfaceSecondary, true: colors.lime }}
+                        />
+                      </View>
+
+                      {/* Global Room Settings */}
+                      <Text style={styles.sectionHeader}>Spice &amp; Round Timer</Text>
+                      <View style={styles.rowBtns}>
+                        {CONTENT_INTENSITIES.map((lvl: ContentIntensity) => {
+                          const active = room.settings.intensity === lvl;
+                          return (
+                            <Pressable
+                              key={lvl}
+                              style={[
+                                styles.settingChip,
+                                active && styles.settingChipActive,
+                              ]}
+                              onPress={() =>
+                                socket.emit('room:settings:update', {
+                                  intensity: lvl,
+                                })
+                              }
+                            >
+                              <Text style={styles.settingChipText}>{lvl}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+
+                      <View style={styles.rowBtns}>
+                        {[0, 15, 30, 45, 60].map((sec) => {
+                          const active = room.settings.timerSeconds === sec;
+                          return (
+                            <Pressable
+                              key={sec}
+                              style={[
+                                styles.settingChip,
+                                active && styles.settingChipActive,
+                              ]}
+                              onPress={() =>
+                                socket.emit('room:settings:update', {
+                                  timerSeconds: sec,
+                                })
+                              }
+                            >
+                              <Text style={styles.settingChipText}>
+                                {sec === 0 ? 'No Timer' : `${sec}s`}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+
+                      <View style={styles.switchLine}>
+                        <Text style={styles.switchLabel}>Lock Room Joins</Text>
+                        <Switch
+                          value={room.settings.isLocked}
+                          onValueChange={(v) => {
+                            socket.emit('room:settings:update', { isLocked: v });
                           }}
                           trackColor={{
                             false: colors.surfaceSecondary,
-                            true: colors.purple,
+                            true: colors.orange,
                           }}
                         />
                       </View>
-                    )}
-
-                    {/* Chess Blitz Clock */}
-                    {room.selectedGame === 'chess' && (
-                      <View style={{ gap: 6 }}>
-                        <Text style={styles.sectionHeader}>Blitz Clock</Text>
-                        <View style={styles.rowBtns}>
-                          {[0, 60, 180, 300].map((sec) => {
-                            const active = (room.settings.chessTimeControlSec ?? 0) === sec;
-                            return (
-                              <Pressable
-                                key={sec}
-                                style={[styles.settingChip, active && styles.settingChipActive]}
-                                onPress={() =>
-                                  socket.emit('room:settings:update', { chessTimeControlSec: sec })
-                                }
-                              >
-                                <Text style={styles.settingChipText}>
-                                  {sec === 0 ? 'Off' : `${sec / 60}m`}
-                                </Text>
-                              </Pressable>
-                            );
-                          })}
-                        </View>
-                      </View>
-                    )}
-
-                    {/* Memory Match Grid Size & Theme */}
-                    {room.selectedGame === 'memory-match' && (
-                      <View style={{ gap: 8 }}>
-                        <Text style={styles.sectionHeader}>Grid Size</Text>
-                        <View style={styles.rowBtns}>
-                          {(['4x4', '4x6', '6x6'] as const).map((sz) => {
-                            const active = (room.settings.memorySettings?.gridSize ?? '4x4') === sz;
-                            return (
-                              <Pressable
-                                key={sz}
-                                style={[styles.settingChip, active && styles.settingChipActive]}
-                                onPress={() =>
-                                  socket.emit('room:settings:update', {
-                                    memorySettings: {
-                                      gridSize: sz,
-                                      themeId: room.settings.memorySettings?.themeId ?? MEMORY_DECK_THEMES[0].id,
-                                    },
-                                  })
-                                }
-                              >
-                                <Text style={styles.settingChipText}>{sz}</Text>
-                              </Pressable>
-                            );
-                          })}
-                        </View>
-                        <Text style={styles.sectionHeader}>Card Theme</Text>
-                        <View style={styles.rowBtns}>
-                          {MEMORY_DECK_THEMES.map((t) => {
-                            const active =
-                              (room.settings.memorySettings?.themeId ?? MEMORY_DECK_THEMES[0].id) === t.id;
-                            return (
-                              <Pressable
-                                key={t.id}
-                                style={[styles.settingChip, active && styles.settingChipActive]}
-                                onPress={() =>
-                                  socket.emit('room:settings:update', {
-                                    memorySettings: {
-                                      gridSize: room.settings.memorySettings?.gridSize ?? '4x4',
-                                      themeId: t.id,
-                                    },
-                                  })
-                                }
-                              >
-                                <Text style={styles.settingChipText}>{t.name}</Text>
-                              </Pressable>
-                            );
-                          })}
-                        </View>
-                      </View>
-                    )}
-
-                    {/* Who Said That? Messages per Player */}
-                    {room.selectedGame === 'who-said-that' && (
-                      <View style={{ gap: 6 }}>
-                        <Text style={styles.sectionHeader}>Messages / Player</Text>
-                        <View style={styles.rowBtns}>
-                          {[1, 2, 3, 5].map((cnt) => {
-                            const active = (room.settings.anonymousMessagesPerPlayer ?? 1) === cnt;
-                            return (
-                              <Pressable
-                                key={cnt}
-                                style={[styles.settingChip, active && styles.settingChipActive]}
-                                onPress={() =>
-                                  socket.emit('room:settings:update', {
-                                    anonymousMessagesPerPlayer: cnt,
-                                  })
-                                }
-                              >
-                                <Text style={styles.settingChipText}>{cnt}</Text>
-                              </Pressable>
-                            );
-                          })}
-                        </View>
-                      </View>
-                    )}
-
-                    {/* Allow Player Submissions Toggle */}
-                    <View style={styles.switchLine}>
-                      <Text style={styles.switchLabel}>Allow player submissions</Text>
-                      <Switch
-                        value={room.settings.allowPlayerSubmissions}
-                        onValueChange={(v) => {
-                          socket.emit('room:settings:update', { allowPlayerSubmissions: v });
-                        }}
-                        trackColor={{ false: colors.surfaceSecondary, true: colors.lime }}
-                      />
-                    </View>
-
-                    {/* Global Room Settings */}
-                    <Text style={styles.sectionHeader}>Spice &amp; Round Timer</Text>
-                    <View style={styles.rowBtns}>
-                      {CONTENT_INTENSITIES.map((lvl: ContentIntensity) => {
-                        const active = room.settings.intensity === lvl;
-                        return (
-                          <Pressable
-                            key={lvl}
-                            style={[
-                              styles.settingChip,
-                              active && styles.settingChipActive,
-                            ]}
-                            onPress={() =>
-                              socket.emit('room:settings:update', {
-                                intensity: lvl,
-                              })
-                            }
-                          >
-                            <Text style={styles.settingChipText}>{lvl}</Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-
-                    <View style={styles.rowBtns}>
-                      {[0, 15, 30, 45, 60].map((sec) => {
-                        const active = room.settings.timerSeconds === sec;
-                        return (
-                          <Pressable
-                            key={sec}
-                            style={[
-                              styles.settingChip,
-                              active && styles.settingChipActive,
-                            ]}
-                            onPress={() =>
-                              socket.emit('room:settings:update', {
-                                timerSeconds: sec,
-                              })
-                            }
-                          >
-                            <Text style={styles.settingChipText}>
-                              {sec === 0 ? 'No Timer' : `${sec}s`}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-
-                    <View style={styles.switchLine}>
-                      <Text style={styles.switchLabel}>Lock Room Joins</Text>
-                      <Switch
-                        value={room.settings.isLocked}
-                        onValueChange={(v) => {
-                          socket.emit('room:settings:update', { isLocked: v });
-                        }}
-                        trackColor={{
-                          false: colors.surfaceSecondary,
-                          true: colors.orange,
-                        }}
-                      />
-                    </View>
-                  </ArcadeCard>
+                    </ArcadeCard>
                   </>
                 )}
 
@@ -1295,21 +1295,21 @@ export default function RoomScreen() {
                           p.isBot
                             ? socket.emit('room:bot:remove', { botId: p.id })
                             : showArcadeAlert({
-                                title: `Kick ${p.nickname}?`,
-                                message: 'They will be removed from this room.',
-                                tone: 'danger',
-                                icon: 'person-remove-outline',
-                                buttons: [
-                                  { text: 'Cancel', style: 'cancel' },
-                                  {
-                                    text: 'Kick',
-                                    style: 'destructive',
-                                    onPress: () => {
-                                      socket.emit('room:kick', { targetPlayerId: p.id });
-                                    },
+                              title: `Kick ${p.nickname}?`,
+                              message: 'They will be removed from this room.',
+                              tone: 'danger',
+                              icon: 'person-remove-outline',
+                              buttons: [
+                                { text: 'Cancel', style: 'cancel' },
+                                {
+                                  text: 'Kick',
+                                  style: 'destructive',
+                                  onPress: () => {
+                                    socket.emit('room:kick', { targetPlayerId: p.id });
                                   },
-                                ],
-                              })
+                                },
+                              ],
+                            })
                         }
                       >
                         <Text style={styles.removeBotText}>

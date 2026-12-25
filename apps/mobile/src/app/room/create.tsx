@@ -129,249 +129,249 @@ export default function CreateRoomScreen() {
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
-      <ArcadeCard noPadding>
-        <GameArtwork gameId={selectedGame} height={118} />
-        <View style={styles.body}>
-          <View>
-            <Text style={styles.kicker}>HOST A PARTY</Text>
-            <Text style={styles.title}>Create Room</Text>
-            {chosenGame && (
-              <Text style={styles.chosenMeta}>
-                Starting with {chosenGame.name} ({chosenGame.minPlayers}–{chosenGame.maxPlayers} players)
-              </Text>
-            )}
-          </View>
-
-          {/* Nickname & Editable Avatar */}
-          <View style={styles.playerBox}>
-            <AvatarPickerButton avatarId={avatarId} onChange={setAvatarId} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.miniLabel}>YOUR NICKNAME</Text>
-              <TextInput
-                value={nickname}
-                onChangeText={setNickname}
-                placeholder="Your nickname (e.g. Alex)"
-                placeholderTextColor={colors.textMuted}
-                maxLength={24}
-                style={styles.nickInput}
-              />
+        <ArcadeCard noPadding>
+          <GameArtwork gameId={selectedGame} height={118} />
+          <View style={styles.body}>
+            <View>
+              <Text style={styles.kicker}>HOST A PARTY</Text>
+              <Text style={styles.title}>Create Room</Text>
+              {chosenGame && (
+                <Text style={styles.chosenMeta}>
+                  Starting with {chosenGame.name} ({chosenGame.minPlayers}–{chosenGame.maxPlayers} players)
+                </Text>
+              )}
             </View>
-            <Pressable style={styles.shuffleBtn} onPress={randomizeAvatar}>
-              <Ionicons name="shuffle" size={18} color={colors.purple} />
-            </Pressable>
-          </View>
 
-          <Text style={styles.label}>ROOM NAME</Text>
-          <TextInput
-            value={roomName}
-            onChangeText={setRoomName}
-            placeholder="Chaos Party"
-            placeholderTextColor={colors.textMuted}
-            maxLength={40}
-            style={styles.input}
-          />
-
-          <Text style={styles.label}>STARTING GAME ({GAME_CATALOG.length} MODES)</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chipsRow}
-          >
-            {GAME_CATALOG.map((g) => {
-              const active = selectedGame === g.id;
-              return (
-                <Pressable
-                  key={g.id}
-                  style={[styles.gameChip, active && styles.gameChipActive]}
-                  onPress={() => {
-                    triggerHaptic('light');
-                    setSelectedGame(g.id);
-                  }}
-                >
-                  <Text style={[styles.gameChipText, active && styles.gameChipTextActive]}>
-                    {g.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-
-          <Text style={styles.label}>VISIBILITY</Text>
-          <View style={styles.segmentRow}>
-            {(
-              [
-                { id: 'private', label: 'Private' },
-                { id: 'public', label: 'Public' },
-                { id: 'invite-only', label: 'Invite Only' },
-              ] as const
-            ).map((v) => {
-              const active = visibility === v.id;
-              return (
-                <Pressable
-                  key={v.id}
-                  style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  onPress={() => setVisibility(v.id)}
-                >
-                  <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                    {v.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <Text style={styles.label}>INTENSITY</Text>
-          <View style={styles.segmentRow}>
-            {CONTENT_INTENSITIES.map((lvl) => {
-              const active = intensity === lvl;
-              return (
-                <Pressable
-                  key={lvl}
-                  style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  onPress={() => setIntensity(lvl)}
-                >
-                  <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                    {lvl}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {/* Collapsible More Options (1:1 Website) */}
-          <View style={styles.moreBox}>
-            <Pressable
-              style={styles.moreHeader}
-              onPress={() => setShowOptions((v) => !v)}
-            >
-              <Text style={styles.moreHeaderText}>
-                More Options (Timer, Max Players, Password)
-              </Text>
-              <Ionicons
-                name={showOptions ? 'chevron-up' : 'chevron-down'}
-                size={18}
-                color={colors.textSecondary}
-              />
-            </Pressable>
-
-            {showOptions && (
-              <View style={styles.moreBody}>
-                <Text style={styles.label}>ROUND TIMER</Text>
-                <View style={styles.segmentRow}>
-                  {[
-                    { l: 'Off', v: 0 },
-                    { l: '15s', v: 15 },
-                    { l: '30s', v: 30 },
-                    { l: '45s', v: 45 },
-                    { l: '60s', v: 60 },
-                    { l: '90s', v: 90 },
-                  ].map((t) => {
-                    const active = timerSeconds === t.v;
-                    return (
-                      <Pressable
-                        key={t.v}
-                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                        onPress={() => setTimerSeconds(t.v)}
-                      >
-                        <Text
-                          style={[styles.segmentText, active && styles.segmentTextActive]}
-                        >
-                          {t.l}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
-                <Text style={styles.label}>MAX PLAYERS ({maxPlayers})</Text>
-                <View style={styles.segmentRow}>
-                  {[2, 4, 6, 8, 12, 16].map((n) => {
-                    const active = maxPlayers === n;
-                    return (
-                      <Pressable
-                        key={n}
-                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                        onPress={() => setMaxPlayers(n)}
-                      >
-                        <Text
-                          style={[styles.segmentText, active && styles.segmentTextActive]}
-                        >
-                          {n}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
-                <Text style={styles.label}>WHO SAID THAT? MODE</Text>
-                <View style={styles.segmentRow}>
-                  {(
-                    [
-                      { id: 'classic', label: 'Classic (All Submit)' },
-                      { id: 'spotlight', label: 'Spotlight (1 Target)' },
-                    ] as const
-                  ).map((m) => {
-                    const active = anonymousMode === m.id;
-                    return (
-                      <Pressable
-                        key={m.id}
-                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                        onPress={() => setAnonymousMode(m.id)}
-                      >
-                        <Text
-                          style={[styles.segmentText, active && styles.segmentTextActive]}
-                        >
-                          {m.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
-                <Text style={styles.label}>ANONYMOUS MSGS / PLAYER</Text>
-                <View style={styles.segmentRow}>
-                  {[1, 2, 3, 5].map((n) => {
-                    const active = anonymousMessagesPerPlayer === n;
-                    return (
-                      <Pressable
-                        key={n}
-                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                        onPress={() => setAnonymousMessagesPerPlayer(n)}
-                      >
-                        <Text
-                          style={[styles.segmentText, active && styles.segmentTextActive]}
-                        >
-                          {n}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
-                <Text style={styles.label}>ROOM PASSWORD (OPTIONAL)</Text>
+            {/* Nickname & Editable Avatar */}
+            <View style={styles.playerBox}>
+              <AvatarPickerButton avatarId={avatarId} onChange={setAvatarId} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.miniLabel}>YOUR NICKNAME</Text>
                 <TextInput
-                  value={password}
-                  onChangeText={setPassword}
-                  placeholder="Leave blank for no password"
+                  value={nickname}
+                  onChangeText={setNickname}
+                  placeholder="Your nickname (e.g. Alex)"
                   placeholderTextColor={colors.textMuted}
-                  secureTextEntry
-                  style={styles.input}
+                  maxLength={24}
+                  style={styles.nickInput}
                 />
               </View>
-            )}
+              <Pressable style={styles.shuffleBtn} onPress={randomizeAvatar}>
+                <Ionicons name="shuffle" size={18} color={colors.purple} />
+              </Pressable>
+            </View>
+
+            <Text style={styles.label}>ROOM NAME</Text>
+            <TextInput
+              value={roomName}
+              onChangeText={setRoomName}
+              placeholder="Chaos Party"
+              placeholderTextColor={colors.textMuted}
+              maxLength={40}
+              style={styles.input}
+            />
+
+            <Text style={styles.label}>STARTING GAME ({GAME_CATALOG.length} MODES)</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipsRow}
+            >
+              {GAME_CATALOG.map((g) => {
+                const active = selectedGame === g.id;
+                return (
+                  <Pressable
+                    key={g.id}
+                    style={[styles.gameChip, active && styles.gameChipActive]}
+                    onPress={() => {
+                      triggerHaptic('light');
+                      setSelectedGame(g.id);
+                    }}
+                  >
+                    <Text style={[styles.gameChipText, active && styles.gameChipTextActive]}>
+                      {g.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            <Text style={styles.label}>VISIBILITY</Text>
+            <View style={styles.segmentRow}>
+              {(
+                [
+                  { id: 'private', label: 'Private' },
+                  { id: 'public', label: 'Public' },
+                  { id: 'invite-only', label: 'Invite Only' },
+                ] as const
+              ).map((v) => {
+                const active = visibility === v.id;
+                return (
+                  <Pressable
+                    key={v.id}
+                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                    onPress={() => setVisibility(v.id)}
+                  >
+                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                      {v.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text style={styles.label}>INTENSITY</Text>
+            <View style={styles.segmentRow}>
+              {CONTENT_INTENSITIES.map((lvl) => {
+                const active = intensity === lvl;
+                return (
+                  <Pressable
+                    key={lvl}
+                    style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                    onPress={() => setIntensity(lvl)}
+                  >
+                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                      {lvl}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {/* Collapsible More Options (1:1 Website) */}
+            <View style={styles.moreBox}>
+              <Pressable
+                style={styles.moreHeader}
+                onPress={() => setShowOptions((v) => !v)}
+              >
+                <Text style={styles.moreHeaderText}>
+                  More Options (Timer, Max Players, Password)
+                </Text>
+                <Ionicons
+                  name={showOptions ? 'chevron-up' : 'chevron-down'}
+                  size={18}
+                  color={colors.textSecondary}
+                />
+              </Pressable>
+
+              {showOptions && (
+                <View style={styles.moreBody}>
+                  <Text style={styles.label}>ROUND TIMER</Text>
+                  <View style={styles.segmentRow}>
+                    {[
+                      { l: 'Off', v: 0 },
+                      { l: '15s', v: 15 },
+                      { l: '30s', v: 30 },
+                      { l: '45s', v: 45 },
+                      { l: '60s', v: 60 },
+                      { l: '90s', v: 90 },
+                    ].map((t) => {
+                      const active = timerSeconds === t.v;
+                      return (
+                        <Pressable
+                          key={t.v}
+                          style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                          onPress={() => setTimerSeconds(t.v)}
+                        >
+                          <Text
+                            style={[styles.segmentText, active && styles.segmentTextActive]}
+                          >
+                            {t.l}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  <Text style={styles.label}>MAX PLAYERS ({maxPlayers})</Text>
+                  <View style={styles.segmentRow}>
+                    {[2, 4, 6, 8, 12, 16].map((n) => {
+                      const active = maxPlayers === n;
+                      return (
+                        <Pressable
+                          key={n}
+                          style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                          onPress={() => setMaxPlayers(n)}
+                        >
+                          <Text
+                            style={[styles.segmentText, active && styles.segmentTextActive]}
+                          >
+                            {n}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  <Text style={styles.label}>WHO SAID THAT? MODE</Text>
+                  <View style={styles.segmentRow}>
+                    {(
+                      [
+                        { id: 'classic', label: 'Classic (All Submit)' },
+                        { id: 'spotlight', label: 'Spotlight (1 Target)' },
+                      ] as const
+                    ).map((m) => {
+                      const active = anonymousMode === m.id;
+                      return (
+                        <Pressable
+                          key={m.id}
+                          style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                          onPress={() => setAnonymousMode(m.id)}
+                        >
+                          <Text
+                            style={[styles.segmentText, active && styles.segmentTextActive]}
+                          >
+                            {m.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  <Text style={styles.label}>ANONYMOUS MSGS / PLAYER</Text>
+                  <View style={styles.segmentRow}>
+                    {[1, 2, 3, 5].map((n) => {
+                      const active = anonymousMessagesPerPlayer === n;
+                      return (
+                        <Pressable
+                          key={n}
+                          style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                          onPress={() => setAnonymousMessagesPerPlayer(n)}
+                        >
+                          <Text
+                            style={[styles.segmentText, active && styles.segmentTextActive]}
+                          >
+                            {n}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  <Text style={styles.label}>ROOM PASSWORD (OPTIONAL)</Text>
+                  <TextInput
+                    value={password}
+                    onChangeText={setPassword}
+                    placeholder="Leave blank for no password"
+                    placeholderTextColor={colors.textMuted}
+                    secureTextEntry
+                    style={styles.input}
+                  />
+                </View>
+              )}
+            </View>
+
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
+            <ArcadeButton
+              label={loading ? 'Creating Room…' : 'CREATE CHAOS ROOM'}
+              size="lg"
+              fullWidth
+              icon={<Ionicons name="sparkles" size={18} color="#101014" />}
+              onPress={handleCreate}
+            />
           </View>
-
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-          <ArcadeButton
-            label={loading ? 'Creating Room…' : 'CREATE CHAOS ROOM'}
-            size="lg"
-            fullWidth
-            icon={<Ionicons name="sparkles" size={18} color="#101014" />}
-            onPress={handleCreate}
-          />
-        </View>
-      </ArcadeCard>
+        </ArcadeCard>
       </ScrollView>
     </KeyboardAvoidingView>
   );
