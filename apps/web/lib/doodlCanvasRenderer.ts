@@ -126,7 +126,28 @@ function floodFillOnCanvas(
   ctx.putImageData(imgData, 0, 0);
 }
 
-export function drawDoodlStroke(
+function drawStarPath(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number
+) {
+  const spikes = 5;
+  const innerScale = 0.42;
+  ctx.beginPath();
+  for (let i = 0; i < spikes * 2; i++) {
+    const angle = -Math.PI / 2 + (i * Math.PI) / spikes;
+    const scale = i % 2 === 0 ? 1 : innerScale;
+    const x = cx + Math.cos(angle) * rx * scale;
+    const y = cy + Math.sin(angle) * ry * scale;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
+function drawSingleDoodlStroke(
   ctx: CanvasRenderingContext2D,
   stroke: DoodlStroke,
   width: number,
@@ -141,13 +162,15 @@ export function drawDoodlStroke(
   }
 
   ctx.save();
-  ctx.globalAlpha = stroke.tool === 'eraser' ? 1 : (stroke.opacity ?? 1);
+  const baseAlpha = stroke.tool === 'eraser' ? 1 : (stroke.opacity ?? 1);
+  ctx.globalAlpha = stroke.tool === 'marker' ? baseAlpha * 0.45 : baseAlpha;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const strokeColor = stroke.tool === 'eraser' ? '#FFFFFF' : stroke.color;
   ctx.strokeStyle = strokeColor;
   ctx.fillStyle = strokeColor;
-  const lineWidth = Math.max(1.5, (stroke.size * width) / 800);
+  const baseLineWidth = Math.max(1.5, (stroke.size * width) / 800);
+  const lineWidth = stroke.tool === 'marker' ? baseLineWidth * 1.65 : baseLineWidth;
   ctx.lineWidth = lineWidth;
 
   const pts = stroke.points;
@@ -188,6 +211,31 @@ export function drawDoodlStroke(
     return;
   }
 
+  if (stroke.tool === 'arrow') {
+    const start = pts[0]!;
+    const end = pts[pts.length - 1]!;
+    const x1 = start.x * width;
+    const y1 = start.y * height;
+    const x2 = end.x * width;
+    const y2 = end.y * height;
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    const headLen = Math.max(10, lineWidth * 3.1);
+
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+    ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
   if (stroke.tool === 'rect') {
     const start = pts[0]!;
     const end = pts[pts.length - 1]!;
@@ -222,6 +270,44 @@ export function drawDoodlStroke(
     return;
   }
 
+  if (stroke.tool === 'triangle') {
+    const start = pts[0]!;
+    const end = pts[pts.length - 1]!;
+    const minX = Math.min(start.x, end.x) * width;
+    const maxX = Math.max(start.x, end.x) * width;
+    const minY = Math.min(start.y, end.y) * height;
+    const maxY = Math.max(start.y, end.y) * height;
+    ctx.beginPath();
+    ctx.moveTo((minX + maxX) / 2, minY);
+    ctx.lineTo(maxX, maxY);
+    ctx.lineTo(minX, maxY);
+    ctx.closePath();
+    if (stroke.filled) {
+      ctx.fill();
+    } else {
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (stroke.tool === 'star') {
+    const start = pts[0]!;
+    const end = pts[pts.length - 1]!;
+    const cx = ((start.x + end.x) / 2) * width;
+    const cy = ((start.y + end.y) / 2) * height;
+    const rx = Math.max(2, (Math.abs(end.x - start.x) / 2) * width);
+    const ry = Math.max(2, (Math.abs(end.y - start.y) / 2) * height);
+    drawStarPath(ctx, cx, cy, rx, ry);
+    if (stroke.filled) {
+      ctx.fill();
+    } else {
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+
   if (pts.length === 1) {
     const p = pts[0]!;
     ctx.beginPath();
@@ -244,4 +330,22 @@ export function drawDoodlStroke(
   ctx.lineTo(last.x * width, last.y * height);
   ctx.stroke();
   ctx.restore();
+}
+
+export function drawDoodlStroke(
+  ctx: CanvasRenderingContext2D,
+  stroke: DoodlStroke,
+  width: number,
+  height: number
+) {
+  drawSingleDoodlStroke(ctx, stroke, width, height);
+  if (stroke.mirror && stroke.tool !== 'fill') {
+    const mirrored: DoodlStroke = {
+      ...stroke,
+      id: `${stroke.id}:m`,
+      mirror: false,
+      points: stroke.points.map((p) => ({ x: 1 - p.x, y: p.y })),
+    };
+    drawSingleDoodlStroke(ctx, mirrored, width, height);
+  }
 }

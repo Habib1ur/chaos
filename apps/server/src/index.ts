@@ -100,7 +100,11 @@ export function createChaosServer() {
 if (require.main === module) {
   void (async () => {
     await initSocialStoreFromDb();
-    const { server } = createChaosServer();
+    const { server, roomManager } = createChaosServer();
+    const purged = await roomManager.purgeStaleDbRooms();
+    if (purged > 0) {
+      console.log(`[CHAOS Server] Purged ${purged} stale room(s) from database.`);
+    }
     server.listen(env.PORT, () => {
       console.log(`[CHAOS Server] Listening on http://localhost:${env.PORT}`);
     });

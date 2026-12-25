@@ -89,6 +89,7 @@ export interface ClientToServerEvents {
     point: DoodlPoint;
     filled?: boolean;
     opacity?: number;
+    mirror?: boolean;
   }) => void;
   'doodl:drawing:move': (payload: { strokeId: string; point: DoodlPoint }) => void;
   'doodl:drawing:end': (payload: { strokeId: string }) => void;

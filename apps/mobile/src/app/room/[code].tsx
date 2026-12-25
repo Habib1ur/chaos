@@ -47,7 +47,7 @@ import {
 } from '@chaos/shared';
 import { roomSessionKey, useChaosStore } from '../../stores/useChaosStore';
 import { getChaosSocket } from '../../lib/socket';
-import { getStoredItem } from '../../lib/storage';
+import { getStoredItem, removeStoredItem } from '../../lib/storage';
 import { ArcadeButton, ArcadeCard } from '../../components/arcade/ArcadeUI';
 import { GameArtwork } from '../../components/arcade/GameArtwork';
 import { AvatarBadge } from '../../components/AvatarBadge';
@@ -57,6 +57,7 @@ import { VictoryCelebration } from '../../components/room/VictoryCelebration';
 import { MobileVoiceBar } from '../../components/room/MobileVoiceBar';
 import { QrInviteModal } from '../../components/room/QrInviteModal';
 import { InviteFriendsModal } from '../../components/room/InviteFriendsModal';
+import { LobbyGameSwitcher } from '../../components/room/LobbyGameSwitcher';
 import { useToastStore } from '../../components/arcade/ToastHost';
 import { showArcadeAlert } from '../../components/arcade/ArcadeAlertHost';
 import { ImposterLobbySettings } from '../../components/games/lobby/ImposterLobbySettings';
@@ -253,6 +254,7 @@ export default function RoomScreen() {
     };
     const onKicked = ({ reason }: { reason: string }) => {
       useToastStore.getState().push(reason || 'Removed by the host.', 'error');
+      void removeStoredItem(roomSessionKey(code));
       clearRoom();
       router.replace('/(tabs)');
     };
@@ -787,43 +789,19 @@ export default function RoomScreen() {
                   </View>
                 </ArcadeCard>
 
-                {/* Host Game Picker & Game-Specific Settings */}
+                {/* Host Game Switcher & Separate Match Rules Card */}
                 {isHost && (
-                  <ArcadeCard style={{ gap: 12 }}>
-                    <Text style={styles.sectionHeader}>
-                      Switch Game ({GAME_CATALOG.length} Modes)
-                    </Text>
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={{ gap: 8 }}
-                    >
-                      {GAME_CATALOG.map((g) => {
-                        const active = room.selectedGame === g.id;
-                        return (
-                          <Pressable
-                            key={g.id}
-                            style={[
-                              styles.gameChip,
-                              active && styles.gameChipActive,
-                            ]}
-                            onPress={() => {
-                              triggerHaptic('light');
-                              socket.emit('game:select', { gameId: g.id as GameId });
-                            }}
-                          >
-                            <Text
-                              style={[
-                                styles.gameChipText,
-                                active && { color: '#101014', fontWeight: '900' },
-                              ]}
-                            >
-                              {g.name}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </ScrollView>
+                  <>
+                    <LobbyGameSwitcher
+                      selectedGame={room.selectedGame}
+                      playerCount={room.players.length}
+                      onSelect={(gameId) => socket.emit('game:select', { gameId })}
+                    />
+
+                    <ArcadeCard style={{ gap: 12 }}>
+                      <Text style={styles.sectionHeader}>
+                        Match Rules &amp; Room Settings
+                      </Text>
 
                     {/* Game-Specific Lobby Panels (1:1 Website Parity) */}
                     {room.selectedGame === 'imposter' && (
@@ -1099,6 +1077,7 @@ export default function RoomScreen() {
                       />
                     </View>
                   </ArcadeCard>
+                  </>
                 )}
 
                 {/* Party Roster Preview with Live Speech/Emoji Bubbles */}
@@ -1497,16 +1476,6 @@ const styles = StyleSheet.create({
   lobbyActions: { flexDirection: 'row', gap: 10 },
   waitHostText: { color: colors.textSecondary, fontSize: 13, textAlign: 'center' },
   sectionHeader: { color: colors.text, fontSize: 14.5, fontWeight: '900' },
-  gameChip: {
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: '#15151B',
-    borderWidth: 1.5,
-    borderColor: colors.border,
-  },
-  gameChipActive: { backgroundColor: colors.orange, borderColor: '#FF8A73' },
-  gameChipText: { color: colors.textSecondary, fontSize: 12, fontWeight: '800' },
   subSettingsBox: {
     backgroundColor: '#15151B',
     borderRadius: 13,

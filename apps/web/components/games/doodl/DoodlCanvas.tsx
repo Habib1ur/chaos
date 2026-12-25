@@ -5,19 +5,25 @@ import {
   Circle,
   Download,
   Eraser,
+  FlipHorizontal2,
+  Grid3x3,
+  Highlighter,
   Maximize2,
   Minimize2,
   Minus,
+  MoveUpRight,
   PaintBucket,
   Pencil,
+  Pipette,
   Redo2,
   SprayCan,
   Square,
+  Star,
   Trash2,
+  Triangle,
   Undo2,
 } from 'lucide-react';
 import {
-  DOODL_BRUSH_SIZES,
   DOODL_PALETTE,
   type DoodlPoint,
   type DoodlStroke,
@@ -26,28 +32,64 @@ import {
 import { drawDoodlStroke } from '@/lib/doodlCanvasRenderer';
 import { getChaosSocket } from '@/lib/socket';
 
+type UiTool = DoodlTool | 'eyedropper';
+
 const OPACITY_OPTIONS = [
   { label: '100%', value: 1 },
-  { label: '60%', value: 0.6 },
-  { label: '30%', value: 0.3 },
+  { label: '70%', value: 0.7 },
+  { label: '40%', value: 0.4 },
+  { label: '20%', value: 0.2 },
 ] as const;
 
-const TOOL_BUTTONS: {
-  id: DoodlTool;
+const PRESET_SIZES = [4, 10, 20, 34] as const;
+
+const DRAW_TOOLS: {
+  id: UiTool;
   label: string;
   shortcut: string;
   icon: typeof Pencil;
 }[] = [
   { id: 'pencil', label: 'Pencil', shortcut: 'P', icon: Pencil },
+  { id: 'marker', label: 'Marker', shortcut: 'B', icon: Highlighter },
   { id: 'spray', label: 'Spray', shortcut: 'S', icon: SprayCan },
   { id: 'fill', label: 'Fill', shortcut: 'G', icon: PaintBucket },
-  { id: 'line', label: 'Line', shortcut: 'L', icon: Minus },
-  { id: 'rect', label: 'Rect', shortcut: 'R', icon: Square },
-  { id: 'circle', label: 'Circle', shortcut: 'C', icon: Circle },
+  { id: 'eyedropper', label: 'Pick', shortcut: 'I', icon: Pipette },
   { id: 'eraser', label: 'Eraser', shortcut: 'E', icon: Eraser },
 ];
 
-const isShapeTool = (t: DoodlTool) => t === 'line' || t === 'rect' || t === 'circle';
+const SHAPE_TOOL_BUTTONS: {
+  id: DoodlTool;
+  label: string;
+  shortcut: string;
+  icon: typeof Minus;
+}[] = [
+  { id: 'line', label: 'Line', shortcut: 'L', icon: Minus },
+  { id: 'arrow', label: 'Arrow', shortcut: 'A', icon: MoveUpRight },
+  { id: 'rect', label: 'Rect', shortcut: 'R', icon: Square },
+  { id: 'circle', label: 'Circle', shortcut: 'C', icon: Circle },
+  { id: 'triangle', label: 'Tri', shortcut: 'T', icon: Triangle },
+  { id: 'star', label: 'Star', shortcut: 'X', icon: Star },
+];
+
+const ALL_SHORTCUT_TOOLS = [...DRAW_TOOLS, ...SHAPE_TOOL_BUTTONS];
+
+const isShapeTool = (t: UiTool): t is DoodlTool =>
+  t === 'line' ||
+  t === 'arrow' ||
+  t === 'rect' ||
+  t === 'circle' ||
+  t === 'triangle' ||
+  t === 'star';
+
+const isFillableShape = (t: UiTool) =>
+  t === 'rect' || t === 'circle' || t === 'triangle' || t === 'star';
+
+function rgbToHex(r: number, g: number, b: number): string {
+  return `#${[r, g, b]
+    .map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase()}`;
+}
 
 export function DoodlCanvas({
   canDraw,
@@ -80,11 +122,21 @@ export function DoodlCanvas({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const committedSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
 
-  const [tool, setTool] = useState<DoodlTool>('pencil');
+  const [tool, setTool] = useState<UiTool>('pencil');
+  const [prevDrawTool, setPrevDrawTool] = useState<DoodlTool>('pencil');
   const [color, setColor] = useState<string>(DOODL_PALETTE[0].hex);
-  const [brushSize, setBrushSize] = useState<number>(DOODL_BRUSH_SIZES[1]);
+  const [recentColors, setRecentColors] = useState<string[]>([
+    DOODL_PALETTE[0].hex,
+    '#E65C68',
+    '#3478F6',
+    '#16A36A',
+    '#F59E0B',
+  ]);
+  const [brushSize, setBrushSize] = useState<number>(8);
   const [shapeFilled, setShapeFilled] = useState<boolean>(false);
   const [opacity, setOpacity] = useState<number>(1);
+  const [mirrorMode, setMirrorMode] = useState<boolean>(false);
+  const [showGrid, setShowGrid] = useState<boolean>(false);
   const [cursorPos, setCursorPos] = useState<{ x: number; y: number; pxSize: number } | null>(null);
 
   const drawingStrokeIdRef = useRef<string | null>(null);
@@ -92,6 +144,22 @@ export function DoodlCanvas({
   const lastEmitAtRef = useRef<number>(0);
   const lastPointRef = useRef<DoodlPoint | null>(null);
   const lastEmittedPointRef = useRef<DoodlPoint | null>(null);
+
+  const selectColor = useCallback((hex: string) => {
+    const clean = hex.toUpperCase();
+    setColor(clean);
+    setRecentColors((prev) => [clean, ...prev.filter((c) => c.toUpperCase() !== clean)].slice(0, 6));
+  }, []);
+
+  const selectTool = useCallback(
+    (next: UiTool) => {
+      if (next !== 'eyedropper') {
+        setPrevDrawTool(next);
+      }
+      setTool(next);
+    },
+    []
+  );
 
   const ensureCommittedCanvas = useCallback((w: number, h: number): HTMLCanvasElement | null => {
     if (typeof document === 'undefined' || w <= 0 || h <= 0) return null;
@@ -122,30 +190,27 @@ export function DoodlCanvas({
     [ensureCommittedCanvas]
   );
 
-  const compositeFrame = useCallback(
-    (activeMap: Record<string, DoodlStroke>) => {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      const w = canvas.width;
-      const h = canvas.height;
-      if (w <= 0 || h <= 0) return;
+  const compositeFrame = useCallback((activeMap: Record<string, DoodlStroke>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    if (w <= 0 || h <= 0) return;
 
-      const off = committedCanvasRef.current;
-      if (off && committedSizeRef.current.w === w && committedSizeRef.current.h === h) {
-        ctx.drawImage(off, 0, 0);
-      } else {
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, w, h);
-      }
+    const off = committedCanvasRef.current;
+    if (off && committedSizeRef.current.w === w && committedSizeRef.current.h === h) {
+      ctx.drawImage(off, 0, 0);
+    } else {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, w, h);
+    }
 
-      for (const s of Object.values(activeMap)) {
-        drawDoodlStroke(ctx, s, w, h);
-      }
-    },
-    []
-  );
+    for (const s of Object.values(activeMap)) {
+      drawDoodlStroke(ctx, s, w, h);
+    }
+  }, []);
 
   const strokesRef = useRef(strokes);
   strokesRef.current = strokes;
@@ -170,7 +235,6 @@ export function DoodlCanvas({
     }
   };
 
-  // Resize observer attached once so drawing never reallocates the GPU canvas buffer
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -180,7 +244,6 @@ export function DoodlCanvas({
     return () => ro.disconnect();
   }, []);
 
-  // Re-render committed background layer ONLY when committed strokes change
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || canvas.width <= 0 || canvas.height <= 0) return;
@@ -188,12 +251,10 @@ export function DoodlCanvas({
     compositeFrame(activeStrokesRef.current);
   }, [strokes, renderCommittedLayer, compositeFrame]);
 
-  // Composite active in-progress strokes on top of cached committed canvas
   useEffect(() => {
     compositeFrame(activeStrokes);
   }, [activeStrokes, compositeFrame]);
 
-  // Reset active pointer/stroke state if drawing permission is revoked mid-stroke
   useEffect(() => {
     if (!canDraw) {
       drawingStrokeIdRef.current = null;
@@ -211,6 +272,11 @@ export function DoodlCanvas({
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        socket.emit('doodl:drawing:redo');
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         socket.emit('doodl:drawing:undo');
@@ -221,14 +287,26 @@ export function DoodlCanvas({
         socket.emit('doodl:drawing:redo');
         return;
       }
+      if (e.key === '[') {
+        setBrushSize((s) => Math.max(2, s - 2));
+        return;
+      }
+      if (e.key === ']') {
+        setBrushSize((s) => Math.min(44, s + 2));
+        return;
+      }
 
-      const key = e.key.toUpperCase();
-      const matched = TOOL_BUTTONS.find((t) => t.shortcut === key);
-      if (matched) setTool(matched.id);
+      const upper = e.key.toUpperCase();
+      if (upper === 'M') {
+        setMirrorMode((v) => !v);
+        return;
+      }
+      const matched = ALL_SHORTCUT_TOOLS.find((t) => t.shortcut === upper);
+      if (matched) selectTool(matched.id);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [canDraw, socket]);
+  }, [canDraw, socket, selectTool]);
 
   const getNormPoint = (e: React.PointerEvent<HTMLCanvasElement>): DoodlPoint => {
     const canvas = canvasRef.current!;
@@ -244,24 +322,43 @@ export function DoodlCanvas({
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (activePointerIdRef.current !== null && activePointerIdRef.current !== e.pointerId) return;
 
+    const pt = getNormPoint(e);
+
+    // Eyedropper picks color from rendered canvas without emitting a stroke
+    if (tool === 'eyedropper') {
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          const px = Math.min(canvas.width - 1, Math.max(0, Math.round(pt.x * canvas.width)));
+          const py = Math.min(canvas.height - 1, Math.max(0, Math.round(pt.y * canvas.height)));
+          const [r, g, b] = ctx.getImageData(px, py, 1, 1).data;
+          selectColor(rgbToHex(r ?? 0, g ?? 0, b ?? 0));
+        }
+      }
+      setTool(prevDrawTool === 'eraser' ? 'pencil' : prevDrawTool);
+      return;
+    }
+
     activePointerIdRef.current = e.pointerId;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
-      // Ignore pointer capture errors on unsupported devices
+      // Ignore pointer capture errors
     }
-    const pt = getNormPoint(e);
-    const id = `str-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
+    const id = `str-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const activeTool = tool;
     const stroke: DoodlStroke = {
       id,
       playerId,
-      tool,
+      tool: activeTool,
       color,
       size: brushSize,
       points: [pt],
-      filled: isShapeTool(tool) ? shapeFilled : undefined,
-      opacity,
+      filled: isFillableShape(activeTool) ? shapeFilled : undefined,
+      opacity: activeTool === 'eraser' ? 1 : opacity,
+      mirror: mirrorMode && activeTool !== 'fill' ? true : undefined,
     };
 
     drawingStrokeIdRef.current = id;
@@ -271,15 +368,16 @@ export function DoodlCanvas({
     onLocalStrokeStart(stroke);
     socket.emit('doodl:drawing:start', {
       id,
-      tool,
+      tool: activeTool,
       color,
       size: brushSize,
       point: pt,
       filled: stroke.filled,
-      opacity,
+      opacity: stroke.opacity,
+      mirror: stroke.mirror,
     });
 
-    if (tool === 'fill') {
+    if (activeTool === 'fill') {
       drawingStrokeIdRef.current = null;
       activePointerIdRef.current = null;
       lastPointRef.current = null;
@@ -293,7 +391,8 @@ export function DoodlCanvas({
     const canvas = canvasRef.current;
     if (canDraw && canvas) {
       const rect = canvas.getBoundingClientRect();
-      const pxSize = Math.max(4, (brushSize * rect.width) / 800);
+      const mult = tool === 'marker' ? 1.65 : 1;
+      const pxSize = Math.max(4, (brushSize * mult * rect.width) / 800);
       setCursorPos({
         x: e.clientX - rect.left,
         y: e.clientY - rect.top,
@@ -347,14 +446,16 @@ export function DoodlCanvas({
     link.click();
   };
 
+  const previewDiameter = Math.max(6, Math.min(34, brushSize * (tool === 'marker' ? 1.05 : 0.8)));
+
   return (
     <div className="space-y-2.5">
-      {/* Canvas Surface */}
+      {/* Canvas Stage */}
       <div
         ref={containerRef}
-        className={`relative rounded-xl overflow-hidden border-2 border-arcade-border bg-white shadow-lg ${
+        className={`relative rounded-2xl overflow-hidden border-2 border-arcade-border bg-white shadow-xl ${
           isFullscreen
-            ? 'aspect-[16/10] max-h-[68vh] w-full max-w-[calc(68vh*1.6)] mx-auto'
+            ? 'aspect-[16/10] max-h-[64vh] w-full max-w-[calc(64vh*1.6)] mx-auto'
             : 'aspect-[16/10] w-full'
         }`}
       >
@@ -369,8 +470,25 @@ export function DoodlCanvas({
           className={`w-full h-full block ${canDraw ? 'cursor-crosshair' : 'cursor-default'}`}
         />
 
+        {/* Drawer-only Reference Grid Overlay (excluded from PNG download) */}
+        {canDraw && showGrid && (
+          <div
+            className="pointer-events-none absolute inset-0 opacity-30"
+            style={{
+              backgroundImage:
+                'linear-gradient(to right, rgba(15,23,42,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(15,23,42,0.18) 1px, transparent 1px)',
+              backgroundSize: '6.25% 10%',
+            }}
+          />
+        )}
+
+        {/* Drawer-only Mirror Symmetry Axis Guide */}
+        {canDraw && mirrorMode && tool !== 'fill' && (
+          <div className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 border-l-2 border-dashed border-arcade-purple/60" />
+        )}
+
         {/* Live Brush Cursor Ring */}
-        {canDraw && cursorPos && tool !== 'fill' && (
+        {canDraw && cursorPos && tool !== 'fill' && tool !== 'eyedropper' && (
           <div
             className="pointer-events-none absolute rounded-full -translate-x-1/2 -translate-y-1/2 border"
             style={{
@@ -379,9 +497,27 @@ export function DoodlCanvas({
               width: cursorPos.pxSize,
               height: cursorPos.pxSize,
               borderColor: tool === 'eraser' ? '#0F172A' : color,
-              backgroundColor: tool === 'eraser' ? 'rgba(255,255,255,0.45)' : 'transparent',
+              backgroundColor:
+                tool === 'eraser'
+                  ? 'rgba(255,255,255,0.5)'
+                  : tool === 'marker'
+                    ? `${color}33`
+                    : 'transparent',
             }}
           />
+        )}
+
+        {/* Active Tool Status Chip (top-left, drawer only) */}
+        {canDraw && (
+          <div className="pointer-events-none absolute top-2 left-2 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/75 text-white text-[10px] font-mono font-bold backdrop-blur-sm border border-white/10">
+            <span
+              className="w-2.5 h-2.5 rounded-full border border-white/40"
+              style={{ backgroundColor: tool === 'eraser' ? '#FFFFFF' : color }}
+            />
+            <span className="uppercase">{tool}</span>
+            <span className="opacity-65">· {brushSize}px</span>
+            {mirrorMode && <span className="text-purple-300">· MIRROR</span>}
+          </div>
         )}
 
         {/* Top-right Download / Fullscreen quick controls */}
@@ -415,25 +551,30 @@ export function DoodlCanvas({
         </div>
       </div>
 
-      {/* Drawer Toolbar */}
+      {/* Modern Organized Studio Dock */}
       {canDraw && (
-        <div className="p-3 rounded-xl bg-arcade-bg-secondary border border-arcade-border space-y-2.5">
-          {/* Row 1: Tools + Undo/Redo/Clear */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1">
-              {TOOL_BUTTONS.map((t) => {
+        <div className="rounded-2xl bg-arcade-bg-secondary border border-arcade-border p-3 space-y-3 shadow-md">
+          {/* Top Bar: Grouped Draw Tools | Shapes | Guides & History */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-arcade-divider">
+            {/* Draw Group */}
+            <div className="flex flex-wrap items-center gap-1 bg-arcade-surface/80 p-1 rounded-xl border border-arcade-border">
+              <span className="hidden xl:inline px-1.5 font-mono text-[9px] font-bold uppercase tracking-wider text-arcade-text-muted">
+                Draw
+              </span>
+              {DRAW_TOOLS.map((t) => {
                 const Icon = t.icon;
                 const active = tool === t.id;
                 return (
                   <button
                     key={t.id}
                     type="button"
-                    onClick={() => setTool(t.id)}
+                    onClick={() => selectTool(t.id)}
                     title={`${t.label} (${t.shortcut})`}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 border transition-colors ${
+                    aria-label={t.label}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition-all ${
                       active
-                        ? 'bg-arcade-orange text-arcade-bg border-arcade-orange'
-                        : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary hover:text-arcade-text'
+                        ? 'bg-arcade-orange text-arcade-bg shadow-sm font-bold'
+                        : 'text-arcade-text-secondary hover:text-arcade-text hover:bg-arcade-bg-secondary'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -441,15 +582,42 @@ export function DoodlCanvas({
                   </button>
                 );
               })}
+            </div>
 
-              {isShapeTool(tool) && (
+            {/* Shapes Group */}
+            <div className="flex flex-wrap items-center gap-1 bg-arcade-surface/80 p-1 rounded-xl border border-arcade-border">
+              <span className="hidden xl:inline px-1.5 font-mono text-[9px] font-bold uppercase tracking-wider text-arcade-text-muted">
+                Shapes
+              </span>
+              {SHAPE_TOOL_BUTTONS.map((t) => {
+                const Icon = t.icon;
+                const active = tool === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => selectTool(t.id)}
+                    title={`${t.label} (${t.shortcut})`}
+                    aria-label={t.label}
+                    className={`p-1.5 sm:px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition-all ${
+                      active
+                        ? 'bg-arcade-purple text-white shadow-sm font-bold'
+                        : 'text-arcade-text-secondary hover:text-arcade-text hover:bg-arcade-bg-secondary'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span className="hidden 2xl:inline">{t.label}</span>
+                  </button>
+                );
+              })}
+              {isFillableShape(tool) && (
                 <button
                   type="button"
-                  onClick={() => setShapeFilled(!shapeFilled)}
-                  className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border ${
+                  onClick={() => setShapeFilled((v) => !v)}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold border transition-colors ${
                     shapeFilled
-                      ? 'bg-arcade-purple text-white border-arcade-purple'
-                      : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary'
+                      ? 'bg-arcade-lime text-arcade-bg border-arcade-lime'
+                      : 'bg-arcade-bg-secondary border-arcade-border text-arcade-text-secondary hover:text-arcade-text'
                   }`}
                 >
                   {shapeFilled ? 'Filled' : 'Outline'}
@@ -457,22 +625,51 @@ export function DoodlCanvas({
               )}
             </div>
 
-            <div className="flex items-center gap-1">
+            {/* Guides & History Group */}
+            <div className="flex items-center gap-1 bg-arcade-surface/80 p-1 rounded-xl border border-arcade-border">
+              <button
+                type="button"
+                onClick={() => setMirrorMode((v) => !v)}
+                title="Mirror Symmetry (M)"
+                aria-label="Toggle Mirror Symmetry"
+                className={`p-1.5 px-2 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-colors ${
+                  mirrorMode
+                    ? 'bg-arcade-purple text-white'
+                    : 'text-arcade-text-secondary hover:text-arcade-text hover:bg-arcade-bg-secondary'
+                }`}
+              >
+                <FlipHorizontal2 className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">Mirror</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowGrid((v) => !v)}
+                title="Toggle Reference Grid"
+                aria-label="Toggle Reference Grid"
+                className={`p-1.5 rounded-lg transition-colors ${
+                  showGrid
+                    ? 'bg-arcade-lime text-arcade-bg'
+                    : 'text-arcade-text-secondary hover:text-arcade-text hover:bg-arcade-bg-secondary'
+                }`}
+              >
+                <Grid3x3 className="w-3.5 h-3.5" />
+              </button>
+              <div className="w-px h-5 bg-arcade-divider mx-0.5" />
               <button
                 type="button"
                 onClick={() => socket.emit('doodl:drawing:undo')}
                 title="Undo (Ctrl+Z)"
                 aria-label="Undo"
-                className="p-1.5 rounded-lg bg-arcade-surface border border-arcade-border text-arcade-text-secondary hover:text-arcade-text"
+                className="p-1.5 rounded-lg text-arcade-text-secondary hover:text-arcade-text hover:bg-arcade-bg-secondary"
               >
                 <Undo2 className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={() => socket.emit('doodl:drawing:redo')}
-                title="Redo (Ctrl+Y)"
+                title="Redo (Ctrl+Y / Ctrl+Shift+Z)"
                 aria-label="Redo"
-                className="p-1.5 rounded-lg bg-arcade-surface border border-arcade-border text-arcade-text-secondary hover:text-arcade-text"
+                className="p-1.5 rounded-lg text-arcade-text-secondary hover:text-arcade-text hover:bg-arcade-bg-secondary"
               >
                 <Redo2 className="w-4 h-4" />
               </button>
@@ -484,71 +681,69 @@ export function DoodlCanvas({
                 }}
                 title="Clear Canvas"
                 aria-label="Clear canvas"
-                className="p-1.5 rounded-lg bg-arcade-surface border border-arcade-border text-red-400 hover:bg-red-500/15"
+                className="p-1.5 rounded-lg text-red-400 hover:bg-red-500/15"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          {/* Row 2: 24-Color Palette + Custom Picker + Brush Size + Opacity */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-1">
-              {DOODL_PALETTE.map((c) => (
-                <button
-                  key={c.hex}
-                  type="button"
-                  onClick={() => {
-                    setColor(c.hex);
-                    if (tool === 'eraser') setTool('pencil');
+          {/* Bottom Tray: Brush Studio | Color Studio */}
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-3">
+            {/* Brush Controls */}
+            <div className="flex flex-wrap items-center gap-3 bg-arcade-surface/60 rounded-xl border border-arcade-border px-3 py-2">
+              <div
+                className="w-10 h-10 rounded-lg bg-white border border-arcade-border flex items-center justify-center shrink-0 shadow-inner"
+                title="Live brush preview"
+              >
+                <span
+                  className="rounded-full block transition-all"
+                  style={{
+                    width: previewDiameter,
+                    height: previewDiameter,
+                    backgroundColor: tool === 'eraser' ? '#E2E8F0' : color,
+                    border: tool === 'eraser' ? '1.5px solid #0F172A' : 'none',
+                    opacity: tool === 'eraser' ? 1 : tool === 'marker' ? opacity * 0.5 : opacity,
                   }}
-                  title={c.name}
-                  aria-label={`Color ${c.name}`}
-                  className={`w-6 h-6 rounded-full border transition-transform ${
-                    color === c.hex && tool !== 'eraser'
-                      ? 'scale-125 ring-2 ring-white border-slate-900'
-                      : 'border-white/20 hover:scale-110'
-                  }`}
-                  style={{ backgroundColor: c.hex }}
                 />
-              ))}
-              <input
-                type="color"
-                value={color}
-                onChange={(e) => {
-                  setColor(e.target.value);
-                  if (tool === 'eraser') setTool('pencil');
-                }}
-                title="Custom Color"
-                aria-label="Custom brush color"
-                className="w-6 h-6 rounded cursor-pointer bg-transparent border-0 p-0"
-              />
-            </div>
+              </div>
 
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1">
-                {DOODL_BRUSH_SIZES.map((sz) => (
-                  <button
-                    key={sz}
-                    type="button"
-                    onClick={() => setBrushSize(sz)}
-                    title={`Size ${sz}`}
-                    aria-label={`Brush size ${sz}`}
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center border ${
-                      brushSize === sz
-                        ? 'bg-arcade-orange/20 border-arcade-orange'
-                        : 'bg-arcade-surface border-arcade-border'
-                    }`}
-                  >
-                    <span
-                      className="rounded-full bg-white block"
-                      style={{
-                        width: Math.max(4, Math.min(16, sz * 0.55)),
-                        height: Math.max(4, Math.min(16, sz * 0.55)),
-                      }}
-                    />
-                  </button>
-                ))}
+              <div className="flex-1 min-w-[140px] space-y-1.5">
+                <div className="flex items-center justify-between text-[10px] font-mono font-bold text-arcade-text-secondary">
+                  <span>BRUSH · {brushSize}px</span>
+                  <div className="flex items-center gap-1">
+                    {PRESET_SIZES.map((sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => setBrushSize(sz)}
+                        aria-label={`Brush size ${sz}px`}
+                        className={`w-5 h-5 rounded flex items-center justify-center border ${
+                          brushSize === sz
+                            ? 'bg-arcade-orange/25 border-arcade-orange'
+                            : 'bg-arcade-bg-secondary border-arcade-border hover:border-white/30'
+                        }`}
+                      >
+                        <span
+                          className="rounded-full bg-arcade-text block"
+                          style={{
+                            width: Math.max(3, Math.min(11, sz * 0.34)),
+                            height: Math.max(3, Math.min(11, sz * 0.34)),
+                          }}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min={2}
+                  max={44}
+                  value={brushSize}
+                  onChange={(e) => setBrushSize(Number(e.target.value))}
+                  aria-label="Brush size slider"
+                  className="w-full h-1.5 rounded-lg appearance-none bg-arcade-bg-secondary accent-arcade-orange cursor-pointer"
+                />
               </div>
 
               <div className="flex items-center gap-1">
@@ -557,15 +752,92 @@ export function DoodlCanvas({
                     key={op.label}
                     type="button"
                     onClick={() => setOpacity(op.value)}
-                    className={`px-2 py-1 rounded text-[10px] font-mono font-bold border ${
+                    className={`px-1.5 py-1 rounded text-[10px] font-mono font-bold border transition-colors ${
                       opacity === op.value
                         ? 'bg-arcade-purple text-white border-arcade-purple'
-                        : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary'
+                        : 'bg-arcade-bg-secondary border-arcade-border text-arcade-text-secondary hover:text-arcade-text'
                     }`}
                   >
                     {op.label}
                   </button>
                 ))}
+              </div>
+            </div>
+
+            {/* Color Studio */}
+            <div className="bg-arcade-surface/60 rounded-xl border border-arcade-border px-3 py-2 flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <label
+                    className="w-7 h-7 rounded-lg border-2 border-white/60 overflow-hidden cursor-pointer relative shrink-0 shadow-sm"
+                    style={{ backgroundColor: color }}
+                    title="Pick custom color"
+                  >
+                    <input
+                      type="color"
+                      value={color}
+                      onChange={(e) => {
+                        selectColor(e.target.value);
+                        if (tool === 'eraser') selectTool('pencil');
+                      }}
+                      aria-label="Custom brush color"
+                      className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
+                    />
+                  </label>
+                  <span className="font-mono text-[10px] font-bold text-arcade-text-secondary uppercase">
+                    {color}
+                  </span>
+                </div>
+
+                {/* Recent Colors */}
+                <div className="flex items-center gap-1">
+                  <span className="font-mono text-[9px] font-bold uppercase text-arcade-text-muted mr-1">
+                    Recent
+                  </span>
+                  {recentColors.map((rc) => (
+                    <button
+                      key={rc}
+                      type="button"
+                      onClick={() => {
+                        selectColor(rc);
+                        if (tool === 'eraser') selectTool('pencil');
+                      }}
+                      title={rc}
+                      aria-label={`Recent color ${rc}`}
+                      className={`w-5 h-5 rounded-md border transition-transform ${
+                        color.toUpperCase() === rc.toUpperCase() && tool !== 'eraser'
+                          ? 'scale-110 ring-2 ring-arcade-lime border-slate-900'
+                          : 'border-white/25 hover:scale-110'
+                      }`}
+                      style={{ backgroundColor: rc }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {/* Organized 24-color palette */}
+              <div className="grid grid-cols-12 gap-1">
+                {DOODL_PALETTE.map((c) => {
+                  const active = color.toUpperCase() === c.hex.toUpperCase() && tool !== 'eraser';
+                  return (
+                    <button
+                      key={c.hex}
+                      type="button"
+                      onClick={() => {
+                        selectColor(c.hex);
+                        if (tool === 'eraser') selectTool('pencil');
+                      }}
+                      title={c.name}
+                      aria-label={`Color ${c.name}`}
+                      className={`aspect-square w-full max-w-[26px] mx-auto rounded-md border transition-transform ${
+                        active
+                          ? 'scale-110 ring-2 ring-white border-slate-900 z-10'
+                          : 'border-white/20 hover:scale-110'
+                      }`}
+                      style={{ backgroundColor: c.hex }}
+                    />
+                  );
+                })}
               </div>
             </div>
           </div>

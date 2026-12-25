@@ -94,33 +94,119 @@ export function createEngineForGame(gameId: GameId, imposterUsedWords: string[] 
   }
 }
 
+export interface RoomManagerOptions {
+  sweepIntervalMs?: number;
+  emptyRoomTtlMs?: number;
+  inactiveRoomTtlMs?: number;
+}
+
+export interface RoomKilledEvent {
+  code: string;
+  reason: string;
+  playerIds: string[];
+  socketIds: string[];
+}
+
 export class RoomManager {
   private roomsByCode = new Map<string, InternalRoom>();
   private socketToRoom = new Map<string, { code: string; playerId: string }>();
   public readonly chatLimiter = new SlidingWindowLimiter(12, 10_000);
   public readonly reactionLimiter = new SlidingWindowLimiter(10, 5_000);
   private cleanupInterval: NodeJS.Timeout | null = null;
+  private sweepCount = 0;
+  private readonly emptyRoomTtlMs: number;
+  private readonly inactiveRoomTtlMs: number;
+  private onRoomKilledCallback: ((info: RoomKilledEvent) => void) | null = null;
 
-  constructor() {
+  constructor(options: RoomManagerOptions = {}) {
+    const sweepIntervalMs = options.sweepIntervalMs ?? 60_000;
+    this.emptyRoomTtlMs = options.emptyRoomTtlMs ?? 5 * 60_000;
+    this.inactiveRoomTtlMs = options.inactiveRoomTtlMs ?? 20 * 60_000;
+
     this.cleanupInterval = setInterval(() => {
-      this.cleanupAbandonedRooms();
-    }, 5 * 60_000);
+      this.cleanupInactiveRooms();
+      this.sweepCount += 1;
+      if (this.sweepCount % 10 === 0) {
+        void this.purgeStaleDbRooms();
+      }
+    }, sweepIntervalMs);
     this.cleanupInterval.unref?.();
   }
 
-  private cleanupAbandonedRooms(maxIdleMs = 15 * 60_000): void {
-    const now = Date.now();
-    for (const [code, internal] of this.roomsByCode.entries()) {
+  setOnRoomKilled(cb: (info: RoomKilledEvent) => void): void {
+    this.onRoomKilledCallback = cb;
+  }
+
+  destroy(): void {
+    if (this.cleanupInterval) {
+      clearInterval(this.cleanupInterval);
+      this.cleanupInterval = null;
+    }
+  }
+
+  touchRoom(code: string): void {
+    const internal = this.roomsByCode.get(code.toUpperCase());
+    if (internal) {
+      internal.lastActivityAt = Date.now();
+    }
+  }
+
+  killRoom(code: string, reason = 'Room closed due to inactivity.'): boolean {
+    const upper = code.toUpperCase();
+    const internal = this.roomsByCode.get(upper);
+    if (!internal) return false;
+
+    const playerIds = internal.state.players.map((p) => p.id);
+    const socketIds = Array.from(internal.playerSockets.values());
+
+    this.roomsByCode.delete(upper);
+    for (const sockId of socketIds) {
+      this.socketToRoom.delete(sockId);
+    }
+    internal.playerSockets.clear();
+    clearBotTimers(upper);
+    internal.engine?.cleanup?.();
+    internal.engine = null;
+
+    if (prisma) {
+      prisma.room.deleteMany({ where: { code: upper } }).catch(() => {});
+    }
+
+    this.onRoomKilledCallback?.({ code: upper, reason, playerIds, socketIds });
+    return true;
+  }
+
+  cleanupInactiveRooms(now = Date.now()): string[] {
+    const killed: string[] = [];
+    for (const [code, internal] of Array.from(this.roomsByCode.entries())) {
       const hasConnectedHuman = internal.state.players.some(
         (p) => !p.isBot && p.presence !== 'disconnected'
       );
-      if (hasConnectedHuman) continue;
       const idleMs = now - (internal.lastActivityAt ?? internal.state.createdAt);
-      if (idleMs >= maxIdleMs) {
-        clearBotTimers(code);
-        internal.engine?.cleanup?.();
-        this.roomsByCode.delete(code);
+      const expired =
+        (!hasConnectedHuman && idleMs >= this.emptyRoomTtlMs) ||
+        idleMs >= this.inactiveRoomTtlMs;
+      if (expired && this.killRoom(code, 'Room closed due to inactivity.')) {
+        killed.push(code);
       }
+    }
+    return killed;
+  }
+
+  async purgeStaleDbRooms(now = Date.now()): Promise<number> {
+    if (!prisma) return 0;
+    try {
+      const cutoff = new Date(now - this.inactiveRoomTtlMs);
+      const activeCodes = Array.from(this.roomsByCode.keys());
+      const res = await prisma.room.deleteMany({
+        where: {
+          updatedAt: { lt: cutoff },
+          ...(activeCodes.length > 0 ? { code: { notIn: activeCodes } } : {}),
+        },
+      });
+      return res.count;
+    } catch {
+      return 0;
     }
   }
 
@@ -207,6 +293,7 @@ export class RoomManager {
       imposterUsedWords: [],
       sessionToPlayer: new Map([[sessionId, playerId]]),
       playerSockets: new Map([[playerId, params.socketId]]),
+      lastActivityAt: Date.now(),
     };
 
     this.roomsByCode.set(code, internal);
@@ -255,6 +342,10 @@ export class RoomManager {
         include: { members: { where: { leftAt: null }, orderBy: { joinedAt: 'asc' } } },
       });
       if (!dbRoom) return undefined;
+      if (Date.now() - dbRoom.updatedAt.getTime() >= this.inactiveRoomTtlMs) {
+        prisma.room.deleteMany({ where: { code: dbRoom.code } }).catch(() => {});
+        return undefined;
+      }
 
       const settings = dbRoom.settingsJson as unknown as RoomSettings;
       const players: PlayerInfo[] = dbRoom.members.map((m) => ({
@@ -292,6 +383,7 @@ export class RoomManager {
         imposterUsedWords: [],
         sessionToPlayer: new Map(),
         playerSockets: new Map(),
+        lastActivityAt: Date.now(),
       };
       this.roomsByCode.set(dbRoom.code, internal);
       return internal;
@@ -547,6 +639,7 @@ export class RoomManager {
     };
 
     internal.state.players.push(botPlayer);
+    this.touchRoom(internal.state.code);
     return { ok: true, player: botPlayer, internal };
   }
 
@@ -564,6 +657,7 @@ export class RoomManager {
     if (!bot) return { ok: false, error: 'Bot not found.' };
 
     internal.state.players = internal.state.players.filter((p) => p.id !== botId);
+    this.touchRoom(internal.state.code);
     return { ok: true, internal, removedName: bot.nickname };
   }
 
@@ -627,10 +721,12 @@ export class RoomManager {
         }
       },
       broadcastState: (state) => {
+        this.touchRoom(internal.state.code);
         emitters.broadcastToRoom(internal.state.code, 'game:updated', state);
         scheduleBotTurn(internal, state, () => this.buildGameContext(internal, emitters));
       },
       finishGame: (summary) => {
+        this.touchRoom(internal.state.code);
         clearBotTimers(internal.state.code);
         internal.state.status = 'results';
         internal.lastResults = summary;

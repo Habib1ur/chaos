@@ -47,6 +47,10 @@ const DEFAULT_SETTINGS: RoomSettings = {
 
 const BOT_NAMES = ['ChaosBot', 'NovaAI', 'PixelBot', 'GlitchAI', 'TurboBot', 'EchoAI'];
 const BOT_AVATARS = ['robot', 'alien', 'ghost', 'cyber', 'dragon', 'cat'];
+const EMPTY_ROOM_TTL_MS = 5 * 60_000;
+const INACTIVE_ROOM_TTL_MS = 20 * 60_000;
+const DIRECTORY_HEARTBEAT_MS = 5 * 60_000;
+const ALARM_THROTTLE_MS = 30_000;
 
 interface ConnectedPeer {
   ws: WebSocket;
@@ -68,6 +72,110 @@ export class RoomDurableObject extends DurableObject<Env> {
   private readonly voiceParticipants = new Map<string, VoiceParticipant>(); // playerId -> VoiceParticipant
   private readonly sfuTracks = new Map<string, { sessionId: string; trackName: string }>(); // playerId -> published SFU audio track
   private readonly rateHits = new Map<string, number[]>();
+  private lastActivityAt = 0;
+  private lastAlarmSetAt = 0;
+  private lastDirectorySyncAt = 0;
+
+  private hasConnectedHuman(): boolean {
+    return Boolean(
+      this.room?.players.some((p) => !p.isBot && p.presence !== 'disconnected')
+    );
+  }
+
+  private async scheduleInactivityAlarm(force = false): Promise<void> {
+    if (!this.room) {
+      try {
+        await this.ctx.storage.deleteAlarm();
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    const now = Date.now();
+    if (!force && now - this.lastAlarmSetAt < ALARM_THROTTLE_MS) {
+      return;
+    }
+    const ttl = this.hasConnectedHuman() ? INACTIVE_ROOM_TTL_MS : EMPTY_ROOM_TTL_MS;
+    const deadline = (this.lastActivityAt || now) + ttl;
+    try {
+      await this.ctx.storage.setAlarm(deadline);
+      this.lastAlarmSetAt = now;
+    } catch {
+      // ignore alarm errors in restricted environments
+    }
+  }
+
+  private touchActivity(): void {
+    const now = Date.now();
+    this.lastActivityAt = now;
+    void this.scheduleInactivityAlarm(false);
+    if (this.room && now - this.lastDirectorySyncAt >= DIRECTORY_HEARTBEAT_MS) {
+      void this.syncDirectory();
+    }
+  }
+
+  private async killRoom(reason: string): Promise<void> {
+    const code = this.room?.code;
+    if (code) {
+      clearBotTimers(code);
+    }
+    this.engine?.cleanup?.();
+    this.engine = null;
+
+    const kickFrame = JSON.stringify({ e: 'room:kicked', d: { reason } });
+    for (const [sock, info] of Array.from(this.peers.entries())) {
+      info.playerId = null;
+      try {
+        sock.send(kickFrame);
+      } catch {
+        // ignore
+      }
+      try {
+        sock.close(4002, reason.slice(0, 120));
+      } catch {
+        // ignore
+      }
+    }
+
+    this.peers.clear();
+    this.playerSessions.clear();
+    this.voiceParticipants.clear();
+    this.sfuTracks.clear();
+    this.passwordHash = null;
+    this.room = null;
+    this.lastActivityAt = 0;
+    this.lastAlarmSetAt = 0;
+    this.lastDirectorySyncAt = 0;
+
+    try {
+      await this.ctx.storage.deleteAlarm();
+    } catch {
+      // ignore
+    }
+
+    if (code) {
+      try {
+        const stub = this.env.SOCIAL.get(this.env.SOCIAL.idFromName('global'));
+        await stub.fetch('https://internal/internal/rooms/remove', {
+          method: 'POST',
+          body: JSON.stringify({ code }),
+        });
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  async alarm(): Promise<void> {
+    if (!this.room) return;
+    const idleMs = Date.now() - (this.lastActivityAt || this.room.createdAt);
+    const ttl = this.hasConnectedHuman() ? INACTIVE_ROOM_TTL_MS : EMPTY_ROOM_TTL_MS;
+    if (idleMs >= ttl) {
+      await this.killRoom('Room closed due to inactivity.');
+      return;
+    }
+    await this.scheduleInactivityAlarm(true);
+  }
 
   private allowRate(key: string, maxRequests: number, windowMs: number): boolean {
     const now = Date.now();
@@ -152,8 +260,9 @@ export class RoomDurableObject extends DurableObject<Env> {
   }
 
   private async syncDirectory(): Promise<void> {
+    this.lastDirectorySyncAt = Date.now();
     const stub = this.env.SOCIAL.get(this.env.SOCIAL.idFromName('global'));
-    if (!this.room || this.room.players.filter((p) => !p.isBot).length === 0) {
+    if (!this.room || !this.hasConnectedHuman()) {
       if (this.room?.code) {
         await stub.fetch('https://internal/internal/rooms/remove', {
           method: 'POST',
@@ -172,6 +281,7 @@ export class RoomDurableObject extends DurableObject<Env> {
       hasPassword: this.room.settings.hasPassword,
       status: this.room.status,
       intensity: this.room.settings.intensity,
+      updatedAt: Date.now(),
     };
     await stub.fetch('https://internal/internal/rooms/upsert', {
       method: 'POST',
@@ -197,6 +307,7 @@ export class RoomDurableObject extends DurableObject<Env> {
         this.sendToPlayer(playerId, event, payload);
       },
       broadcastState: (state: ActiveGameState) => {
+        this.touchActivity();
         this.broadcast('game:updated', state);
         scheduleBotTurn(
           { state: room, engine: this.engine } as InternalRoom,
@@ -205,6 +316,7 @@ export class RoomDurableObject extends DurableObject<Env> {
         );
       },
       finishGame: (summary: GameResultSummary) => {
+        this.touchActivity();
         clearBotTimers(room.code);
         room.status = 'results';
         this.broadcastRoomUpdated();
@@ -236,6 +348,11 @@ export class RoomDurableObject extends DurableObject<Env> {
         if (pl) {
           pl.presence = 'disconnected';
           this.broadcastRoomUpdated();
+        }
+        if (!this.hasConnectedHuman()) {
+          this.lastActivityAt = Date.now();
+          void this.scheduleInactivityAlarm(true);
+          void this.syncDirectory();
         }
       }
     });
@@ -368,6 +485,8 @@ export class RoomDurableObject extends DurableObject<Env> {
       this.playerSessions.clear();
       this.playerSessions.set(playerId, sessionId);
       peer.playerId = playerId;
+      this.lastActivityAt = Date.now();
+      void this.scheduleInactivityAlarm(true);
       void this.syncDirectory();
       reply({ ok: true, data: { room: this.room, playerId, sessionToken } });
       this.broadcastRoomUpdated();
@@ -430,6 +549,8 @@ export class RoomDurableObject extends DurableObject<Env> {
       this.room.players.push(player);
       this.playerSessions.set(playerId, sessionId);
       peer.playerId = playerId;
+      this.lastActivityAt = Date.now();
+      void this.scheduleInactivityAlarm(true);
       void this.syncDirectory();
       reply({ ok: true, data: { room: this.room, playerId, sessionToken } });
       this.broadcast('room:player:joined', player);
@@ -521,6 +642,9 @@ export class RoomDurableObject extends DurableObject<Env> {
         },
       });
       this.broadcastRoomUpdated();
+      this.lastActivityAt = Date.now();
+      void this.scheduleInactivityAlarm(true);
+      void this.syncDirectory();
       if (this.engine && this.room.status === 'playing') {
         this.engine.onPlayerReconnect?.(this.buildRuntimeContext(), playerId);
       }
@@ -535,6 +659,10 @@ export class RoomDurableObject extends DurableObject<Env> {
     const room = this.room;
     const isHost = room.hostId === peer.playerId;
 
+    if (e !== 'room:leave') {
+      this.touchActivity();
+    }
+
     if (e === 'room:leave') {
       const leaving = room.players.find((p) => p.id === peer.playerId);
       const leavingId = peer.playerId;
@@ -543,9 +671,16 @@ export class RoomDurableObject extends DurableObject<Env> {
       this.playerSessions.delete(leavingId);
       const remainingHumans = room.players.filter((p) => !p.isBot);
       if (remainingHumans.length === 0) {
-        clearBotTimers(room.code);
-        this.engine?.cleanup?.();
-        this.engine = null;
+        if (leaving) {
+          this.broadcast('room:player:left', {
+            playerId: leaving.id,
+            nickname: leaving.nickname,
+          });
+        }
+        peer.playerId = null;
+        reply({ ok: true });
+        await this.killRoom('Room closed.');
+        return;
       } else {
         if (isHost) {
           const nextHost = remainingHumans[0];
@@ -564,6 +699,8 @@ export class RoomDurableObject extends DurableObject<Env> {
         });
       }
       peer.playerId = null;
+      this.lastActivityAt = Date.now();
+      void this.scheduleInactivityAlarm(true);
       this.broadcastRoomUpdated();
       void this.syncDirectory();
       reply({ ok: true });

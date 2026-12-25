@@ -51,10 +51,10 @@ import { useVoiceStore } from '@/stores/useVoiceStore';
 import { useToastStore } from '@/components/shared/Toast';
 import { ConfirmationDialog } from '@/components/shared/ConfirmationDialog';
 import { AppDeepLinkLauncher } from '@/components/shared/AppDeepLinkLauncher';
-import { GameArtwork } from '@/components/shared/GameArtwork';
 import { VoiceAvatarBadge } from '@/components/shared/AvatarBadge';
 import { RoomChat } from '@/components/room/RoomChat';
 import { FloatingReactions } from '@/components/room/FloatingReactions';
+import { LobbyGameSwitcher } from '@/components/room/LobbyGameSwitcher';
 import { VoiceProvider, useVoice } from '@/components/voice/VoiceProvider';
 import { VoiceFloatingBar } from '@/components/voice/VoiceFloatingBar';
 
@@ -253,7 +253,6 @@ export default function RoomPage() {
   const [sidebarTab, setSidebarTab] = useState<'chat' | 'players'>('chat');
   const [unreadChat, setUnreadChat] = useState(0);
   const [launchSplash, setLaunchSplash] = useState(false);
-  const [gameFilter, setGameFilter] = useState('');
   const [avatarBubbles, setAvatarBubbles] = useState<Record<string, { id: string; text: string }>>({});
   const mobileTabRef = useRef(mobileTab);
   mobileTabRef.current = mobileTab;
@@ -418,8 +417,9 @@ export default function RoomPage() {
     const onReaction = (rx: Parameters<typeof addReaction>[0]) => {
       addReaction(rx);
     };
-    const onKicked = () => {
-      toast('Removed from room by host.', 'error');
+    const onKicked = (payload?: { reason?: string }) => {
+      toast(payload?.reason || 'Removed from room by host.', 'error');
+      sessionStorage.removeItem(`chaos_room_${code}`);
       clearRoom();
       router.push('/room/join');
     };
@@ -1018,68 +1018,22 @@ export default function RoomPage() {
                   </button>
                 )}
 
-                {/* Arcade Host Controls */}
+                {/* Arcade Host Controls: Game Switcher & Separate House Rules */}
                 {isHost && (
-                  <div className="arcade-card p-5 sm:p-7 space-y-6 bg-arcade-bg-secondary">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5 text-lg sm:text-xl font-display font-bold text-arcade-text">
-                        <Settings2 className="w-5 h-5 sm:w-6 sm:h-6 text-arcade-orange" />
-                        <span>Switch Game &amp; House Rules</span>
-                      </div>
-                    </div>
+                  <div className="space-y-6">
+                    <LobbyGameSwitcher
+                      selectedGame={room.selectedGame}
+                      playerCount={room.players.length}
+                      onSelect={(gameId) => socket.emit('game:select', { gameId })}
+                    />
 
-                    {/* Square Visual Arcade Cartridge Picker */}
-                    <div className="space-y-3">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <span className="block font-mono text-xs font-bold uppercase tracking-wider text-arcade-text-secondary">
-                          Pick a Game Cartridge ({GAME_CATALOG.length})
-                        </span>
-                        <input
-                          type="search"
-                          aria-label="Filter games in lobby"
-                          value={gameFilter}
-                          onChange={(e) => setGameFilter(e.target.value)}
-                          placeholder="Filter games..."
-                          className="arcade-input py-1.5 px-3 text-xs sm:w-48"
-                        />
+                    <div className="arcade-card p-5 sm:p-7 space-y-6 bg-arcade-bg-secondary">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 text-lg sm:text-xl font-display font-bold text-arcade-text">
+                          <Settings2 className="w-5 h-5 sm:w-6 sm:h-6 text-arcade-orange" />
+                          <span>House Rules &amp; Match Settings</span>
+                        </div>
                       </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                        {GAME_CATALOG.filter((g) => {
-                          const q = gameFilter.trim().toLowerCase();
-                          return !q || g.name.toLowerCase().includes(q) || g.tagline.toLowerCase().includes(q);
-                        }).map((g) => {
-                          const active = room.selectedGame === g.id;
-                          return (
-                            <button
-                              key={g.id}
-                              type="button"
-                              onClick={() => socket.emit('game:select', { gameId: g.id as GameId })}
-                              className={`aspect-square rounded-card border-2 text-left overflow-hidden transition-all relative flex flex-col justify-between ${active
-                                ? 'border-arcade-orange bg-arcade-surface shadow-glow'
-                                : 'border-arcade-border bg-arcade-surface hover:border-white/25'
-                                }`}
-                            >
-                              <div className="relative w-full flex-1 min-h-0">
-                                <GameArtwork gameId={g.id} compact />
-                                {active && (
-                                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-arcade-orange text-arcade-bg font-mono text-[9px] font-extrabold uppercase shadow-sm">
-                                    LOCKED IN
-                                  </span>
-                                )}
-                              </div>
-                              <div className="p-2.5 sm:p-3 space-y-0.5 shrink-0">
-                                <p className="font-display font-bold text-xs sm:text-sm text-arcade-text leading-snug line-clamp-2">
-                                  {g.name}
-                                </p>
-                                <p className="font-mono text-[11px] text-arcade-text-muted">
-                                  {g.minPlayers}–{g.maxPlayers} players
-                                </p>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
 
                     {/* Tactile Rule Pills */}
                     <div className="grid sm:grid-cols-2 gap-5">
@@ -1360,6 +1314,7 @@ export default function RoomPage() {
                         />
                         Lock room
                       </label>
+                    </div>
                     </div>
                   </div>
                 )}

@@ -406,4 +406,47 @@ describe('DoodlEngine', () => {
     expect(p1Cleared!.payload).toEqual({ wordOptions: [], secretWord: null });
     engine.cleanup();
   });
+
+  it('supports new studio tools (marker, arrow, triangle, star) and mirror symmetry flag', () => {
+    const { ctx } = makeContext();
+    const engine = new DoodlEngine();
+    engine.start(ctx);
+
+    const chosen = engine.getPrivateState('p1').wordOptions[0]!;
+    engine.handleAction(ctx, 'p1', 'select-word', { word: chosen });
+
+    const marker = engine.startStroke('p1', {
+      id: 'm1',
+      tool: 'marker',
+      color: '#3478F6',
+      size: 14,
+      point: { x: 0.2, y: 0.2 },
+      mirror: true,
+    });
+    expect(marker).not.toBeNull();
+    expect(marker?.mirror).toBe(true);
+
+    for (const shapeTool of ['arrow', 'triangle', 'star'] as const) {
+      const id = `sh-${shapeTool}`;
+      expect(
+        engine.startStroke('p1', {
+          id,
+          tool: shapeTool,
+          color: '#E65C68',
+          size: 8,
+          point: { x: 0.1, y: 0.1 },
+          filled: shapeTool !== 'arrow',
+          mirror: true,
+        })
+      ).not.toBeNull();
+      engine.appendPoint('p1', id, { x: 0.3, y: 0.3 });
+      engine.appendPoint('p1', id, { x: 0.7, y: 0.6 });
+      const saved = engine.getStrokes().find((s) => s.id === id)!;
+      expect(saved.points).toHaveLength(2);
+      expect(saved.points[1]).toEqual({ x: 0.7, y: 0.6 });
+      expect(saved.mirror).toBe(true);
+    }
+
+    engine.cleanup();
+  });
 });

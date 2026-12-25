@@ -27,7 +27,7 @@ type CanvasAction =
   | { type: 'SYNC'; strokes: DoodlStroke[] }
   | { type: 'CLEAR' };
 
-const SHAPE_TOOLS = new Set(['line', 'rect', 'circle']);
+const SHAPE_TOOLS = new Set(['line', 'arrow', 'rect', 'circle', 'triangle', 'star']);
 
 function canvasReducer(prev: CanvasState, action: CanvasAction): CanvasState {
   switch (action.type) {
@@ -107,6 +107,7 @@ export function DoodlView({
   } | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const guessInputRef = useRef<HTMLInputElement | null>(null);
 
   // Clear canvas on new WORD_SELECTION & play reveal on ROUND_END
   useEffect(() => {
@@ -198,6 +199,7 @@ export function DoodlView({
       if (res?.ok) {
         setGuessText('');
       }
+      guessInputRef.current?.focus();
     });
   };
 
@@ -398,17 +400,26 @@ export function DoodlView({
 
           {/* Dedicated Guess Box (also works alongside Room Chat) */}
           {state.phase === 'DRAWING' && !isDrawer && !hasGuessed && (
-            <form onSubmit={handleSubmitGuess} className="flex gap-2">
+            <form onSubmit={handleSubmitGuess} className="flex gap-2 scroll-mb-24">
               <input
+                ref={guessInputRef}
                 type="text"
                 value={guessText}
                 onChange={(e) => setGuessText(e.target.value)}
+                onFocus={() => {
+                  setTimeout(() => {
+                    guessInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }, 150);
+                }}
+                enterKeyHint="send"
+                autoComplete="off"
                 placeholder="Type your guess here (or in Room Chat)..."
                 maxLength={64}
-                className="flex-1 px-3.5 py-2.5 rounded-btn bg-arcade-bg-secondary border border-arcade-border focus:border-arcade-orange outline-none text-sm text-arcade-text"
+                className="flex-1 px-3.5 py-2.5 rounded-btn bg-arcade-bg-secondary border-2 border-arcade-border focus:border-arcade-orange focus:ring-2 focus:ring-arcade-orange/40 outline-none text-sm text-arcade-text transition-all"
               />
               <button
                 type="submit"
+                onMouseDown={(e) => e.preventDefault()}
                 className="arcade-btn-primary px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-1.5"
               >
                 <Send className="w-4 h-4" />

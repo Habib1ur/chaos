@@ -64,6 +64,11 @@ function safeCb(cb: unknown, value: unknown): void {
 export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
   setInviteRoomChecker((code) => Boolean(roomManager.getByCode(code)));
   const voiceManager = new VoiceManager();
+  roomManager.setOnRoomKilled(({ code, reason }) => {
+    voiceManager.deleteRoom(code);
+    io.to(code).emit('room:kicked', { reason });
+    io.in(code).socketsLeave(code);
+  });
   const roomCreateLimiter = new SlidingWindowLimiter(10, 60_000);
   const roomJoinLimiter = new SlidingWindowLimiter(20, 60_000);
   const inviteLimiter = new SlidingWindowLimiter(15, 60_000);
@@ -238,6 +243,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         safeCb(cb, { ok: false, error: 'Not in a room.' });
         return;
       }
+      roomManager.touchRoom(ctx.internal.state.code);
       const player = ctx.internal.state.players.find((p) => p.id === ctx.playerId);
       if (!player) return;
       player.isReady = Boolean(payload?.isReady);
@@ -251,6 +257,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         safeCb(cb, { ok: false, error: 'Not in a room.' });
         return;
       }
+      roomManager.touchRoom(ctx.internal.state.code);
       if (!payload || typeof payload !== 'object') {
         safeCb(cb, { ok: false, error: 'Invalid profile payload.' });
         return;
@@ -348,6 +355,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         chessTimeControlSec:
           parsed.data.chessTimeControlSec ?? ctx.internal.state.settings.chessTimeControlSec,
       };
+      roomManager.touchRoom(ctx.internal.state.code);
       io.to(ctx.internal.state.code).emit('room:updated', ctx.internal.state);
       cb?.({ ok: true });
     });
@@ -372,6 +380,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         p.isHost = p.id === target.id;
       }
       ctx.internal.state.hostId = target.id;
+      roomManager.touchRoom(ctx.internal.state.code);
       io.to(ctx.internal.state.code).emit('room:updated', ctx.internal.state);
       emitSystemChat(ctx.internal, `${target.nickname} is now the room host.`);
       safeCb(cb, { ok: true });
@@ -408,7 +417,10 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         io.to(targetSocketId).emit('room:kicked', { reason: 'Removed by the room host.' });
         io.sockets.sockets.get(targetSocketId)?.leave(ctx.internal.state.code);
       }
-      if (removed && !removed.deletedRoom) {
+      if (removed?.deletedRoom) {
+        voiceManager.deleteRoom(ctx.internal.state.code);
+      } else if (removed && !removed.deletedRoom) {
+        roomManager.touchRoom(ctx.internal.state.code);
         if (removed.internal.engine instanceof DoodlEngine) {
           const gameCtx = roomManager.buildGameContext(removed.internal, emitters);
           removed.internal.engine.onPlayerLeave(gameCtx, payload.targetPlayerId);
@@ -478,7 +490,10 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
           voiceManager.getParticipants(ctx.internal.state.code)
         );
       }
-      if (removed && !removed.deletedRoom) {
+      if (removed?.deletedRoom) {
+        voiceManager.deleteRoom(ctx.internal.state.code);
+      } else if (removed && !removed.deletedRoom) {
+        roomManager.touchRoom(ctx.internal.state.code);
         if (removed.internal.engine instanceof DoodlEngine) {
           const gameCtx = roomManager.buildGameContext(removed.internal, emitters);
           removed.internal.engine.onPlayerLeave(gameCtx, ctx.playerId);
@@ -517,6 +532,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         return;
       }
       ctx.internal.state.selectedGame = payload.gameId as GameId;
+      roomManager.touchRoom(ctx.internal.state.code);
       io.to(ctx.internal.state.code).emit('room:updated', ctx.internal.state);
       safeCb(cb, { ok: true });
     });
@@ -566,6 +582,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
 
       const gameCtx = roomManager.buildGameContext(ctx.internal, emitters);
       const initialState = engine.start(gameCtx);
+      roomManager.touchRoom(ctx.internal.state.code);
 
       io.to(ctx.internal.state.code).emit('room:updated', ctx.internal.state);
       io.to(ctx.internal.state.code).emit('game:started', initialState);
@@ -590,6 +607,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       for (const p of ctx.internal.state.players) {
         p.presence = 'online';
       }
+      roomManager.touchRoom(ctx.internal.state.code);
       io.to(ctx.internal.state.code).emit('room:updated', ctx.internal.state);
       cb?.({ ok: true });
     });
@@ -608,6 +626,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       for (const p of ctx.internal.state.players) {
         p.presence = 'online';
       }
+      roomManager.touchRoom(ctx.internal.state.code);
       io.to(ctx.internal.state.code).emit('room:updated', ctx.internal.state);
       cb?.({ ok: true });
     });
@@ -622,6 +641,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         safeCb(cb, { ok: false, error: 'Invalid game action.' });
         return;
       }
+      roomManager.touchRoom(ctx.internal.state.code);
       const gameCtx = roomManager.buildGameContext(ctx.internal, emitters);
       const res = ctx.internal.engine.handleAction(gameCtx, ctx.playerId, payload.action, payload.data);
       safeCb(cb, res);
@@ -633,6 +653,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         cb?.({ ok: false, error: 'Submissions are not active.' });
         return;
       }
+      roomManager.touchRoom(ctx.internal.state.code);
       const gameCtx = roomManager.buildGameContext(ctx.internal, emitters);
       if (ctx.internal.engine instanceof DoodlEngine) {
         const text = String((payload as { guess?: unknown; text?: unknown })?.guess ?? (payload as { text?: unknown })?.text ?? '');
@@ -722,6 +743,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         cb?.({ ok: false, error: 'Voting is not active.' });
         return;
       }
+      roomManager.touchRoom(ctx.internal.state.code);
       const gameCtx = roomManager.buildGameContext(ctx.internal, emitters);
       const res = ctx.internal.engine.handleVote(gameCtx, ctx.playerId, payload);
       cb?.(res);
@@ -753,6 +775,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       }
       const player = ctx.internal.state.players.find((p) => p.id === ctx.playerId);
       if (!player) return;
+      roomManager.touchRoom(ctx.internal.state.code);
 
       // Dual-guessing: check Room Chat messages as Doodl guesses during DRAWING
       if (ctx.internal.engine instanceof DoodlEngine) {
@@ -823,6 +846,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       }
       const player = ctx.internal.state.players.find((p) => p.id === ctx.playerId);
       if (!player) return;
+      roomManager.touchRoom(ctx.internal.state.code);
 
       io.to(ctx.internal.state.code).emit('reaction:received', {
         id: `rx-${crypto.randomUUID().slice(0, 8)}`,
@@ -838,6 +862,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
     socket.on('doodl:drawing:start', (payload) => {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx || !(ctx.internal.engine instanceof DoodlEngine)) return;
+      roomManager.touchRoom(ctx.internal.state.code);
       const stroke = ctx.internal.engine.startStroke(ctx.playerId, payload);
       if (stroke) {
         socket.to(ctx.internal.state.code).emit('doodl:drawing:start', stroke);
@@ -849,6 +874,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       if (!ctx || !(ctx.internal.engine instanceof DoodlEngine)) return;
       if (!payload || typeof payload !== 'object' || typeof payload.strokeId !== 'string') return;
       if (ctx.internal.engine.appendPoint(ctx.playerId, payload.strokeId, payload.point)) {
+        roomManager.touchRoom(ctx.internal.state.code);
         socket.to(ctx.internal.state.code).emit('doodl:drawing:move', payload);
       }
     });
@@ -858,6 +884,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       if (!ctx || !(ctx.internal.engine instanceof DoodlEngine)) return;
       if (!payload || typeof payload !== 'object') return;
       if (!ctx.internal.engine.isCurrentDrawer(ctx.playerId)) return;
+      roomManager.touchRoom(ctx.internal.state.code);
       socket.to(ctx.internal.state.code).emit('doodl:drawing:end', payload);
     });
 
@@ -865,6 +892,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx || !(ctx.internal.engine instanceof DoodlEngine)) return;
       if (ctx.internal.engine.undoStroke(ctx.playerId)) {
+        roomManager.touchRoom(ctx.internal.state.code);
         io.to(ctx.internal.state.code).emit('doodl:drawing:sync', {
           strokes: ctx.internal.engine.getStrokes(),
         });
@@ -875,6 +903,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx || !(ctx.internal.engine instanceof DoodlEngine)) return;
       if (ctx.internal.engine.redoStroke(ctx.playerId)) {
+        roomManager.touchRoom(ctx.internal.state.code);
         io.to(ctx.internal.state.code).emit('doodl:drawing:sync', {
           strokes: ctx.internal.engine.getStrokes(),
         });
@@ -885,6 +914,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx || !(ctx.internal.engine instanceof DoodlEngine)) return;
       if (ctx.internal.engine.clearStrokes(ctx.playerId)) {
+        roomManager.touchRoom(ctx.internal.state.code);
         io.to(ctx.internal.state.code).emit('doodl:drawing:clear');
       }
     });
@@ -951,6 +981,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         return;
       }
       const host = ctx.internal.state.players.find((p) => p.id === ctx.playerId);
+      roomManager.touchRoom(ctx.internal.state.code);
       const gameMeta = GAME_CATALOG.find((g) => g.id === ctx.internal.state.selectedGame);
       const invite: RoomInvitePayload = {
         id: `inv-${crypto.randomUUID().slice(0, 8)}`,
@@ -993,6 +1024,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       }
 
       const participant = voiceManager.join(ctx.internal.state.code, player);
+      roomManager.touchRoom(ctx.internal.state.code);
       const participants = voiceManager.getParticipants(ctx.internal.state.code);
 
       socket.to(ctx.internal.state.code).emit('voice:participant:joined', participant);
@@ -1040,6 +1072,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         safeCb(cb, { ok: false, error: 'Not in voice chat.' });
         return;
       }
+      roomManager.touchRoom(ctx.internal.state.code);
       io.to(ctx.internal.state.code).emit('voice:participant:updated', updated);
       safeCb(cb, { ok: true });
     });
@@ -1053,6 +1086,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         Boolean(payload?.isSpeaking)
       );
       if (updated) {
+        roomManager.touchRoom(ctx.internal.state.code);
         socket.to(ctx.internal.state.code).emit('voice:participant:updated', updated);
       }
     });

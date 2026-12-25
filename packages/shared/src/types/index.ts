@@ -415,11 +415,15 @@ export type DoodlPhase =
 
 export type DoodlTool =
   | 'pencil'
+  | 'marker'
   | 'eraser'
   | 'fill'
   | 'line'
+  | 'arrow'
   | 'rect'
   | 'circle'
+  | 'triangle'
+  | 'star'
   | 'spray';
 
 export interface DoodlPoint {
@@ -436,6 +440,7 @@ export interface DoodlStroke {
   points: DoodlPoint[];
   filled?: boolean;
   opacity?: number;
+  mirror?: boolean;
 }
 
 export interface DoodlSettings {

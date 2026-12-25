@@ -32,14 +32,25 @@ const MAX_STROKES_PER_TURN = 400;
 const MAX_POINTS_PER_STROKE = 600;
 const VALID_TOOLS = new Set<DoodlTool>([
   'pencil',
+  'marker',
   'spray',
   'fill',
   'line',
+  'arrow',
   'rect',
   'circle',
+  'triangle',
+  'star',
   'eraser',
 ]);
-const SHAPE_TOOLS = new Set<DoodlTool>(['line', 'rect', 'circle']);
+const SHAPE_TOOLS = new Set<DoodlTool>([
+  'line',
+  'arrow',
+  'rect',
+  'circle',
+  'triangle',
+  'star',
+]);
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
 export class DoodlEngine implements GameEngine<DoodlState> {
@@ -340,6 +351,7 @@ export class DoodlEngine implements GameEngine<DoodlState> {
       point: DoodlPoint;
       filled?: boolean;
       opacity?: number;
+      mirror?: boolean;
     }
   ): DoodlStroke | null {
     if (this.state.phase !== 'DRAWING' || playerId !== this.state.currentDrawerId) {
@@ -390,6 +402,7 @@ export class DoodlEngine implements GameEngine<DoodlState> {
       points: [payload.point],
       filled: Boolean(payload.filled),
       opacity,
+      mirror: payload.mirror ? true : undefined,
     };
     this.strokes.push(stroke);
     this.undoneStrokes = [];

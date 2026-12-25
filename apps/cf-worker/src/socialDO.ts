@@ -17,6 +17,9 @@ import {
   type PublicRoomSummary,
 } from './types';
 
+const PUBLIC_ROOM_STALE_MS = 25 * 60_000;
+const INVITE_MAX_AGE_MS = 30 * 60_000;
+
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -332,7 +335,10 @@ export class SocialDurableObject extends DurableObject<Env> {
     if (p === '/internal/rooms/upsert' && req.method === 'POST') {
       const summary = (await req.json()) as PublicRoomSummary;
       if (summary.isPublic) {
-        this.publicRooms.set(summary.code.toUpperCase(), summary);
+        this.publicRooms.set(summary.code.toUpperCase(), {
+          ...summary,
+          updatedAt: summary.updatedAt ?? Date.now(),
+        });
       } else {
         this.publicRooms.delete(summary.code.toUpperCase());
       }
@@ -340,7 +346,12 @@ export class SocialDurableObject extends DurableObject<Env> {
     }
     if (p === '/internal/rooms/remove' && req.method === 'POST') {
       const { code } = (await req.json()) as { code: string };
-      this.publicRooms.delete(code.toUpperCase());
+      const upper = code.toUpperCase();
+      this.publicRooms.delete(upper);
+      this.ctx.storage.sql.exec(
+        `DELETE FROM invites WHERE upper(payload_json) LIKE ?`,
+        `%"ROOMCODE":"${upper}"%`
+      );
       return json({ ok: true });
     }
     if (p === '/internal/invites/add' && req.method === 'POST') {
@@ -373,6 +384,12 @@ export class SocialDurableObject extends DurableObject<Env> {
     }
 
     if (p === '/api/rooms/public' && req.method === 'GET') {
+      const now = Date.now();
+      for (const [code, summary] of Array.from(this.publicRooms.entries())) {
+        if (now - (summary.updatedAt ?? 0) >= PUBLIC_ROOM_STALE_MS) {
+          this.publicRooms.delete(code);
+        }
+      }
       return json({ ok: true, rooms: Array.from(this.publicRooms.values()) });
     }
 
@@ -810,6 +827,8 @@ export class SocialDurableObject extends DurableObject<Env> {
       }
 
       if (p === '/api/friends/invites' && req.method === 'GET') {
+        const cutoff = Date.now() - INVITE_MAX_AGE_MS;
+        sql.exec(`DELETE FROM invites WHERE created_at < ?`, cutoff);
         const rows = sql
           .exec(
             `SELECT payload_json FROM invites WHERE target_user_id = ? ORDER BY created_at DESC LIMIT 10`,

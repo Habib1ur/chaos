@@ -8,6 +8,7 @@ export interface PublicRoomSummary {
   hasPassword: boolean;
   status: 'lobby' | 'playing' | 'results';
   intensity: string;
+  updatedAt?: number;
 }
 
 export interface Env {
