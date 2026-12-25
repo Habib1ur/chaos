@@ -7,7 +7,8 @@ import { GameArtwork } from '@/components/shared/GameArtwork';
 
 export default function HomePage() {
   const featured = GAME_CATALOG.filter((g) => g.featured);
-  const heroFeatured = featured[1] ?? featured[0]; // King's Truth or Dare spotlight
+  const heroFeatured =
+    featured.find((g) => g.id === 'kings-game') ?? featured[1] ?? featured[0];
   const otherFeatured = featured.filter((g) => g.id !== heroFeatured?.id).slice(0, 3);
 
   return (
@@ -119,7 +120,15 @@ export default function HomePage() {
                           : 'bg-arcade-lime/15'
                     }`}
                   >
-                    {game.id === 'truth-dare' ? '🔥' : game.id === 'who-said-that' ? '🎭' : '🫵'}
+                    {game.id === 'truth-dare'
+                      ? '🔥'
+                      : game.id === 'who-said-that'
+                        ? '🎭'
+                        : game.id === 'imposter'
+                          ? '🕵️'
+                          : game.id === 'kings-game'
+                            ? '👑'
+                            : '🎮'}
                   </div>
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2">
@@ -153,16 +162,24 @@ export default function HomePage() {
           <h2 className="font-display font-bold text-xl sm:text-2xl text-arcade-text">
             Arcade Cabinets ({GAME_CATALOG.length})
           </h2>
-          <Link
-            href="/decks"
-            className="text-xs sm:text-sm font-bold text-arcade-purple hover:underline shrink-0"
-          >
-            Custom Decks →
-          </Link>
+          <div className="flex items-center gap-4 shrink-0">
+            <Link
+              href="/decks"
+              className="text-xs sm:text-sm font-bold text-arcade-purple hover:underline"
+            >
+              Custom Decks
+            </Link>
+            <Link
+              href="/games"
+              className="text-xs sm:text-sm font-bold text-arcade-lime hover:underline"
+            >
+              View All {GAME_CATALOG.length} →
+            </Link>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
-          {GAME_CATALOG.slice(0, 8).map((game) => (
+          {GAME_CATALOG.slice(0, 10).map((game) => (
             <Link
               key={game.id}
               href={`/room/create?game=${game.id}`}
@@ -197,8 +214,14 @@ export default function HomePage() {
           <Link href="/how-to-play" className="hover:text-arcade-orange transition-colors">
             How to Play &amp; FAQ
           </Link>
+          <Link href="/decks" className="hover:text-arcade-orange transition-colors">
+            Custom Decks
+          </Link>
           <Link href="/leaderboard" className="hover:text-arcade-orange transition-colors">
             Public Rooms
+          </Link>
+          <Link href="/privacy" className="hover:text-arcade-orange transition-colors">
+            Privacy Policy
           </Link>
         </div>
       </footer>

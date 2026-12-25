@@ -158,7 +158,7 @@ export function ChaosHeader() {
                 autoFocus
                 value={query}
                 onChangeText={setQuery}
-                placeholder="Search 15 games, rooms, decks, guides…"
+                placeholder={`Search ${GAME_CATALOG.length} games, rooms, decks, guides…`}
                 placeholderTextColor={colors.textMuted}
                 style={styles.searchInput}
               />
@@ -229,7 +229,7 @@ export function ChaosHeader() {
             <View style={styles.menuLinks}>
               {[
                 { icon: 'flame', label: 'Discover / Home', route: '/(tabs)', tint: colors.orange },
-                { icon: 'game-controller', label: 'All 15 Games', route: '/(tabs)/games', tint: colors.purple },
+                { icon: 'game-controller', label: `All ${GAME_CATALOG.length} Games`, route: '/(tabs)/games', tint: colors.purple },
                 { icon: 'ticket', label: 'Join / Public Rooms', route: '/(tabs)/rooms', tint: colors.lime },
                 { icon: 'trophy', label: 'Hall of Fame & Badges', route: '/(tabs)/leaderboard', tint: colors.warning },
                 { icon: 'layers', label: 'Custom Prompt Decks', route: '/decks', tint: colors.purple },

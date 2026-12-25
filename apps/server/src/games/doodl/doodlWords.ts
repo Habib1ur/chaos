@@ -237,7 +237,7 @@ export function pickDoodlWordOptions(
 ): string[] {
   const cleanedCustom = customWords
     .map((w) => w.trim())
-    .filter((w) => w.length >= 2 && !usedWords.has(w));
+    .filter((w) => w.length >= 2 && !usedWords.has(w.toLowerCase()));
 
   if (useCustomWordsOnly && cleanedCustom.length > 0) {
     return [...cleanedCustom].sort(() => Math.random() - 0.5).slice(0, count);
@@ -250,7 +250,7 @@ export function pickDoodlWordOptions(
         ? w.language === 'bn-en' || w.language === 'en'
         : w.language === 'en';
     const catMatch = includeAll || categories.includes(w.category);
-    return langMatch && catMatch && !usedWords.has(w.text);
+    return langMatch && catMatch && !usedWords.has(w.text.toLowerCase());
   }).map((w) => w.text);
 
   if (cleanedCustom.length > 0) {
@@ -368,4 +368,31 @@ export function evaluateGuess(guess: string, secretWord: string): GuessResult {
   }
 
   return 'miss';
+}
+
+function containsWholeTerm(normText: string, normTerm: string): boolean {
+  if (!normTerm || normTerm.length < 3) return false;
+  return (
+    normText === normTerm ||
+    normText.includes(` ${normTerm} `) ||
+    normText.startsWith(`${normTerm} `) ||
+    normText.endsWith(` ${normTerm}`)
+  );
+}
+
+export function containsSecretSpoiler(rawText: string, secretWord: string): boolean {
+  if (evaluateGuess(rawText, secretWord) !== 'miss') return true;
+
+  const normText = normalizeGuess(rawText);
+  const normSecret = normalizeGuess(secretWord);
+  if (!normText || !normSecret) return false;
+
+  if (containsWholeTerm(normText, normSecret)) return true;
+
+  const entry = DOODL_BUILTIN_WORDS.find((w) => normalizeGuess(w.text) === normSecret);
+  if (entry?.aliases?.some((alias) => containsWholeTerm(normText, normalizeGuess(alias)))) {
+    return true;
+  }
+
+  return false;
 }

@@ -43,7 +43,7 @@ export class TicTacToeEngine implements GameEngine<TicTacToeState> {
       playerOId: pO,
       currentTurnPlayerId: pX,
       round: 1,
-      targetWins: Math.max(1, Math.min(5, ctx.settings.rounds > 5 ? 3 : 3)),
+      targetWins: Math.max(1, Math.min(5, Math.ceil(ctx.settings.rounds / 2))),
       wins,
       draws: 0,
       winnerId: null,
@@ -157,6 +157,14 @@ export class TicTacToeEngine implements GameEngine<TicTacToeState> {
     if (action === 'next-round') {
       if (this.state.phase !== 'round-over') {
         return { ok: false, error: 'Cannot start next round right now.' };
+      }
+      const actor = ctx.players.find((p) => p.id === playerId);
+      if (
+        !actor?.isHost &&
+        playerId !== this.state.playerXId &&
+        playerId !== this.state.playerOId
+      ) {
+        return { ok: false, error: 'Only active players or the host can start the next round.' };
       }
 
       // If 3+ players, rotate the loser (or O on draw) to the back of the queue!

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { CheckCircle2, MicOff, Pencil, Send, SkipForward, Sparkles } from 'lucide-react';
 import type {
@@ -14,6 +14,70 @@ import { getChaosSocket } from '@/lib/socket';
 import { chaosSound } from '@/lib/sound';
 import { CountdownTimer } from '@/components/shared/CountdownTimer';
 import { DoodlCanvas } from './DoodlCanvas';
+
+interface CanvasState {
+  strokes: DoodlStroke[];
+  activeStrokes: Record<string, DoodlStroke>;
+}
+
+type CanvasAction =
+  | { type: 'START'; stroke: DoodlStroke }
+  | { type: 'MOVE'; strokeId: string; point: DoodlPoint }
+  | { type: 'END'; strokeId: string }
+  | { type: 'SYNC'; strokes: DoodlStroke[] }
+  | { type: 'CLEAR' };
+
+const SHAPE_TOOLS = new Set(['line', 'rect', 'circle']);
+
+function canvasReducer(prev: CanvasState, action: CanvasAction): CanvasState {
+  switch (action.type) {
+    case 'START':
+      if (!action.stroke?.id || !Array.isArray(action.stroke.points)) return prev;
+      return {
+        ...prev,
+        activeStrokes: {
+          ...prev.activeStrokes,
+          [action.stroke.id]: action.stroke,
+        },
+      };
+    case 'MOVE': {
+      const cur = prev.activeStrokes[action.strokeId];
+      if (!cur || !Array.isArray(cur.points) || !action.point) return prev;
+      const nextPoints = SHAPE_TOOLS.has(cur.tool)
+        ? [cur.points[0]!, action.point]
+        : [...cur.points, action.point];
+      return {
+        ...prev,
+        activeStrokes: {
+          ...prev.activeStrokes,
+          [action.strokeId]: { ...cur, points: nextPoints },
+        },
+      };
+    }
+    case 'END': {
+      const cur = prev.activeStrokes[action.strokeId];
+      if (!cur) return prev;
+      const nextActive = { ...prev.activeStrokes };
+      delete nextActive[action.strokeId];
+      const exists = prev.strokes.some((s) => s.id === cur.id);
+      return {
+        strokes: exists
+          ? prev.strokes.map((s) => (s.id === cur.id ? cur : s))
+          : [...prev.strokes, cur],
+        activeStrokes: nextActive,
+      };
+    }
+    case 'SYNC':
+      return {
+        strokes: Array.isArray(action.strokes) ? action.strokes : [],
+        activeStrokes: {},
+      };
+    case 'CLEAR':
+      return { strokes: [], activeStrokes: {} };
+    default:
+      return prev;
+  }
+}
 
 export function DoodlView({
   room,
@@ -31,21 +95,23 @@ export function DoodlView({
   const isDrawer = state.currentDrawerId === playerId;
   const hasGuessed = state.guessedPlayerIds.includes(playerId);
 
-  const [strokes, setStrokes] = useState<DoodlStroke[]>([]);
-  const [activeStrokes, setActiveStrokes] = useState<Record<string, DoodlStroke>>({});
+  const [canvasState, dispatchCanvas] = useReducer(canvasReducer, {
+    strokes: [],
+    activeStrokes: {},
+  });
   const [guessText, setGuessText] = useState('');
   const [ownWord, setOwnWord] = useState('');
   const [feedback, setFeedback] = useState<{
-    status: 'correct' | 'close' | 'blocked';
+    status: 'correct' | 'close' | 'blocked' | 'miss';
     message: string;
   } | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Clear canvas on new WORD_SELECTION & play reveal on ROUND_END
   useEffect(() => {
     if (state.phase === 'WORD_SELECTION') {
-      setStrokes([]);
-      setActiveStrokes({});
+      dispatchCanvas({ type: 'CLEAR' });
       setFeedback(null);
       setGuessText('');
     } else if (state.phase === 'ROUND_END') {
@@ -59,7 +125,7 @@ export function DoodlView({
     const interval = setInterval(() => {
       const secs = Math.ceil((state.endsAt! - Date.now()) / 1000);
       if (secs > 0 && secs <= 5) {
-        chaosSound.click();
+        chaosSound.tick();
       }
     }, 1000);
     return () => clearInterval(interval);
@@ -68,40 +134,22 @@ export function DoodlView({
   // Listen for live drawing & guess feedback events
   useEffect(() => {
     const onStart = (stroke: DoodlStroke) => {
-      if (!stroke || !stroke.id || !Array.isArray(stroke.points)) return;
-      setActiveStrokes((prev) => ({ ...prev, [stroke.id]: stroke }));
+      dispatchCanvas({ type: 'START', stroke });
     };
     const onMove = ({ strokeId, point }: { strokeId: string; point: DoodlPoint }) => {
-      if (!strokeId || !point) return;
-      setActiveStrokes((prev) => {
-        const cur = prev[strokeId];
-        if (!cur || !Array.isArray(cur.points)) return prev;
-        return {
-          ...prev,
-          [strokeId]: { ...cur, points: [...cur.points, point] },
-        };
-      });
+      dispatchCanvas({ type: 'MOVE', strokeId, point });
     };
     const onEnd = ({ strokeId }: { strokeId: string }) => {
-      setActiveStrokes((prev) => {
-        const cur = prev[strokeId];
-        if (!cur) return prev;
-        setStrokes((s) => [...s, cur]);
-        const next = { ...prev };
-        delete next[strokeId];
-        return next;
-      });
+      dispatchCanvas({ type: 'END', strokeId });
     };
     const onSync = ({ strokes: synced }: { strokes: DoodlStroke[] }) => {
-      setStrokes(synced);
-      setActiveStrokes({});
+      dispatchCanvas({ type: 'SYNC', strokes: synced });
     };
     const onClear = () => {
-      setStrokes([]);
-      setActiveStrokes({});
+      dispatchCanvas({ type: 'CLEAR' });
     };
     const onFeedback = (fb: {
-      status: 'correct' | 'close' | 'blocked';
+      status: 'correct' | 'close' | 'blocked' | 'miss';
       message: string;
     }) => {
       setFeedback(fb);
@@ -110,7 +158,8 @@ export function DoodlView({
       } else if (fb.status === 'close') {
         chaosSound.click();
       }
-      setTimeout(() => {
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+      feedbackTimerRef.current = setTimeout(() => {
         setFeedback((cur) => (cur?.message === fb.message ? null : cur));
       }, 3000);
     };
@@ -122,6 +171,9 @@ export function DoodlView({
     socket.on('doodl:drawing:clear', onClear);
     socket.on('doodl:guess:feedback', onFeedback);
 
+    // Pull latest strokes and private word state after dynamic mount or reconnect
+    socket.emit('game:action', { action: 'sync' });
+
     return () => {
       socket.off('doodl:drawing:start', onStart);
       socket.off('doodl:drawing:move', onMove);
@@ -129,6 +181,7 @@ export function DoodlView({
       socket.off('doodl:drawing:sync', onSync);
       socket.off('doodl:drawing:clear', onClear);
       socket.off('doodl:guess:feedback', onFeedback);
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
     };
   }, [socket]);
 
@@ -150,12 +203,20 @@ export function DoodlView({
 
   const drawTime = room.settings.doodlSettings?.drawTime ?? 80;
   const allowCustomWord = room.settings.doodlSettings?.allowCustomPlayerWord ?? true;
+  const phaseTotalSeconds =
+    state.phase === 'WORD_SELECTION'
+      ? allowCustomWord
+        ? 30
+        : 15
+      : state.phase === 'ROUND_END'
+        ? 5
+        : drawTime || 30;
 
   return (
     <div
       className={
         isFullscreen
-          ? 'fixed inset-3 sm:inset-6 z-50 bg-arcade-bg/95 backdrop-blur-md rounded-2xl border border-arcade-border p-4 sm:p-6 overflow-y-auto shadow-2xl space-y-3'
+          ? 'fixed inset-3 sm:inset-6 z-40 bg-arcade-bg/95 backdrop-blur-md rounded-2xl border border-arcade-border p-4 sm:p-6 overflow-y-auto shadow-2xl space-y-3'
           : 'space-y-3'
       }
     >
@@ -188,7 +249,7 @@ export function DoodlView({
         )}
 
         <div className="flex items-center gap-2">
-          <CountdownTimer endsAt={state.endsAt} totalSeconds={drawTime || 30} />
+          <CountdownTimer endsAt={state.endsAt} totalSeconds={phaseTotalSeconds} />
           {((isDrawer && state.phase === 'DRAWING') ||
             (isHost && (state.phase === 'DRAWING' || state.phase === 'WORD_SELECTION'))) && (
             <button
@@ -225,16 +286,22 @@ export function DoodlView({
               </div>
 
               <div className="flex flex-wrap items-center justify-center gap-3">
-                {(privateState?.wordOptions ?? []).map((w) => (
-                  <button
-                    key={w}
-                    type="button"
-                    onClick={() => handleSelectWord(w)}
-                    className="px-5 py-3 rounded-card bg-arcade-bg-secondary border-2 border-arcade-border hover:border-arcade-orange hover:bg-arcade-orange/10 font-display font-bold text-base text-arcade-text transition-all"
-                  >
-                    {w}
-                  </button>
-                ))}
+                {(privateState?.wordOptions ?? []).length > 0 ? (
+                  (privateState?.wordOptions ?? []).map((w) => (
+                    <button
+                      key={w}
+                      type="button"
+                      onClick={() => handleSelectWord(w)}
+                      className="px-5 py-3 rounded-card bg-arcade-bg-secondary border-2 border-arcade-border hover:border-arcade-orange hover:bg-arcade-orange/10 font-display font-bold text-base text-arcade-text transition-all"
+                    >
+                      {w}
+                    </button>
+                  ))
+                ) : (
+                  <p className="text-sm text-arcade-text-secondary animate-pulse py-3">
+                    Loading word options...
+                  </p>
+                )}
               </div>
 
               {allowCustomWord && (
@@ -286,33 +353,17 @@ export function DoodlView({
           <DoodlCanvas
             canDraw={isDrawer && state.phase === 'DRAWING'}
             allowDownload={state.phase === 'ROUND_END'}
-            strokes={strokes}
-            activeStrokes={activeStrokes}
+            strokes={canvasState.strokes}
+            activeStrokes={canvasState.activeStrokes}
             playerId={playerId}
             isFullscreen={isFullscreen}
             onToggleFullscreen={() => setIsFullscreen((v) => !v)}
-            onLocalStrokeStart={(s) => setActiveStrokes((prev) => ({ ...prev, [s.id]: s }))}
+            onLocalStrokeStart={(s) => dispatchCanvas({ type: 'START', stroke: s })}
             onLocalStrokeMove={(strokeId, pt) =>
-              setActiveStrokes((prev) => {
-                const cur = prev[strokeId];
-                if (!cur) return prev;
-                return { ...prev, [strokeId]: { ...cur, points: [...cur.points, pt] } };
-              })
+              dispatchCanvas({ type: 'MOVE', strokeId, point: pt })
             }
-            onLocalStrokeEnd={(strokeId) =>
-              setActiveStrokes((prev) => {
-                const cur = prev[strokeId];
-                if (!cur) return prev;
-                setStrokes((s) => [...s, cur]);
-                const next = { ...prev };
-                delete next[strokeId];
-                return next;
-              })
-            }
-            onLocalClear={() => {
-              setStrokes([]);
-              setActiveStrokes({});
-            }}
+            onLocalStrokeEnd={(strokeId) => dispatchCanvas({ type: 'END', strokeId })}
+            onLocalClear={() => dispatchCanvas({ type: 'CLEAR' })}
           />
 
           {/* Round End Word Reveal */}
@@ -323,13 +374,15 @@ export function DoodlView({
                   The word was
                 </p>
                 <p className="text-lg font-display font-extrabold text-arcade-lime">
-                  {state.revealedWord}
+                  {state.revealedWord ?? '—'}
                 </p>
               </div>
               <span className="text-xs text-arcade-text-secondary">
                 {state.roundEndReason === 'all_guessed'
                   ? 'Everyone guessed it!'
-                  : 'Time is up! Next turn starting...'}
+                  : state.roundEndReason === 'drawer_left'
+                    ? 'Drawer left or turn skipped! Next turn starting...'
+                    : 'Time is up! Next turn starting...'}
               </span>
             </div>
           )}
@@ -371,8 +424,10 @@ export function DoodlView({
                 feedback.status === 'correct'
                   ? 'bg-emerald-500/20 text-emerald-300'
                   : feedback.status === 'close'
-                  ? 'bg-amber-500/20 text-amber-300'
-                  : 'bg-red-500/20 text-red-300'
+                    ? 'bg-amber-500/20 text-amber-300'
+                    : feedback.status === 'miss'
+                      ? 'bg-arcade-surface-secondary text-arcade-text-secondary border border-arcade-border'
+                      : 'bg-red-500/20 text-red-300'
               }`}
             >
               {feedback.message}

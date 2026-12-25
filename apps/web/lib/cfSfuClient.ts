@@ -43,13 +43,16 @@ export class CfSfuClient {
   private readonly midToPlayerId = new Map<string, string>();
   private readonly subscribedPlayers = new Set<string>();
   private readonly onRemoteTrack: (playerId: string, stream: MediaStream) => void;
+  private readonly authToken: string | null;
   private chain: Promise<void> = Promise.resolve();
 
   constructor(
     iceServers: RTCIceServer[],
-    onRemoteTrack: (playerId: string, stream: MediaStream) => void
+    onRemoteTrack: (playerId: string, stream: MediaStream) => void,
+    authToken?: string | null
   ) {
     this.onRemoteTrack = onRemoteTrack;
+    this.authToken = authToken ?? null;
     this.pc = new RTCPeerConnection({
       iceServers:
         iceServers.length > 0 ? iceServers : [{ urls: 'stun:stun.l.google.com:19302' }],
@@ -71,7 +74,10 @@ export class CfSfuClient {
   private async postJson<T>(path: string, method: 'POST' | 'PUT', body?: unknown): Promise<T> {
     const res = await fetch(`${this.apiBase}/api/sfu${path}`, {
       method,
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(this.authToken ? { Authorization: `Bearer ${this.authToken}` } : {}),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (!res.ok) {

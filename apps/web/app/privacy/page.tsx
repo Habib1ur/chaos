@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Privacy Policy & Account Deletion | CHAOS',
+  title: 'Privacy Policy & Account Deletion',
   description: 'Privacy Policy, Data Safety, and Account Deletion details for CHAOS web and mobile apps.',
 };
 
 export default function PrivacyPolicyPage() {
   return (
-    <main className="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-16 space-y-8 text-arcade-text">
+    <article className="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-16 space-y-8 text-arcade-text">
       <header className="space-y-2">
         <span className="font-mono text-xs font-bold uppercase tracking-wider text-arcade-orange">
           Legal &amp; Player Safety
@@ -83,6 +83,6 @@ export default function PrivacyPolicyPage() {
           .
         </p>
       </section>
-    </main>
+    </article>
   );
 }

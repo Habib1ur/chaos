@@ -79,7 +79,7 @@ function SeatBadge({
     <div className="flex flex-col items-center gap-1">
       {/* Nameplate + Timer */}
       <div
-        className={`w-26 sm:w-32 rounded-lg overflow-hidden border transition-all ${
+        className={`w-28 sm:w-32 rounded-lg overflow-hidden border transition-all ${
           isActive
             ? 'border-arcade-orange shadow-[0_0_16px_rgba(255,101,72,0.45)]'
             : 'border-white/15 shadow-md'
@@ -167,15 +167,30 @@ export function UnoView({
   const toast = useToastStore((s) => s.push);
   const soundEnabled = useChaosStore((s) => s.soundEnabled);
   const toggleSound = useChaosStore((s) => s.toggleSound);
+  const globalCompactUi = useChaosStore((s) => s.compactUi);
 
   const [sortByColor, setSortByColor] = useState(true);
-  const [compactCards, setCompactCards] = useState(false);
+  const [compactCards, setCompactCards] = useState(globalCompactUi);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    setCompactCards(globalCompactUi);
+  }, [globalCompactUi]);
+
   const [pendingWildCard, setPendingWildCard] = useState<UnoCard | null>(null);
   const [pendingSwapCard, setPendingSwapCard] = useState<{
     card: UnoCard;
     chosenColor?: UnoColor;
   } | null>(null);
+
+  useEffect(() => {
+    if (!pendingSwapCard) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPendingSwapCard(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pendingSwapCard]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [actionBurst, setActionBurst] = useState<ActionBurst | null>(null);
   const [flyingItems, setFlyingItems] = useState<FlyingItem[]>([]);
@@ -1058,8 +1073,17 @@ export function UnoView({
 
       {/* 7-0 Hand Swap Target Modal */}
       {pendingSwapCard && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="arcade-card p-6 max-w-sm w-full space-y-4">
+        <div
+          className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Swap Hands With Whom?"
+          onClick={() => setPendingSwapCard(null)}
+        >
+          <div
+            className="arcade-card p-6 max-w-sm w-full space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3 className="font-display text-lg font-bold text-arcade-text text-center">
               Swap Hands With Whom?
             </h3>
@@ -1090,6 +1114,13 @@ export function UnoView({
                 );
               })}
             </div>
+            <button
+              type="button"
+              onClick={() => setPendingSwapCard(null)}
+              className="arcade-btn-secondary w-full text-sm"
+            >
+              Cancel
+            </button>
           </div>
         </div>
       )}

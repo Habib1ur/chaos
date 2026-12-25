@@ -35,8 +35,23 @@ export class SlidingWindowLimiter {
     private readonly windowMs: number
   ) {}
 
+  private prune(now: number): void {
+    const cutoff = now - this.windowMs;
+    for (const [k, list] of this.hits.entries()) {
+      const kept = list.filter((t) => t > cutoff);
+      if (kept.length === 0) {
+        this.hits.delete(k);
+      } else {
+        this.hits.set(k, kept);
+      }
+    }
+  }
+
   allow(key: string): boolean {
     const now = Date.now();
+    if (this.hits.size > 500) {
+      this.prune(now);
+    }
     const cutoff = now - this.windowMs;
     const timestamps = (this.hits.get(key) ?? []).filter((t) => t > cutoff);
     if (timestamps.length >= this.maxRequests) {

@@ -155,6 +155,10 @@ export class HangmanEngine implements GameEngine<HangmanState> {
       if (this.state.phase !== 'round-over') {
         return { ok: false, error: 'Round still active.' };
       }
+      const actor = ctx.players.find((p) => p.id === playerId);
+      if (!actor?.isHost && !this.state.turnOrder.includes(playerId)) {
+        return { ok: false, error: 'Only players or the host can start the next round.' };
+      }
       const picked = this.pickWord();
       this.secretWord = picked.word;
       this.state.round += 1;
@@ -174,6 +178,10 @@ export class HangmanEngine implements GameEngine<HangmanState> {
     }
 
     if (action === 'finish') {
+      const actor = ctx.players.find((p) => p.id === playerId);
+      if (!actor?.isHost) {
+        return { ok: false, error: 'Only the host can finish the game.' };
+      }
       this.state.phase = 'finished';
       ctx.finishGame({
         gameId: 'hangman',

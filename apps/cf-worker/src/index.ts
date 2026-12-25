@@ -1,9 +1,33 @@
 import { GAME_CATALOG } from '@chaos/shared';
-import { generateRoomCode } from './crypto';
-import type { Env } from './types';
+import { generateRoomCode, verifyToken } from './crypto';
+import { getSessionSecret, type Env } from './types';
 
 export { RoomDurableObject } from './roomDO';
 export { SocialDurableObject } from './socialDO';
+
+const sfuSessionHits = new Map<string, number[]>();
+
+function allowSfuNewSession(key: string): boolean {
+  const now = Date.now();
+  const windowMs = 60_000;
+  const maxRequests = 15;
+  const cutoff = now - windowMs;
+  if (sfuSessionHits.size > 500) {
+    for (const [k, list] of sfuSessionHits.entries()) {
+      const kept = list.filter((t) => t > cutoff);
+      if (kept.length === 0) sfuSessionHits.delete(k);
+      else sfuSessionHits.set(k, kept);
+    }
+  }
+  const list = (sfuSessionHits.get(key) ?? []).filter((t) => t > cutoff);
+  if (list.length >= maxRequests) {
+    sfuSessionHits.set(key, list);
+    return false;
+  }
+  list.push(now);
+  sfuSessionHits.set(key, list);
+  return true;
+}
 
 function corsHeaders(req: Request, env: Env): Record<string, string> {
   const origin = req.headers.get('Origin') || '';
@@ -11,13 +35,25 @@ function corsHeaders(req: Request, env: Env): Record<string, string> {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-  const allowOrigin = !origin || allowed.includes(origin) ? origin || '*' : allowed[0] || '*';
-  return {
-    'Access-Control-Allow-Origin': allowOrigin,
-    'Access-Control-Allow-Credentials': 'true',
+  const base: Record<string, string> = {
+    Vary: 'Origin',
     'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type,Authorization',
   };
+  if (!origin) {
+    return {
+      ...base,
+      'Access-Control-Allow-Origin': '*',
+    };
+  }
+  if (allowed.includes(origin)) {
+    return {
+      ...base,
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Credentials': 'true',
+    };
+  }
+  return base;
 }
 
 function withCors(res: Response, headers: Record<string, string>): Response {
@@ -143,10 +179,77 @@ export default {
         );
       }
 
+      // Require a valid signed room session token or user/guest Bearer token
+      let secret = '';
+      try {
+        secret = getSessionSecret(env);
+      } catch {
+        return withCors(
+          new Response(JSON.stringify({ ok: false, error: 'Server auth secret not configured.' }), {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+          cors
+        );
+      }
+      const authHeader = req.headers.get('Authorization') || '';
+      const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const payload = token ? verifyToken<Record<string, unknown>>(token, secret) : null;
+      const isRoomToken =
+        payload?.type === 'room' &&
+        typeof payload.roomCode === 'string' &&
+        typeof payload.playerId === 'string';
+      const isUserOrGuestToken =
+        typeof payload?.userId === 'string' || typeof payload?.guestId === 'string';
+      if (!payload || (!isRoomToken && !isUserOrGuestToken)) {
+        return withCors(
+          new Response(JSON.stringify({ ok: false, error: 'Unauthorized SFU request.' }), {
+            status: 401,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+          cors
+        );
+      }
+
+      // Strictly allowlist subpaths and HTTP methods
+      const subPath = p.replace(/^\/api\/sfu/, '');
+      const isNewSession = subPath === '/sessions/new' && req.method === 'POST';
+      const isTrackOp =
+        /^\/sessions\/[A-Za-z0-9_-]{8,128}\/tracks\/new$/.test(subPath) &&
+        req.method === 'POST';
+      const isRenegotiate =
+        /^\/sessions\/[A-Za-z0-9_-]{8,128}\/renegotiate$/.test(subPath) &&
+        req.method === 'PUT';
+      const isTrackClose =
+        /^\/sessions\/[A-Za-z0-9_-]{8,128}\/tracks\/close$/.test(subPath) &&
+        req.method === 'PUT';
+      if (!isNewSession && !isTrackOp && !isRenegotiate && !isTrackClose) {
+        return withCors(
+          new Response(JSON.stringify({ ok: false, error: 'Forbidden SFU endpoint.' }), {
+            status: 404,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+          cors
+        );
+      }
+
+      if (isNewSession) {
+        const callerKey =
+          req.headers.get('CF-Connecting-IP') ||
+          String(payload.playerId || payload.userId || payload.guestId || 'unknown');
+        if (!allowSfuNewSession(callerKey)) {
+          return withCors(
+            new Response(
+              JSON.stringify({ ok: false, error: 'Too many voice sessions created. Please wait.' }),
+              { status: 429, headers: { 'Content-Type': 'application/json' } }
+            ),
+            cors
+          );
+        }
+      }
+
       // Enforce hard free-tier safety cap BEFORE calling Cloudflare Realtime API
-      const isNewSession = p === '/api/sfu/sessions/new' && req.method === 'POST';
-      const isTrackOp = p.endsWith('/tracks/new') && req.method === 'POST';
-      const rawBody = req.method === 'GET' || req.method === 'HEAD' ? undefined : await req.text();
+      const rawBody = await req.text();
 
       if (isNewSession || isTrackOp) {
         const isPull = Boolean(isTrackOp && rawBody && rawBody.includes('"remote"'));
@@ -179,7 +282,6 @@ export default {
         }
       }
 
-      const subPath = p.replace(/^\/api\/sfu/, ''); // e.g. /sessions/new, /sessions/:id/tracks/new, /sessions/:id/renegotiate
       const cfUrl = `https://rtc.live.cloudflare.com/v1/apps/${appId}${subPath}`;
       const cfRes = await fetch(cfUrl, {
         method: req.method,

@@ -161,6 +161,11 @@ export function LudoView({ state, playerId, isHost }: Props) {
   }, [state.rollCount]);
 
   useEffect(() => {
+    const needsAnim = state.players.some((p) =>
+      p.tokens.some((t) => (visualRef.current[`${p.playerId}-${t.id}`] ?? t.progress) !== t.progress)
+    );
+    if (!needsAnim) return;
+
     const timer = setInterval(() => {
       let changed = false;
       const next = { ...visualRef.current };
@@ -183,6 +188,7 @@ export function LudoView({ state, playerId, isHost }: Props) {
         }
       }
       if (changed) setVisualProgress(next);
+      else clearInterval(timer);
     }, 105);
     return () => clearInterval(timer);
   }, [state.players]);

@@ -2,20 +2,23 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import type { Server } from 'socket.io';
 import type { ClientToServerEvents, ServerToClientEvents } from '@chaos/shared';
 import { verifyToken } from '../utils/crypto';
+import { createRateLimitMiddleware } from '../utils/rateLimit';
 import {
   findUserById,
   findUserByUsernameOrEmail,
+  isRegisteredUserToken,
   usersByEmail,
   type AuthUserRecord,
+  type VerifiedAuthPayload,
 } from './authRouter';
 import {
   friendsMap,
   getOrCreateSet,
   incomingRequestsMap,
+  loadUserByEmailOrIdFromDb,
   persistSocialState,
   syncDeleteFriendRelationToDb,
   syncFriendStatusToDb,
-  syncUserToDb,
 } from './socialStore';
 import { dismissRoomInvite, getActiveRoomInvites } from './invitesStore';
 import {
@@ -97,52 +100,45 @@ interface AuthedRequest extends Request {
   authUser?: AuthUserRecord;
 }
 
-function requireAuthUser(req: AuthedRequest, res: Response, next: NextFunction): void {
-  const authHeader = req.headers.authorization;
-  const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
-  if (!token) {
-    res.status(401).json({ ok: false, error: 'Sign in to use Friends.' });
-    return;
+async function requireAuthUser(req: AuthedRequest, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const authHeader = req.headers.authorization;
+    const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
+    if (!token) {
+      res.status(401).json({ ok: false, error: 'Sign in to use Friends.' });
+      return;
+    }
+
+    const payload = verifyToken<VerifiedAuthPayload>(token);
+    if (!isRegisteredUserToken(payload) || !payload?.userId) {
+      res.status(401).json({ ok: false, error: 'Registered account required for Friends.' });
+      return;
+    }
+
+    const email = typeof payload.email === 'string' ? payload.email.toLowerCase() : undefined;
+    let record =
+      (email ? usersByEmail.get(email) : undefined) ?? findUserById(payload.userId);
+    if (!record) {
+      record = await loadUserByEmailOrIdFromDb(email, payload.userId);
+    }
+    if (!record) {
+      res.status(401).json({ ok: false, error: 'Account not found.' });
+      return;
+    }
+
+    req.authUser = record;
+    next();
+  } catch {
+    res.status(500).json({ ok: false, error: 'Authentication check failed.' });
   }
-
-  const payload = verifyToken<{
-    type: string;
-    userId?: string;
-    email?: string;
-    username?: string;
-    displayName?: string;
-    avatarId?: string;
-  }>(token);
-
-  if (!payload || payload.type !== 'user' || !payload.email || !payload.userId) {
-    res.status(401).json({ ok: false, error: 'Registered account required for Friends.' });
-    return;
-  }
-
-  const email = payload.email.toLowerCase();
-  let record = usersByEmail.get(email);
-  if (!record) {
-    record = {
-      id: payload.userId,
-      email,
-      username: payload.username || email.split('@')[0] || 'player',
-      displayName: payload.displayName || payload.username || 'Player',
-      avatarId: payload.avatarId || 'fox',
-      passwordHash: '',
-      role: 'user',
-      gamesPlayed: 0,
-      gamesWon: 0,
-      totalScore: 0,
-      createdAt: Date.now(),
-    };
-    usersByEmail.set(email, record);
-    persistSocialState();
-    syncUserToDb(record);
-  }
-
-  req.authUser = record;
-  next();
 }
+
+const friendsRateLimit = createRateLimitMiddleware({
+  maxRequests: 30,
+  windowMs: 5 * 60 * 1000,
+  keyFn: (req) => (req as AuthedRequest).authUser?.id || req.ip || 'unknown',
+  message: 'Too many requests. Please slow down.',
+});
 
 export const friendsRouter = Router();
 
@@ -150,7 +146,9 @@ friendsRouter.get('/push/vapid-key', (_req, res) => {
   res.json({ ok: true, publicKey: getVapidPublicKey() });
 });
 
-friendsRouter.use(requireAuthUser);
+friendsRouter.use((req, res, next) => {
+  void requireAuthUser(req as AuthedRequest, res, next);
+});
 
 friendsRouter.get('/', (req: AuthedRequest, res) => {
   const me = req.authUser!;
@@ -180,7 +178,7 @@ friendsRouter.get('/', (req: AuthedRequest, res) => {
   });
 });
 
-friendsRouter.get('/search', (req: AuthedRequest, res) => {
+friendsRouter.get('/search', friendsRateLimit, (req: AuthedRequest, res) => {
   const me = req.authUser!;
   const q = String(req.query.q ?? '').trim().toLowerCase().replace(/^@/, '');
   if (q.length < 2) {
@@ -196,8 +194,7 @@ friendsRouter.get('/search', (req: AuthedRequest, res) => {
       (u) =>
         u.id !== me.id &&
         (u.username.toLowerCase().includes(q) ||
-          u.displayName.toLowerCase().includes(q) ||
-          u.email.toLowerCase().includes(q))
+          u.displayName.toLowerCase().includes(q))
     )
     .slice(0, 12)
     .map((u) => {
@@ -215,7 +212,7 @@ friendsRouter.get('/search', (req: AuthedRequest, res) => {
   res.json({ ok: true, results });
 });
 
-friendsRouter.post('/request', (req: AuthedRequest, res) => {
+friendsRouter.post('/request', friendsRateLimit, (req: AuthedRequest, res) => {
   const me = req.authUser!;
   const targetUserId = typeof req.body?.targetUserId === 'string' ? req.body.targetUserId : '';
   const query = typeof req.body?.query === 'string' ? req.body.query : '';
@@ -364,7 +361,7 @@ friendsRouter.delete('/push/expo/subscribe', (req: AuthedRequest, res) => {
   res.json({ ok: true });
 });
 
-friendsRouter.post('/push/test', async (req: AuthedRequest, res) => {
+friendsRouter.post('/push/test', friendsRateLimit, async (req: AuthedRequest, res) => {
   const me = req.authUser!;
   const result = await sendPushToUser(me.id, {
     title: 'CHAOS Notifications Active!',

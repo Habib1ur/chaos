@@ -78,7 +78,14 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const rawUrl = event.notification.data?.url || '/';
-  const fullUrl = new URL(rawUrl, self.location.origin).href;
+  let parsed;
+  try {
+    parsed = new URL(rawUrl, self.location.origin);
+  } catch {
+    parsed = new URL('/', self.location.origin);
+  }
+  const fullUrl =
+    parsed.origin === self.location.origin ? parsed.href : `${self.location.origin}/`;
 
   event.waitUntil(
     (async () => {

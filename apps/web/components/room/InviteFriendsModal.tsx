@@ -63,6 +63,15 @@ export function InviteFriendsModal({
     loadFriends();
   }, [open, loadFriends]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const sendInvite = (friend: FriendSummary) => {
@@ -87,14 +96,27 @@ export function InviteFriendsModal({
 
   const copyLink = async () => {
     const url = `${window.location.origin}/room/join?code=${roomCode}`;
-    await navigator.clipboard.writeText(url);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // ignore
+    }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="arcade-card w-full max-w-md p-5 sm:p-6 space-y-4">
+    <div
+      className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Invite Friends"
+      onClick={onClose}
+    >
+      <div
+        className="arcade-card w-full max-w-md p-5 sm:p-6 space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Users className="w-5 h-5 text-arcade-orange" />

@@ -23,4 +23,8 @@ GOOGLE_CLIENT_ID = "562248930551-g3kb71fb1ld26rgfn1ddocet6349h0ij.apps.googleuse
 
 # Set sensitive secrets with:
 #   npx wrangler secret put SESSION_SECRET
+#   npx wrangler secret put SUPABASE_URL
+#   npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+#   npx wrangler secret put CF_CALLS_APP_ID
+#   npx wrangler secret put CF_CALLS_APP_SECRET
 # (Use the EXACT same SESSION_SECRET as Render so login tokens work on both!)

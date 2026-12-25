@@ -160,6 +160,44 @@ function findCachedUserById(userId: string): AuthUserRecord | undefined {
   return undefined;
 }
 
+export async function loadUserByEmailOrIdFromDb(
+  email?: string,
+  userId?: string
+): Promise<AuthUserRecord | undefined> {
+  if (!prisma || env.NODE_ENV === 'test') return undefined;
+  const conditions: Array<{ email?: string; id?: string }> = [];
+  if (email) conditions.push({ email: email.toLowerCase() });
+  if (userId) conditions.push({ id: userId });
+  if (conditions.length === 0) return undefined;
+
+  try {
+    const dbUser = await prisma.user.findFirst({
+      where: { OR: conditions },
+      include: { profile: true },
+    });
+    if (!dbUser) return undefined;
+    const normalizedEmail = dbUser.email.toLowerCase();
+    const record: AuthUserRecord = {
+      id: dbUser.id,
+      email: normalizedEmail,
+      username: dbUser.username,
+      displayName: dbUser.profile?.displayName ?? dbUser.username,
+      avatarId: dbUser.profile?.avatarId ?? 'fox',
+      passwordHash: dbUser.passwordHash,
+      role: dbUser.role === 'admin' ? 'admin' : 'user',
+      gamesPlayed: dbUser.profile?.gamesPlayed ?? 0,
+      gamesWon: dbUser.profile?.gamesWon ?? 0,
+      totalScore: dbUser.profile?.totalScore ?? 0,
+      createdAt: dbUser.createdAt.getTime(),
+    };
+    usersByEmail.set(normalizedEmail, record);
+    return record;
+  } catch (err) {
+    console.warn('[socialStore] Failed to load user from DB:', err);
+    return undefined;
+  }
+}
+
 async function ensureUserInDb(record: AuthUserRecord): Promise<void> {
   if (!prisma || env.NODE_ENV === 'test') return;
   try {
@@ -167,7 +205,7 @@ async function ensureUserInDb(record: AuthUserRecord): Promise<void> {
       where: { email: record.email },
       update: {
         username: record.username,
-        passwordHash: record.passwordHash,
+        ...(record.passwordHash ? { passwordHash: record.passwordHash } : {}),
         profile: {
           upsert: {
             create: {

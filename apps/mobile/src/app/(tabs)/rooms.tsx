@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import {
   Pressable,
   RefreshControl,
@@ -45,6 +46,7 @@ export default function RoomsTabScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const [publicRooms, setPublicRooms] = useState<PublicRoomSummary[]>([]);
+  const [roomsError, setRoomsError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
@@ -60,17 +62,22 @@ export default function RoomsTabScreen() {
       const res = await apiFetch<{ ok: boolean; rooms: PublicRoomSummary[] }>(
         '/api/rooms/public'
       );
-      if (res.ok && Array.isArray(res.rooms)) setPublicRooms(res.rooms);
+      if (res.ok && Array.isArray(res.rooms)) {
+        setPublicRooms(res.rooms);
+        setRoomsError(null);
+      }
     } catch {
-      // ignore
+      setRoomsError('Could not reach server. Pull to retry.');
     }
   }, []);
 
-  useEffect(() => {
-    void loadRooms();
-    const id = setInterval(() => void loadRooms(), 6000);
-    return () => clearInterval(id);
-  }, [loadRooms]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadRooms();
+      const id = setInterval(() => void loadRooms(), 6000);
+      return () => clearInterval(id);
+    }, [loadRooms])
+  );
 
   const randomizeAvatar = () => {
     triggerHaptic('light');
@@ -229,7 +236,12 @@ export default function RoomsTabScreen() {
           </Pressable>
         </View>
 
-        {publicRooms.length === 0 ? (
+        {roomsError ? (
+          <ArcadeCard style={styles.emptyCard} accentBorder="rgba(255,98,106,0.5)">
+            <Text style={[styles.emptyTitle, { color: colors.error }]}>{roomsError}</Text>
+            <ArcadeButton label="Retry" size="sm" variant="secondary" onPress={() => void loadRooms()} />
+          </ArcadeCard>
+        ) : publicRooms.length === 0 ? (
           <ArcadeCard style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>Looks like everyone&apos;s behaving.</Text>
             <Text style={styles.emptySub}>

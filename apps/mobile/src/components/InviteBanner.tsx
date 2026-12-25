@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { AvatarBadge } from './AvatarBadge';
 import { useChaosStore } from '../stores/useChaosStore';
@@ -7,13 +8,14 @@ import { colors } from '../theme/colors';
 import { triggerHaptic } from '../lib/feedback';
 
 export function InviteBanner() {
+  const insets = useSafeAreaInsets();
   const invite = useChaosStore((s) => s.incomingInvite);
   const setIncomingInvite = useChaosStore((s) => s.setIncomingInvite);
 
   if (!invite) return null;
 
   return (
-    <View style={styles.wrapper}>
+    <View style={[styles.wrapper, { top: Math.max(insets.top + 8, 16) }]}>
       <View style={styles.card}>
         <AvatarBadge avatarId={invite.hostAvatar} size="sm" />
         <View style={styles.info}>

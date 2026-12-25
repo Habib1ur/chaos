@@ -98,9 +98,11 @@ export function createChaosServer() {
 }
 
 if (require.main === module) {
-  void initSocialStoreFromDb();
-  const { server } = createChaosServer();
-  server.listen(env.PORT, () => {
-    console.log(`[CHAOS Server] Listening on http://localhost:${env.PORT}`);
-  });
+  void (async () => {
+    await initSocialStoreFromDb();
+    const { server } = createChaosServer();
+    server.listen(env.PORT, () => {
+      console.log(`[CHAOS Server] Listening on http://localhost:${env.PORT}`);
+    });
+  })();
 }

@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +15,7 @@ import { AVATAR_PRESETS } from '@chaos/shared';
 import { ArcadeButton, ArcadeCard } from '../../components/arcade/ArcadeUI';
 import { AvatarPickerButton } from '../../components/AvatarPickerButton';
 import { useChaosStore } from '../../stores/useChaosStore';
+import { probeAndResolveBackend } from '../../lib/backendResolver';
 import { getChaosSocket } from '../../lib/socket';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
@@ -20,6 +23,7 @@ import { triggerHaptic } from '../../lib/feedback';
 export default function JoinRoomScreen() {
   const params = useLocalSearchParams<{ code?: string }>();
   const user = useChaosStore((s) => s.user);
+  const hydrated = useChaosStore((s) => s.hydrated);
   const setSession = useChaosStore((s) => s.setSession);
 
   const inviteCode = (params.code || '').trim().toUpperCase();
@@ -34,11 +38,12 @@ export default function JoinRoomScreen() {
   const autoJoinedRef = useRef(false);
 
   useEffect(() => {
+    autoJoinedRef.current = false;
     if (params.code) setCode(params.code.trim().toUpperCase());
   }, [params.code]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!hydrated || !user) return;
     const profileName = (user.displayName || user.nickname || '').trim().slice(0, 24);
     const profileAvatar = user.avatarId || avatarId;
     if (profileName && !nickname) setNickname(profileName);
@@ -48,27 +53,49 @@ export default function JoinRoomScreen() {
     if (inviteCode.length >= 4 && profileName.length >= 2 && !autoJoinedRef.current) {
       autoJoinedRef.current = true;
       setLoading(true);
-      const socket = getChaosSocket();
-      socket.emit(
-        'room:join',
-        {
-          code: inviteCode,
-          nickname: profileName,
-          avatarId: profileAvatar,
-        },
-        (res) => {
+      let cancelled = false;
+      let settled = false;
+      let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+      void (async () => {
+        await probeAndResolveBackend();
+        if (cancelled) return;
+        const socket = getChaosSocket();
+        timeoutId = setTimeout(() => {
+          if (settled || cancelled) return;
+          settled = true;
           setLoading(false);
-          if (!res.ok || !res.data) {
-            setError(res.error || "Couldn't auto-join. Check code or enter password.");
-            return;
+          setError('Server is taking too long to respond. Please check your connection and tap Join.');
+        }, 12_000);
+        socket.emit(
+          'room:join',
+          {
+            code: inviteCode,
+            nickname: profileName,
+            avatarId: profileAvatar,
+          },
+          (res) => {
+            if (settled || cancelled) return;
+            settled = true;
+            if (timeoutId) clearTimeout(timeoutId);
+            setLoading(false);
+            if (!res.ok || !res.data) {
+              setError(res.error || "Couldn't auto-join. Check code or enter password.");
+              return;
+            }
+            triggerHaptic('success');
+            setSession(res.data);
+            router.replace(`/room/${res.data.room.code}`);
           }
-          triggerHaptic('success');
-          setSession(res.data);
-          router.replace(`/room/${res.data.room.code}`);
-        }
-      );
+        );
+      })();
+
+      return () => {
+        cancelled = true;
+        if (timeoutId) clearTimeout(timeoutId);
+      };
     }
-  }, [user, inviteCode]);
+  }, [hydrated, user, inviteCode]);
 
   const randomizeAvatar = () => {
     triggerHaptic('light');
@@ -89,31 +116,53 @@ export default function JoinRoomScreen() {
     }
 
     setLoading(true);
-    const socket = getChaosSocket();
-    socket.emit(
-      'room:join',
-      {
-        code: code.trim().toUpperCase(),
-        nickname: nickname.trim(),
-        avatarId,
-        password: password.trim() || undefined,
-      },
-      (res) => {
-        setLoading(false);
-        if (!res.ok || !res.data) {
-          triggerHaptic('error');
-          setError(res.error || "That room doesn't exist. Nice try.");
-          return;
+    let settled = false;
+    const timeoutId = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      setLoading(false);
+      setError('Server is taking too long to respond. Please check your connection and try again.');
+    }, 12_000);
+
+    void (async () => {
+      await probeAndResolveBackend();
+      const socket = getChaosSocket();
+      socket.emit(
+        'room:join',
+        {
+          code: code.trim().toUpperCase(),
+          nickname: nickname.trim(),
+          avatarId,
+          password: password.trim() || undefined,
+        },
+        (res) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeoutId);
+          setLoading(false);
+          if (!res.ok || !res.data) {
+            triggerHaptic('error');
+            setError(res.error || "That room doesn't exist. Nice try.");
+            return;
+          }
+          triggerHaptic('success');
+          setSession(res.data);
+          router.replace(`/room/${res.data.room.code}`);
         }
-        triggerHaptic('success');
-        setSession(res.data);
-        router.replace(`/room/${res.data.room.code}`);
-      }
-    );
+      );
+    })();
   };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: colors.bg }}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
       <ArcadeCard accentBorder="rgba(155, 114, 255, 0.45)" style={{ gap: 13 }}>
         <Text style={styles.kicker}>ENTER LOBBY</Text>
         <Text style={styles.title}>YOUR FRIENDS ARE WAITING.</Text>
@@ -170,7 +219,8 @@ export default function JoinRoomScreen() {
           onPress={handleJoin}
         />
       </ArcadeCard>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 

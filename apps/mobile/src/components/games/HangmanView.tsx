@@ -30,7 +30,7 @@ export function HangmanView({
   const guess = (letter: string) => {
     if (!isMyTurn || state.guessedLetters.includes(letter)) return;
     chaosSound.click();
-    triggerHaptic('light');
+    triggerHaptic('light', false);
     socket.emit('game:action', { action: 'guess', data: { letter } });
   };
 

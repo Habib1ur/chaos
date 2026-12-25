@@ -198,7 +198,7 @@ export function ChessView({ room, state, playerId, isHost }: Props) {
       <div
         className={`rounded-2xl px-3.5 py-2 border-2 flex items-center gap-2.5 transition-all ${
           state.turn === topColor && state.phase === 'playing'
-            ? 'border-arcade-purple bg-arcade-purple/12 shadow-[0_0_16px_rgba(131,84,245,0.22)]'
+            ? 'border-arcade-purple bg-arcade-purple/[0.12] shadow-[0_0_16px_rgba(131,84,245,0.22)]'
             : 'border-white/10 bg-[#14141A]'
         }`}
       >
@@ -315,6 +315,7 @@ export function ChessView({ room, state, playerId, isHost }: Props) {
                   <button
                     key={pt}
                     type="button"
+                    aria-label={`Promote to ${pt === 'Q' ? 'Queen' : pt === 'R' ? 'Rook' : pt === 'B' ? 'Bishop' : 'Knight'}`}
                     onClick={() => sendMove(pendingPromo.from, pendingPromo.to, pt)}
                     className="w-12 h-12 rounded-xl bg-[#272534] hover:bg-arcade-orange/30 border border-white/15 text-3xl flex items-center justify-center text-[#FFFDF7] cursor-pointer transition-colors"
                   >
@@ -338,7 +339,7 @@ export function ChessView({ room, state, playerId, isHost }: Props) {
       <div
         className={`rounded-2xl px-3.5 py-2 border-2 flex items-center gap-2.5 transition-all ${
           state.turn === bottomColor && state.phase === 'playing'
-            ? 'border-arcade-orange bg-arcade-orange/12 shadow-[0_0_16px_rgba(255,101,72,0.22)]'
+            ? 'border-arcade-orange bg-arcade-orange/[0.12] shadow-[0_0_16px_rgba(255,101,72,0.22)]'
             : 'border-white/10 bg-[#14141A]'
         }`}
       >

@@ -1,46 +1,54 @@
-# CHAOS — Beginner-Friendly Deployment Guide
+# Deployment Guide
 
-## Recommended Free/Low-Cost Stack
+## 1. Primary Real-Time Server (`apps/server` → Render)
+- **Build Command**:
+  ```bash
+  pnpm install --frozen-lockfile && pnpm db:generate && pnpm --filter @chaos/shared build && pnpm --filter @chaos/server build
+  ```
+- **Start Command**:
+  ```bash
+  pnpm --filter @chaos/server start
+  ```
+- **Required Env Vars**:
+  - `NODE_ENV=production`
+  - `SESSION_SECRET` (32+ random chars; server exits on startup if unset/default in production)
+  - `FRONTEND_URL` (comma-separated allowed web origins, e.g. `https://chaos.habib.ninja`)
+  - `DATABASE_URL` (Supabase PostgreSQL connection string)
+  - `GOOGLE_CLIENT_ID` (comma-separated Web + Android OAuth client IDs)
+  - `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` (for `POST /api/auth/supabase`)
+  - Optional: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (Web Push), `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL`
 
-1. **Database**: Supabase (PostgreSQL)
-2. **Real-Time Backend**: Render (Persistent Web Service)
-3. **Frontend**: Vercel (Next.js)
-4. **Source Control & CI**: GitHub + GitHub Actions
+## 2. Failover Backend (`apps/cf-worker` → Cloudflare Workers)
+```bash
+cd apps/cf-worker
+npx wrangler login
+npx wrangler secret put SESSION_SECRET            # EXACT same value as Render
+npx wrangler secret put SUPABASE_URL
+npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+npx wrangler secret put CF_CALLS_APP_ID
+npx wrangler secret put CF_CALLS_APP_SECRET
+pnpm deploy
+```
 
----
+## 3. Web Frontend (`apps/web` → Vercel)
+- **Root Directory**: `apps/web`
+- **Env Vars**:
+  - `NEXT_PUBLIC_APP_URL` (`https://chaos.habib.ninja`)
+  - `NEXT_PUBLIC_API_URL` (`https://chaos-xagx.onrender.com`)
+  - `NEXT_PUBLIC_CF_WORKER_URL` (`https://chaos-cf-worker.<subdomain>.workers.dev`)
+  - `NEXT_PUBLIC_GOOGLE_CLIENT_ID`
 
-## Step 1: Supabase PostgreSQL
+## 4. Mobile App (`apps/mobile` → Expo EAS)
+- **Android Build / Submit**:
+  ```bash
+  cd apps/mobile
+  npx eas-cli build --platform android --profile production
+  ```
+- **OTA Update (JS/UI changes)**:
+  ```bash
+  npx eas-cli update --channel production --environment production --platform android --message "release notes"
+  ```
+- **Security recommendation**: Migrate `apps/mobile/google-services.json` out of git into an EAS File Secret (`GOOGLE_SERVICES_JSON`) and reference `process.env.GOOGLE_SERVICES_JSON` in `app.config.js`.
 
-1. Create a free project on [Supabase](https://supabase.com).
-2. Go to **Project Settings → Database** and copy the PostgreSQL connection string (`DATABASE_URL`).
-3. Locally, put `DATABASE_URL` in `.env` and run:
-   ```bash
-   pnpm db:push
-   pnpm db:seed
-   ```
-
-## Step 2: Deploy Backend (`apps/server`) on Render
-
-1. Push this repository to GitHub.
-2. In [Render](https://render.com), create a **New Web Service** connected to your GitHub repo.
-3. Configure:
-   - **Root Directory**: Leave blank (monorepo root so `@chaos/shared` is accessible).
-   - **Build Command**: `pnpm install --frozen-lockfile && pnpm --filter @chaos/shared build && pnpm --filter @chaos/server build`
-   - **Start Command**: `node apps/server/dist/index.js`
-4. Add Environment Variables on Render:
-   - `NODE_ENV=production`
-   - `PORT=4000`
-   - `FRONTEND_URL=https://your-vercel-domain.vercel.app`
-   - `DATABASE_URL=<your-supabase-url>`
-   - `SESSION_SECRET=<random-32-plus-char-secret>`
-5. Verify `/health` returns `{ "ok": true }`.
-
-## Step 3: Deploy Frontend (`apps/web`) on Vercel
-
-1. In [Vercel](https://vercel.com), import the same GitHub repository.
-2. Set **Root Directory** to `apps/web`.
-3. Add Environment Variables on Vercel:
-   - `NEXT_PUBLIC_APP_URL=https://your-vercel-domain.vercel.app`
-   - `NEXT_PUBLIC_API_URL=https://your-render-service.onrender.com`
-   - `NEXT_PUBLIC_SOCKET_URL=https://your-render-service.onrender.com`
-4. Deploy and test creating a room, joining from a second browser/phone, and playing a round!
+## 5. Supabase Keep-Alive
+`.github/workflows/supabase-keepalive.yml` pings Render `/health/db` every 3 days and automatically falls back to Cloudflare Worker `/health/db` if Render is unavailable.

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GAME_CATALOG, type PartyGameState, type RoomState } from '@chaos/shared';
 import { ArcadeBadge, ArcadeButton, ArcadeCard } from '../arcade/ArcadeUI';
@@ -20,6 +20,10 @@ export function PartyGameView({ room, state, playerId, isHost }: Props) {
   const gameMeta = GAME_CATALOG.find((g) => g.id === state.gameId);
   const hasVoted = Boolean(playerId && state.votedPlayerIds.includes(playerId));
   const [pickedId, setPickedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPickedId(null);
+  }, [state.round]);
 
   const [tt1, setTt1] = useState('');
   const [tt2, setTt2] = useState('');

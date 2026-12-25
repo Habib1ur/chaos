@@ -1,8 +1,17 @@
 import crypto from 'node:crypto';
 import { env } from '../config/env';
 
-export function signToken(payload: Record<string, unknown>): string {
-  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+export function signToken(
+  payload: Record<string, unknown>,
+  expiresInSec = 60 * 60 * 24 * 30
+): string {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const fullPayload: Record<string, unknown> = {
+    ...payload,
+    ...(typeof payload.iat === 'number' ? {} : { iat: nowSec }),
+    ...(typeof payload.exp === 'number' ? {} : { exp: nowSec + expiresInSec }),
+  };
+  const encoded = Buffer.from(JSON.stringify(fullPayload)).toString('base64url');
   const sig = crypto
     .createHmac('sha256', env.SESSION_SECRET)
     .update(encoded)
@@ -14,15 +23,27 @@ export function verifyToken<T extends Record<string, unknown>>(token: string): T
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [encoded, sig] = parts;
+  if (!encoded || !sig) return null;
   const expected = crypto
     .createHmac('sha256', env.SESSION_SECRET)
     .update(encoded)
     .digest('base64url');
-  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
     return null;
   }
   try {
-    return JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as T;
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as T;
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      typeof parsed.exp === 'number' &&
+      Math.floor(Date.now() / 1000) > parsed.exp
+    ) {
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -38,7 +59,9 @@ export function verifyPassword(password: string, stored: string): boolean {
   const [salt, key] = stored.split(':');
   if (!salt || !key) return false;
   const derived = crypto.scryptSync(password, salt, 64);
-  return crypto.timingSafeEqual(Buffer.from(key, 'hex'), derived);
+  const keyBuf = Buffer.from(key, 'hex');
+  if (keyBuf.length !== derived.length) return false;
+  return crypto.timingSafeEqual(keyBuf, derived);
 }
 
 export function shuffleArray<T>(items: T[]): T[] {

@@ -9,6 +9,7 @@ import type {
 import { buildRankings, type GameEngine, type GameRuntimeContext } from '../engine';
 import { sanitizeText } from '../../utils/moderation';
 import {
+  containsSecretSpoiler,
   createInitialHint,
   evaluateGuess,
   pickDoodlWordOptions,
@@ -28,6 +29,18 @@ const DEFAULT_DOODL_SETTINGS: DoodlSettings = {
 
 const GUESS_POINTS = [100, 80, 60, 40] as const;
 const MAX_STROKES_PER_TURN = 400;
+const MAX_POINTS_PER_STROKE = 600;
+const VALID_TOOLS = new Set<DoodlTool>([
+  'pencil',
+  'spray',
+  'fill',
+  'line',
+  'rect',
+  'circle',
+  'eraser',
+]);
+const SHAPE_TOOLS = new Set<DoodlTool>(['line', 'rect', 'circle']);
+const HEX_COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
 export class DoodlEngine implements GameEngine<DoodlState> {
   readonly gameId = 'doodl' as const;
@@ -108,14 +121,59 @@ export class DoodlEngine implements GameEngine<DoodlState> {
     ctx.sendPrivateToPlayer(playerId, 'doodl:drawing:sync', { strokes: this.getStrokes() });
   }
 
+  syncStrokesToRoom(ctx: GameRuntimeContext): void {
+    const strokes = this.getStrokes();
+    for (const p of ctx.players) {
+      ctx.sendPrivateToPlayer(p.id, 'doodl:drawing:sync', { strokes });
+    }
+  }
+
+  private areAllActiveGuessersDone(ctx: GameRuntimeContext, drawerId: string | null): boolean {
+    const connectedGuessers = ctx.players.filter(
+      (p) => p.id !== drawerId && p.presence !== 'disconnected'
+    );
+    const connectedHumans = connectedGuessers.filter((p) => !p.isBot);
+    const target = connectedHumans.length > 0 ? connectedHumans : connectedGuessers;
+    return (
+      target.length > 0 &&
+      target.every((p) => this.state.guessedPlayerIds.includes(p.id))
+    );
+  }
+
   onPlayerLeave(ctx: GameRuntimeContext, playerId: string): void {
+    const removedIdx = this.state.turnOrder.indexOf(playerId);
     this.state.turnOrder = this.state.turnOrder.filter((id) => id !== playerId);
+    if (removedIdx >= 0 && removedIdx <= this.drawerIndex) {
+      this.drawerIndex = Math.max(-1, this.drawerIndex - 1);
+    }
+    const remainingPlayers = ctx.players.filter((p) => p.id !== playerId);
+    if (remainingPlayers.length < 2 && this.state.phase !== 'GAME_END') {
+      this.finishDoodl({ ...ctx, players: remainingPlayers });
+      return;
+    }
     if (
       playerId === this.state.currentDrawerId &&
       (this.state.phase === 'WORD_SELECTION' || this.state.phase === 'DRAWING')
     ) {
       this.endDrawingTurn(ctx, 'drawer_left');
+      return;
     }
+    if (
+      this.state.phase === 'DRAWING' &&
+      this.areAllActiveGuessersDone({ ...ctx, players: remainingPlayers }, this.state.currentDrawerId)
+    ) {
+      const drawerId = this.state.currentDrawerId;
+      if (drawerId) {
+        this.state.roundScores[drawerId] = (this.state.roundScores[drawerId] ?? 0) + 25;
+        this.drawerPoints[drawerId] = (this.drawerPoints[drawerId] ?? 0) + 25;
+        ctx.awardScore(drawerId, 25);
+      }
+      this.endDrawingTurn(ctx, 'all_guessed');
+    }
+  }
+
+  isCurrentDrawer(playerId: string): boolean {
+    return this.state.phase === 'DRAWING' && this.state.currentDrawerId === playerId;
   }
 
   handleAction(
@@ -145,6 +203,12 @@ export class DoodlEngine implements GameEngine<DoodlState> {
         return { ok: false, error: 'Word must be between 2 and 32 characters.' };
       }
       this.startDrawingPhase(ctx, cleaned);
+      return { ok: true };
+    }
+
+    if (action === 'sync') {
+      ctx.sendPrivateToPlayer(playerId, 'game:doodl:private', this.getPrivateState(playerId));
+      ctx.sendPrivateToPlayer(playerId, 'doodl:drawing:sync', { strokes: this.getStrokes() });
       return { ok: true };
     }
 
@@ -200,15 +264,13 @@ export class DoodlEngine implements GameEngine<DoodlState> {
       return { status: 'inactive' };
     }
     if (playerId === this.state.currentDrawerId) {
-      const check = evaluateGuess(rawText, this.secretWord);
-      if (check === 'exact' || check === 'close') {
+      if (containsSecretSpoiler(rawText, this.secretWord)) {
         return { status: 'drawer-blocked' };
       }
       return { status: 'miss' };
     }
     if (this.state.guessedPlayerIds.includes(playerId)) {
-      const check = evaluateGuess(rawText, this.secretWord);
-      if (check === 'exact' || check === 'close') {
+      if (containsSecretSpoiler(rawText, this.secretWord)) {
         return { status: 'spoiler-blocked' };
       }
       return { status: 'already-guessed' };
@@ -243,10 +305,7 @@ export class DoodlEngine implements GameEngine<DoodlState> {
         ctx.awardScore(drawerId, 25);
       }
 
-      const activeGuessers = ctx.players.filter((p) => p.id !== drawerId);
-      const allGuessed =
-        activeGuessers.length > 0 &&
-        activeGuessers.every((p) => this.state.guessedPlayerIds.includes(p.id));
+      const allGuessed = this.areAllActiveGuessersDone(ctx, drawerId);
 
       if (allGuessed) {
         if (drawerId) {
@@ -289,15 +348,48 @@ export class DoodlEngine implements GameEngine<DoodlState> {
     if (this.strokes.length >= MAX_STROKES_PER_TURN) {
       return null;
     }
+    if (!payload || typeof payload !== 'object') {
+      return null;
+    }
+    if (typeof payload.id !== 'string' || payload.id.length === 0 || payload.id.length > 64) {
+      return null;
+    }
+    if (!VALID_TOOLS.has(payload.tool)) {
+      return null;
+    }
+    if (typeof payload.color !== 'string' || !HEX_COLOR_RE.test(payload.color)) {
+      return null;
+    }
+    if (
+      !payload.point ||
+      !Number.isFinite(payload.point.x) ||
+      !Number.isFinite(payload.point.y) ||
+      payload.point.x < -0.1 ||
+      payload.point.x > 1.1 ||
+      payload.point.y < -0.1 ||
+      payload.point.y > 1.1
+    ) {
+      return null;
+    }
+    if (!Number.isFinite(payload.size)) {
+      return null;
+    }
+    const size = Math.max(1, Math.min(64, payload.size));
+    const opacity =
+      payload.opacity === undefined
+        ? undefined
+        : Number.isFinite(payload.opacity)
+          ? Math.max(0.1, Math.min(1, payload.opacity))
+          : 1;
     const stroke: DoodlStroke = {
       id: payload.id,
       playerId,
       tool: payload.tool,
       color: payload.color,
-      size: payload.size,
+      size,
       points: [payload.point],
-      filled: payload.filled,
-      opacity: payload.opacity,
+      filled: Boolean(payload.filled),
+      opacity,
     };
     this.strokes.push(stroke);
     this.undoneStrokes = [];
@@ -308,8 +400,28 @@ export class DoodlEngine implements GameEngine<DoodlState> {
     if (this.state.phase !== 'DRAWING' || playerId !== this.state.currentDrawerId) {
       return false;
     }
+    if (
+      !point ||
+      !Number.isFinite(point.x) ||
+      !Number.isFinite(point.y) ||
+      point.x < -0.1 ||
+      point.x > 1.1 ||
+      point.y < -0.1 ||
+      point.y > 1.1
+    ) {
+      return false;
+    }
     const stroke = this.strokes.find((s) => s.id === strokeId);
     if (!stroke) return false;
+    if (SHAPE_TOOLS.has(stroke.tool)) {
+      if (stroke.points.length >= 2) {
+        stroke.points[1] = point;
+      } else {
+        stroke.points.push(point);
+      }
+      return true;
+    }
+    if (stroke.points.length >= MAX_POINTS_PER_STROKE) return false;
     stroke.points.push(point);
     return true;
   }
@@ -356,6 +468,10 @@ export class DoodlEngine implements GameEngine<DoodlState> {
     this.cleanup();
     const settings = this.getSettings(ctx);
     const drawerId = this.state.turnOrder[this.drawerIndex] ?? null;
+    if (ctx.players.length < 2 || !drawerId) {
+      this.finishDoodl(ctx);
+      return;
+    }
     const drawer = ctx.players.find((p) => p.id === drawerId);
 
     this.strokes = [];
@@ -383,8 +499,8 @@ export class DoodlEngine implements GameEngine<DoodlState> {
     const selectionMs = settings.allowCustomPlayerWord ? 30_000 : 15_000;
     this.state.endsAt = Date.now() + selectionMs;
 
-    if (drawerId) {
-      ctx.sendPrivateToPlayer(drawerId, 'game:doodl:private', this.getPrivateState(drawerId));
+    for (const p of ctx.players) {
+      ctx.sendPrivateToPlayer(p.id, 'game:doodl:private', this.getPrivateState(p.id));
     }
     ctx.broadcastState(this.getPublicState());
 
@@ -402,7 +518,7 @@ export class DoodlEngine implements GameEngine<DoodlState> {
     const settings = this.getSettings(ctx);
 
     this.secretWord = word;
-    this.usedWords.add(word);
+    this.usedWords.add(word.toLowerCase());
     this.strokes = [];
     this.undoneStrokes = [];
     this.drawStartedAt = Date.now();

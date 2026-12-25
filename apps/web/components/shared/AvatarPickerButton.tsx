@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pencil, Shuffle, X } from 'lucide-react';
 import { AVATAR_PRESETS } from '@chaos/shared';
 import { AvatarBadge } from './AvatarBadge';
@@ -12,6 +12,15 @@ interface Props {
 
 export function AvatarPickerButton({ avatarId, onChange }: Props) {
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
 
   const randomize = () => {
     const pick = AVATAR_PRESETS[Math.floor(Math.random() * AVATAR_PRESETS.length)];
@@ -36,6 +45,9 @@ export function AvatarPickerButton({ avatarId, onChange }: Props) {
       {open && (
         <div
           className="fixed inset-0 z-[80] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Choose Avatar"
           onClick={() => setOpen(false)}
         >
           <div

@@ -40,7 +40,9 @@ export function Navbar() {
             const active =
               link.href === '/'
                 ? pathname === '/'
-                : pathname.startsWith(link.href);
+                : link.href === '/room/join'
+                  ? pathname.startsWith('/room/')
+                  : pathname.startsWith(link.href);
             return (
               <Link
                 key={link.href}
@@ -78,6 +80,7 @@ export function Navbar() {
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
             aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={mobileOpen}
             className="md:hidden w-11 h-11 rounded-btn bg-arcade-surface-secondary border border-arcade-border flex items-center justify-center text-arcade-text"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -94,7 +97,12 @@ export function Navbar() {
             { href: '/how-to-play', label: 'How to Play' },
             { href: '/profile', label: 'Profile' },
           ].map((link) => {
-            const active = pathname === link.href;
+            const active =
+              link.href === '/'
+                ? pathname === '/'
+                : link.href === '/room/join'
+                  ? pathname.startsWith('/room/')
+                  : pathname.startsWith(link.href);
             return (
               <Link
                 key={link.href}
@@ -132,29 +140,37 @@ export function MobileBottomNav() {
   ];
 
   return (
-    <nav
-      aria-label="Mobile navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-arcade-border bg-arcade-bg/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
-    >
-      <div className="grid grid-cols-5 h-16">
-        {items.map((item) => {
-          const active = pathname === item.href;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`flex flex-col items-center justify-center gap-0.5 text-xs font-semibold min-h-[44px] ${
-                active ? 'text-arcade-orange' : 'text-arcade-text-secondary'
-              }`}
-            >
-              <span className="text-lg leading-none" aria-hidden="true">
-                {item.icon}
-              </span>
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
-      </div>
-    </nav>
+    <>
+      <div className="md:hidden h-20 shrink-0" aria-hidden="true" />
+      <nav
+        aria-label="Mobile navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-arcade-border bg-arcade-bg/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-5 h-16">
+          {items.map((item) => {
+            const active =
+              item.href === '/'
+                ? pathname === '/'
+                : item.href === '/room/join'
+                  ? pathname.startsWith('/room/')
+                  : pathname.startsWith(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex flex-col items-center justify-center gap-0.5 text-xs font-semibold min-h-[44px] ${
+                  active ? 'text-arcade-orange' : 'text-arcade-text-secondary'
+                }`}
+              >
+                <span className="text-lg leading-none" aria-hidden="true">
+                  {item.icon}
+                </span>
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+    </>
   );
 }

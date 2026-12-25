@@ -255,15 +255,15 @@ export function LudoView({
     <div
       className={
         isFullscreen
-          ? 'fixed inset-2 sm:inset-5 z-50 bg-arcade-bg/95 backdrop-blur-md rounded-2xl border border-arcade-border p-3 sm:p-5 overflow-y-auto shadow-2xl flex flex-col gap-3'
+          ? 'fixed inset-2 sm:inset-5 z-40 bg-arcade-bg/95 backdrop-blur-md rounded-2xl border border-arcade-border p-3 sm:p-5 overflow-y-auto shadow-2xl flex flex-col gap-3'
           : 'w-full flex flex-col gap-3'
       }
     >
       {/* Top Status & Fullscreen Controls */}
-      <div className="rounded-xl bg-[#141824] border border-white/10 px-3 py-2 flex items-center justify-between gap-2 text-xs shrink-0">
+      <div className="rounded-xl bg-arcade-surface border border-white/10 px-3 py-2 flex items-center justify-between gap-2 text-xs shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           {isMyTurn && state.phase !== 'finished' && (
-            <span className="px-2 py-0.5 rounded bg-[#FF6248] text-white text-[10px] font-extrabold uppercase tracking-wider shrink-0">
+            <span className="px-2 py-0.5 rounded bg-arcade-orange text-arcade-bg text-[10px] font-extrabold uppercase tracking-wider shrink-0">
               Your Turn
             </span>
           )}

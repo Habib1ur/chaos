@@ -316,7 +316,11 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
 
         if (extended.sfuEnabled) {
           try {
-            const sfu = new CfSfuClient(res.data.iceServers, attachRemoteStream);
+            const sfu = new CfSfuClient(
+              res.data.iceServers,
+              attachRemoteStream,
+              useChaosStore.getState().sessionToken
+            );
             sfuRef.current = sfu;
             const pub = await sfu.connectAndPublish(stream);
             socket.emit('voice:sfu:publish', pub);

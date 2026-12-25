@@ -71,6 +71,65 @@ export const chaosSound = {
     tone(1046.5, 0.3, 'triangle', 0.3, 0.1);
     vibrate([40, 60, 40, 60, 80]);
   },
+  clap: () => {
+    const ctx = getCtx();
+    if (!ctx) return;
+
+    const noiseDuration = 0.12;
+    const bufferSize = Math.floor(ctx.sampleRate * noiseDuration);
+    const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.42, ctx.currentTime);
+    master.connect(ctx.destination);
+
+    const clapCount = 26;
+    const baseTime = ctx.currentTime;
+    const totalWindow = 1.85;
+
+    for (let i = 0; i < clapCount; i++) {
+      // Slightly denser in the middle (0.15s - 1.25s), tapering naturally
+      const progress = i / (clapCount - 1);
+      const jitter = (Math.random() - 0.5) * 0.09;
+      const startOffset = Math.max(0, Math.min(totalWindow, progress * totalWindow + jitter));
+      const startTime = baseTime + startOffset;
+
+      // Overall applause swell and fade curve
+      let envelopeScale = 1;
+      if (startOffset < 0.18) {
+        envelopeScale = 0.45 + 0.55 * (startOffset / 0.18);
+      } else if (startOffset > 1.25) {
+        envelopeScale = Math.max(0.18, 1 - (startOffset - 1.25) / (totalWindow - 1.25) * 0.82);
+      }
+
+      const peakGain = (0.3 + Math.random() * 0.35) * envelopeScale;
+      const decay = 0.065 + Math.random() * 0.045;
+
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(950 + Math.random() * 900, startTime);
+      filter.Q.setValueAtTime(1.4 + Math.random() * 1.0, startTime);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, startTime);
+      gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.004 + decay);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(master);
+
+      src.start(startTime);
+      src.stop(startTime + noiseDuration);
+    }
+  },
   arenaEnter: () => {
     // Punchy arcade synth riser + hype chord
     tone(110, 0.14, 'sawtooth', 0, 0.05);

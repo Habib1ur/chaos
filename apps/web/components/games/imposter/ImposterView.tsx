@@ -251,7 +251,10 @@ export function ImposterView({
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') setRoleRevealed((v) => !v);
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setRoleRevealed((v) => !v);
+                  }
                 }}
                 className={`max-w-md mx-auto p-6 sm:p-8 rounded-card border-2 cursor-pointer select-none transition-all space-y-3 ${
                   !roleRevealed

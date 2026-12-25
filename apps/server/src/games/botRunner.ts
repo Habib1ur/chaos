@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { ActiveGameState, LudoState, UnoColor } from '@chaos/shared';
+import type { ActiveGameState, DoodlPoint, DoodlTool, LudoState, UnoColor } from '@chaos/shared';
 import type { InternalRoom } from '../rooms/roomManager';
 import type { GameRuntimeContext } from './engine';
 import { getGlobalTrackIndex } from './ludo/ludoEngine';
@@ -8,6 +8,8 @@ import { countBoxSides, getAdjacentBoxes } from './dots-and-boxes/dotsAndBoxesEn
 import { pickBestChessMove } from './chess/chessEngine';
 import { findConnect4Winner, findDropRow } from './connect-4/connect4Engine';
 import type { UnoEngine } from './uno/unoEngine';
+import type { KingsGameEngine } from './kings-game/kingsGameEngine';
+import type { DoodlEngine } from './doodl/doodlEngine';
 
 const SAFE_TRACK_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
 
@@ -34,6 +36,103 @@ const BOT_TRUTHS = [
 ];
 
 const pendingTimers = new Map<string, NodeJS.Timeout>();
+const botDoodlTimers = new Map<string, NodeJS.Timeout>();
+
+interface BotDoodlStrokeTemplate {
+  tool: DoodlTool;
+  color: string;
+  size: number;
+  filled?: boolean;
+  points: DoodlPoint[];
+}
+
+const DOODL_BOT_TEMPLATES: Record<string, BotDoodlStrokeTemplate[]> = {
+  sun: [
+    { tool: 'circle', color: '#F59E0B', size: 10, filled: true, points: [{ x: 0.39, y: 0.32 }, { x: 0.61, y: 0.68 }] },
+    { tool: 'line', color: '#F97316', size: 8, points: [{ x: 0.5, y: 0.14 }, { x: 0.5, y: 0.27 }] },
+    { tool: 'line', color: '#F97316', size: 8, points: [{ x: 0.5, y: 0.73 }, { x: 0.5, y: 0.86 }] },
+    { tool: 'line', color: '#F97316', size: 8, points: [{ x: 0.28, y: 0.5 }, { x: 0.36, y: 0.5 }] },
+    { tool: 'line', color: '#F97316', size: 8, points: [{ x: 0.64, y: 0.5 }, { x: 0.72, y: 0.5 }] },
+    { tool: 'line', color: '#F97316', size: 7, points: [{ x: 0.34, y: 0.24 }, { x: 0.4, y: 0.33 }] },
+    { tool: 'line', color: '#F97316', size: 7, points: [{ x: 0.66, y: 0.24 }, { x: 0.6, y: 0.33 }] },
+    { tool: 'line', color: '#F97316', size: 7, points: [{ x: 0.34, y: 0.76 }, { x: 0.4, y: 0.67 }] },
+    { tool: 'line', color: '#F97316', size: 7, points: [{ x: 0.66, y: 0.76 }, { x: 0.6, y: 0.67 }] },
+  ],
+  house: [
+    { tool: 'rect', color: '#8B5E3C', size: 8, filled: false, points: [{ x: 0.32, y: 0.46 }, { x: 0.68, y: 0.84 }] },
+    { tool: 'pencil', color: '#E65C68', size: 10, points: [{ x: 0.28, y: 0.46 }, { x: 0.5, y: 0.18 }, { x: 0.72, y: 0.46 }] },
+    { tool: 'rect', color: '#3478F6', size: 6, filled: true, points: [{ x: 0.46, y: 0.62 }, { x: 0.54, y: 0.84 }] },
+    { tool: 'rect', color: '#38BDF8', size: 5, filled: true, points: [{ x: 0.36, y: 0.54 }, { x: 0.43, y: 0.64 }] },
+    { tool: 'rect', color: '#38BDF8', size: 5, filled: true, points: [{ x: 0.57, y: 0.54 }, { x: 0.64, y: 0.64 }] },
+  ],
+  star: [
+    { tool: 'pencil', color: '#F59E0B', size: 10, points: [{ x: 0.5, y: 0.16 }, { x: 0.59, y: 0.4 }, { x: 0.78, y: 0.42 }, { x: 0.63, y: 0.58 }, { x: 0.68, y: 0.84 }, { x: 0.5, y: 0.7 }, { x: 0.32, y: 0.84 }, { x: 0.37, y: 0.58 }, { x: 0.22, y: 0.42 }, { x: 0.41, y: 0.4 }, { x: 0.5, y: 0.16 }] },
+  ],
+  heart: [
+    { tool: 'pencil', color: '#E65C68', size: 12, points: [{ x: 0.5, y: 0.8 }, { x: 0.3, y: 0.56 }, { x: 0.26, y: 0.36 }, { x: 0.38, y: 0.24 }, { x: 0.5, y: 0.38 }, { x: 0.62, y: 0.24 }, { x: 0.74, y: 0.36 }, { x: 0.7, y: 0.56 }, { x: 0.5, y: 0.8 }] },
+  ],
+  tree: [
+    { tool: 'rect', color: '#8B5E3C', size: 8, filled: true, points: [{ x: 0.46, y: 0.56 }, { x: 0.54, y: 0.86 }] },
+    { tool: 'circle', color: '#16A36A', size: 10, filled: true, points: [{ x: 0.34, y: 0.22 }, { x: 0.66, y: 0.62 }] },
+    { tool: 'circle', color: '#059669', size: 8, filled: true, points: [{ x: 0.28, y: 0.34 }, { x: 0.52, y: 0.6 }] },
+    { tool: 'circle', color: '#059669', size: 8, filled: true, points: [{ x: 0.48, y: 0.34 }, { x: 0.72, y: 0.6 }] },
+  ],
+  moon: [
+    { tool: 'circle', color: '#F2A93B', size: 10, filled: true, points: [{ x: 0.34, y: 0.22 }, { x: 0.66, y: 0.76 }] },
+    { tool: 'circle', color: '#FFFFFF', size: 10, filled: true, points: [{ x: 0.44, y: 0.2 }, { x: 0.74, y: 0.72 }] },
+  ],
+  boat: [
+    { tool: 'line', color: '#06B6D4', size: 8, points: [{ x: 0.16, y: 0.76 }, { x: 0.84, y: 0.76 }] },
+    { tool: 'pencil', color: '#8B5E3C', size: 10, points: [{ x: 0.28, y: 0.6 }, { x: 0.36, y: 0.76 }, { x: 0.64, y: 0.76 }, { x: 0.72, y: 0.6 }, { x: 0.28, y: 0.6 }] },
+    { tool: 'line', color: '#4B5563', size: 7, points: [{ x: 0.5, y: 0.6 }, { x: 0.5, y: 0.24 }] },
+    { tool: 'pencil', color: '#3478F6', size: 8, points: [{ x: 0.5, y: 0.24 }, { x: 0.68, y: 0.52 }, { x: 0.5, y: 0.54 }] },
+  ],
+  car: [
+    { tool: 'rect', color: '#E65C68', size: 8, filled: true, points: [{ x: 0.24, y: 0.52 }, { x: 0.76, y: 0.72 }] },
+    { tool: 'rect', color: '#E65C68', size: 8, filled: true, points: [{ x: 0.34, y: 0.34 }, { x: 0.66, y: 0.54 }] },
+    { tool: 'rect', color: '#38BDF8', size: 4, filled: true, points: [{ x: 0.38, y: 0.38 }, { x: 0.48, y: 0.5 }] },
+    { tool: 'rect', color: '#38BDF8', size: 4, filled: true, points: [{ x: 0.52, y: 0.38 }, { x: 0.62, y: 0.5 }] },
+    { tool: 'circle', color: '#172B25', size: 6, filled: true, points: [{ x: 0.3, y: 0.64 }, { x: 0.4, y: 0.8 }] },
+    { tool: 'circle', color: '#172B25', size: 6, filled: true, points: [{ x: 0.6, y: 0.64 }, { x: 0.7, y: 0.8 }] },
+  ],
+  flower: [
+    { tool: 'line', color: '#16A36A', size: 8, points: [{ x: 0.5, y: 0.54 }, { x: 0.5, y: 0.88 }] },
+    { tool: 'circle', color: '#EC4899', size: 6, filled: true, points: [{ x: 0.43, y: 0.2 }, { x: 0.57, y: 0.4 }] },
+    { tool: 'circle', color: '#EC4899', size: 6, filled: true, points: [{ x: 0.43, y: 0.48 }, { x: 0.57, y: 0.68 }] },
+    { tool: 'circle', color: '#EC4899', size: 6, filled: true, points: [{ x: 0.34, y: 0.34 }, { x: 0.48, y: 0.54 }] },
+    { tool: 'circle', color: '#EC4899', size: 6, filled: true, points: [{ x: 0.52, y: 0.34 }, { x: 0.66, y: 0.54 }] },
+    { tool: 'circle', color: '#F2A93B', size: 6, filled: true, points: [{ x: 0.44, y: 0.36 }, { x: 0.56, y: 0.52 }] },
+  ],
+  cloud: [
+    { tool: 'circle', color: '#38BDF8', size: 8, filled: true, points: [{ x: 0.26, y: 0.44 }, { x: 0.52, y: 0.72 }] },
+    { tool: 'circle', color: '#38BDF8', size: 8, filled: true, points: [{ x: 0.38, y: 0.3 }, { x: 0.64, y: 0.68 }] },
+    { tool: 'circle', color: '#38BDF8', size: 8, filled: true, points: [{ x: 0.5, y: 0.44 }, { x: 0.74, y: 0.72 }] },
+  ],
+};
+
+const DOODL_BOT_FALLBACK_STROKES: BotDoodlStrokeTemplate[] = [
+  { tool: 'circle', color: '#F59E0B', size: 9, filled: false, points: [{ x: 0.34, y: 0.22 }, { x: 0.66, y: 0.76 }] },
+  { tool: 'circle', color: '#172B25', size: 6, filled: true, points: [{ x: 0.42, y: 0.4 }, { x: 0.46, y: 0.47 }] },
+  { tool: 'circle', color: '#172B25', size: 6, filled: true, points: [{ x: 0.54, y: 0.4 }, { x: 0.58, y: 0.47 }] },
+  { tool: 'pencil', color: '#172B25', size: 8, points: [{ x: 0.42, y: 0.58 }, { x: 0.5, y: 0.65 }, { x: 0.58, y: 0.58 }] },
+];
+
+const DOODL_BOT_WRONG_GUESSES = ['chair', 'apple', 'house', 'river', 'cloud', 'pizza'];
+
+interface BotDoodlProgress {
+  turnKey: string;
+  strokeIndex: number;
+  guessStage: number;
+}
+const botDoodlProgress = new Map<string, BotDoodlProgress>();
+
+function clearBotDoodlTimer(roomCode: string): void {
+  const t = botDoodlTimers.get(roomCode);
+  if (t) {
+    clearTimeout(t);
+    botDoodlTimers.delete(roomCode);
+  }
+}
 
 function pickRandom<T>(arr: readonly T[]): T {
   return arr[crypto.randomInt(0, arr.length)]!;
@@ -117,7 +216,8 @@ export function scheduleBotTurn(
     const engine = internal.engine;
 
     try {
-      runBotStep(engine, state, ctx, bots.map((b) => b.id));
+      const freshState = engine.getPublicState();
+      runBotStep(engine, freshState, ctx, bots.map((b) => b.id));
     } catch {
       // Ignore stale timer errors if room/game changed mid-flight
     }
@@ -132,6 +232,8 @@ export function clearBotTimers(roomCode: string): void {
     clearTimeout(existing);
     pendingTimers.delete(roomCode);
   }
+  clearBotDoodlTimer(roomCode);
+  botDoodlProgress.delete(roomCode);
 }
 
 function runBotStep(
@@ -402,6 +504,161 @@ function runBotStep(
     return;
   }
 
+  // 2b. DOODL (Bots sketch simple templates stroke-by-stroke and guess in solo+bot rooms)
+  if (state.gameId === 'doodl' && 'currentDrawerId' in state && state.currentDrawerId) {
+    const doodlEngine = engine as DoodlEngine;
+    const turnKey = `${state.round}:${state.currentDrawerId}:${state.phase}`;
+    const roomCode = ctx.roomCode;
+
+    if (botSet.has(state.currentDrawerId)) {
+      if (state.phase === 'WORD_SELECTION') {
+        botDoodlProgress.delete(roomCode);
+        clearBotDoodlTimer(roomCode);
+        const priv =
+          typeof doodlEngine.getPrivateState === 'function'
+            ? doodlEngine.getPrivateState(state.currentDrawerId)
+            : null;
+        const options = priv?.wordOptions ?? [];
+        const templated = options.find(
+          (w) => DOODL_BOT_TEMPLATES[w.trim().toLowerCase()]
+        );
+        const word = templated ?? options[0];
+        if (word) {
+          engine.handleAction(ctx, state.currentDrawerId, 'select-word', { word });
+        }
+        return;
+      }
+
+      if (state.phase === 'DRAWING') {
+        const drawerId = state.currentDrawerId;
+        const priv =
+          typeof doodlEngine.getPrivateState === 'function'
+            ? doodlEngine.getPrivateState(drawerId)
+            : null;
+        const secretKey = priv?.secretWord?.trim().toLowerCase() ?? '';
+        const template =
+          DOODL_BOT_TEMPLATES[secretKey] ?? DOODL_BOT_FALLBACK_STROKES;
+
+        let progress = botDoodlProgress.get(roomCode);
+        if (!progress || progress.turnKey !== turnKey) {
+          progress = { turnKey, strokeIndex: 0, guessStage: 0 };
+          botDoodlProgress.set(roomCode, progress);
+        }
+
+        if (progress.strokeIndex < template.length) {
+          const tpl = template[progress.strokeIndex]!;
+          const strokeId = `bot-${Date.now()}-${progress.strokeIndex}`;
+          const firstPt = tpl.points[0]!;
+          const created = doodlEngine.startStroke(drawerId, {
+            id: strokeId,
+            tool: tpl.tool,
+            color: tpl.color,
+            size: tpl.size,
+            point: firstPt,
+            filled: tpl.filled,
+          });
+          if (created) {
+            for (let i = 1; i < tpl.points.length; i++) {
+              doodlEngine.appendPoint(drawerId, strokeId, tpl.points[i]!);
+            }
+            if (typeof doodlEngine.syncStrokesToRoom === 'function') {
+              doodlEngine.syncStrokesToRoom(ctx);
+            }
+          }
+          progress.strokeIndex += 1;
+
+          clearBotDoodlTimer(roomCode);
+          const nextDelay = progress.strokeIndex < template.length ? 1100 : 12_000;
+          botDoodlTimers.set(
+            roomCode,
+            setTimeout(() => {
+              botDoodlTimers.delete(roomCode);
+              try {
+                const fresh = engine.getPublicState();
+                runBotStep(engine, fresh, ctx, botIds);
+              } catch {
+                // ignore stale timer
+              }
+            }, nextDelay)
+          );
+          return;
+        }
+
+        // All template strokes drawn: only force-end turn in untimed mode (endsAt === null)
+        if (state.endsAt === null) {
+          engine.handleAction(ctx, drawerId, 'end-turn');
+        }
+        return;
+      }
+      return;
+    }
+
+    // Human is drawing: if all non-drawer connected players are bots, schedule playful wrong guess then correct guess
+    if (state.phase === 'DRAWING') {
+      const nonDrawerHumans = ctx.players.filter(
+        (p) => p.id !== state.currentDrawerId && !p.isBot && p.presence !== 'disconnected'
+      );
+      if (nonDrawerHumans.length > 0) return;
+
+      const guessingBot = ctx.players.find(
+        (p) => p.id !== state.currentDrawerId && p.isBot
+      );
+      if (!guessingBot) return;
+
+      let progress = botDoodlProgress.get(roomCode);
+      if (!progress || progress.turnKey !== turnKey) {
+        progress = { turnKey, strokeIndex: 0, guessStage: 0 };
+        botDoodlProgress.set(roomCode, progress);
+      }
+
+      if (progress.guessStage === 0) {
+        progress.guessStage = 1;
+        clearBotDoodlTimer(roomCode);
+        botDoodlTimers.set(
+          roomCode,
+          setTimeout(() => {
+            botDoodlTimers.delete(roomCode);
+            try {
+              const fresh = engine.getPublicState();
+              if (fresh.gameId !== 'doodl' || fresh.phase !== 'DRAWING') return;
+              const wrong = pickRandom(DOODL_BOT_WRONG_GUESSES);
+              doodlEngine.evaluateAndApplyGuess(ctx, guessingBot.id, wrong);
+              runBotStep(engine, engine.getPublicState(), ctx, botIds);
+            } catch {
+              // ignore stale timer
+            }
+          }, 12_000)
+        );
+      } else if (progress.guessStage === 1) {
+        progress.guessStage = 2;
+        clearBotDoodlTimer(roomCode);
+        botDoodlTimers.set(
+          roomCode,
+          setTimeout(() => {
+            botDoodlTimers.delete(roomCode);
+            try {
+              const fresh = engine.getPublicState();
+              if (
+                fresh.gameId !== 'doodl' ||
+                fresh.phase !== 'DRAWING' ||
+                !fresh.currentDrawerId
+              ) {
+                return;
+              }
+              const priv = doodlEngine.getPrivateState(fresh.currentDrawerId);
+              if (priv.secretWord) {
+                doodlEngine.evaluateAndApplyGuess(ctx, guessingBot.id, priv.secretWord);
+              }
+            } catch {
+              // ignore stale timer
+            }
+          }, 10_000)
+        );
+      }
+    }
+    return;
+  }
+
   // 3. KING'S GAME
   if (state.gameId === 'kings-game') {
     if (state.phase === 'coup-dares' && engine.handleSubmit) {
@@ -420,11 +677,21 @@ function runBotStep(
       !state.assignmentsSubmitted &&
       engine.handleSubmit
     ) {
-      const total = ctx.players.length;
-      const assignments = Array.from({ length: Math.min(3, Math.max(1, total - 1)) }, (_, i) => {
+      const kingsEngine = engine as KingsGameEngine;
+      const kingPriv =
+        typeof kingsEngine.getPrivateState === 'function'
+          ? kingsEngine.getPrivateState(state.kingPlayerId)
+          : null;
+      const myNum = kingPriv?.myNumber ?? null;
+      const validTargets = state.numberSlots
+        .map((s) => s.number)
+        .filter((n) => n !== myNum);
+      if (validTargets.length === 0) return;
+
+      const assignments = validTargets.slice(0, Math.min(3, validTargets.length)).map((targetNumber, i) => {
         const isDare = i % 2 === 0;
         return {
-          targetNumber: i + 1,
+          targetNumber,
           type: isDare ? ('dare' as const) : ('truth' as const),
           level: 'funny' as const,
           isStarPick: i === 0,

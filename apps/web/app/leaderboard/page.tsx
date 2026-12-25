@@ -2,7 +2,8 @@
 
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { Award, Lock, Radio, Users } from 'lucide-react';
+import { Award, Lock, Radio, RefreshCw, Users } from 'lucide-react';
+import { GAME_CATALOG } from '@chaos/shared';
 import { apiFetch } from '@/lib/api';
 
 interface PublicRoomSummary {
@@ -25,7 +26,7 @@ const ACHIEVEMENT_LIST = [
 ];
 
 export default function LeaderboardPage() {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['public-rooms'],
     queryFn: () => apiFetch<{ ok: boolean; rooms: PublicRoomSummary[] }>('/api/rooms/public'),
     refetchInterval: 5000,
@@ -61,6 +62,20 @@ export default function LeaderboardPage() {
           <div className="arcade-card p-6 text-sm text-arcade-text-secondary">
             Scanning for open rooms...
           </div>
+        ) : isError ? (
+          <div className="arcade-card p-6 text-center space-y-3 border border-arcade-error/40 bg-arcade-error/10">
+            <p className="font-display font-bold text-base text-arcade-error">
+              Could not reach the game server.
+            </p>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="arcade-btn-secondary text-xs inline-flex items-center gap-1.5"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Retry</span>
+            </button>
+          </div>
         ) : publicRooms.length === 0 ? (
           <div className="arcade-card p-8 text-center space-y-3 bg-arcade-bg-secondary">
             <p className="font-display font-bold text-lg text-arcade-text">
@@ -85,7 +100,8 @@ export default function LeaderboardPage() {
                     {r.hasPassword && <Lock className="w-4 h-4 text-arcade-warning shrink-0" />}
                   </div>
                   <p className="text-xs text-arcade-text-secondary mt-1">
-                    Code: <span className="font-mono font-bold text-arcade-orange">{r.code}</span> · {r.selectedGame}
+                    Code: <span className="font-mono font-bold text-arcade-orange">{r.code}</span> ·{' '}
+                    {GAME_CATALOG.find((g) => g.id === r.selectedGame)?.name ?? r.selectedGame}
                   </p>
                   <p className="font-mono text-xs text-arcade-text-muted mt-1 inline-flex items-center gap-1">
                     <Users className="w-3.5 h-3.5 text-arcade-lime" />

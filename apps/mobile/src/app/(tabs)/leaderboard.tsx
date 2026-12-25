@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -55,6 +56,7 @@ const ACHIEVEMENT_LIST = [
 export default function LeaderboardScreen() {
   const user = useChaosStore((s) => s.user);
   const [publicRooms, setPublicRooms] = useState<PublicRoomSummary[]>([]);
+  const [roomsError, setRoomsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -63,19 +65,24 @@ export default function LeaderboardScreen() {
       const res = await apiFetch<{ ok: boolean; rooms: PublicRoomSummary[] }>(
         '/api/rooms/public'
       );
-      if (res.ok && Array.isArray(res.rooms)) setPublicRooms(res.rooms);
+      if (res.ok && Array.isArray(res.rooms)) {
+        setPublicRooms(res.rooms);
+        setRoomsError(null);
+      }
     } catch {
-      // ignore
+      setRoomsError('Could not reach server. Pull to retry.');
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    void loadRooms();
-    const id = setInterval(() => void loadRooms(), 5000);
-    return () => clearInterval(id);
-  }, [loadRooms]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadRooms();
+      const id = setInterval(() => void loadRooms(), 5000);
+      return () => clearInterval(id);
+    }, [loadRooms])
+  );
 
   return (
     <View style={styles.screen}>
@@ -146,6 +153,11 @@ export default function LeaderboardScreen() {
         {loading ? (
           <ArcadeCard>
             <Text style={styles.sub}>Scanning for open rooms…</Text>
+          </ArcadeCard>
+        ) : roomsError ? (
+          <ArcadeCard style={styles.emptyBox} accentBorder="rgba(255,98,106,0.5)">
+            <Text style={[styles.emptyTitle, { color: colors.error }]}>{roomsError}</Text>
+            <ArcadeButton label="Retry" size="sm" variant="secondary" onPress={() => void loadRooms()} />
           </ArcadeCard>
         ) : publicRooms.length === 0 ? (
           <ArcadeCard style={styles.emptyBox}>

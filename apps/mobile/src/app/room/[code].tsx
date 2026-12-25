@@ -1,7 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   BackHandler,
   Keyboard,
   KeyboardAvoidingView,
@@ -23,6 +22,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   CONTENT_INTENSITIES,
   GAME_CATALOG,
+  MEMORY_DECK_THEMES,
   REACTION_EMOJIS,
   detectWinFromGameState,
   detectWinFromResults,
@@ -57,6 +57,8 @@ import { VictoryCelebration } from '../../components/room/VictoryCelebration';
 import { MobileVoiceBar } from '../../components/room/MobileVoiceBar';
 import { QrInviteModal } from '../../components/room/QrInviteModal';
 import { InviteFriendsModal } from '../../components/room/InviteFriendsModal';
+import { useToastStore } from '../../components/arcade/ToastHost';
+import { showArcadeAlert } from '../../components/arcade/ArcadeAlertHost';
 import { ImposterLobbySettings } from '../../components/games/lobby/ImposterLobbySettings';
 import { DoodlLobbySettings } from '../../components/games/lobby/DoodlLobbySettings';
 import { UnoLobbySettings } from '../../components/games/lobby/UnoLobbySettings';
@@ -207,15 +209,8 @@ export default function RoomScreen() {
       setGameState(st);
     };
     const onResults = (summary: NonNullable<Parameters<typeof setResults>[0]>) => {
-      triggerHaptic('success');
       setResults(summary);
       setTab('stage');
-      if (summary.rankings[0]) {
-        speakAnnouncement(
-          `${summary.rankings[0].nickname} wins ${summary.gameName}!`,
-          useChaosStore.getState().soundEnabled
-        );
-      }
     };
     const onChat = (msg: Parameters<typeof addChatMessage>[0]) => {
       addChatMessage(msg);
@@ -257,9 +252,9 @@ export default function RoomScreen() {
       }
     };
     const onKicked = ({ reason }: { reason: string }) => {
+      useToastStore.getState().push(reason || 'Removed by the host.', 'error');
       clearRoom();
       router.replace('/(tabs)');
-      setBannerError(reason);
     };
     const onRoomError = ({ message }: { message: string }) => {
       setBannerError(message);
@@ -315,28 +310,34 @@ export default function RoomScreen() {
     }).catch(() => {});
   };
 
-  const handleLeaveRoom = () => {
-    Alert.alert('Leave Party Room?', 'You can rejoin anytime using the room code.', [
-      { text: 'Stay', style: 'cancel' },
-      {
-        text: 'Leave Room',
-        style: 'destructive',
-        onPress: () => {
-          triggerHaptic('light');
-          socket.emit('room:leave', () => {
-            clearRoom();
-            router.replace('/(tabs)');
-          });
-          setTimeout(() => {
-            if (useChaosStore.getState().room) {
+  const handleLeaveRoom = useCallback(() => {
+    showArcadeAlert({
+      title: 'Leave Party Room?',
+      message: 'You can rejoin anytime using the room code.',
+      tone: 'warning',
+      icon: 'exit-outline',
+      buttons: [
+        { text: 'Stay', style: 'cancel' },
+        {
+          text: 'Leave Room',
+          style: 'destructive',
+          onPress: () => {
+            triggerHaptic('light');
+            socket.emit('room:leave', () => {
               clearRoom();
               router.replace('/(tabs)');
-            }
-          }, 550);
+            });
+            setTimeout(() => {
+              if (useChaosStore.getState().room) {
+                clearRoom();
+                router.replace('/(tabs)');
+              }
+            }, 550);
+          },
         },
-      },
-    ]);
-  };
+      ],
+    });
+  }, [clearRoom, socket]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -345,7 +346,7 @@ export default function RoomScreen() {
       return true;
     });
     return () => sub.remove();
-  });
+  }, [handleLeaveRoom]);
 
   const handleStartGame = () => {
     setBannerError(null);
@@ -636,14 +637,22 @@ export default function RoomScreen() {
           <Pressable
             style={styles.endBtn}
             onPress={() =>
-              Alert.alert('End Current Match?', 'Return everyone to results/lobby?', [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                  text: 'End Match',
-                  style: 'destructive',
-                  onPress: () => socket.emit('game:end'),
-                },
-              ])
+              showArcadeAlert({
+                title: 'End Current Match?',
+                message: 'Return everyone to results/lobby?',
+                tone: 'warning',
+                icon: 'stop-circle-outline',
+                buttons: [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'End Match',
+                    style: 'destructive',
+                    onPress: () => {
+                      socket.emit('game:end');
+                    },
+                  },
+                ],
+              })
             }
           >
             <Text style={styles.endBtnText}>End</Text>
@@ -757,12 +766,19 @@ export default function RoomScreen() {
                     </View>
 
                     {isHost ? (
-                      <ArcadeButton
-                        label="▶ START MATCH"
-                        size="lg"
-                        fullWidth
-                        onPress={handleStartGame}
-                      />
+                      (() => {
+                        const minP = GAME_CATALOG.find((g) => g.id === room.selectedGame)?.minPlayers ?? 2;
+                        const needMore = room.players.length < minP;
+                        return (
+                          <ArcadeButton
+                            label={needMore ? `NEED ${minP}+ PLAYERS TO START` : '▶ START MATCH'}
+                            size="lg"
+                            fullWidth
+                            disabled={needMore}
+                            onPress={handleStartGame}
+                          />
+                        );
+                      })()
                     ) : (
                       <Text style={styles.waitHostText}>
                         Waiting for host to launch the match…
@@ -908,34 +924,145 @@ export default function RoomScreen() {
                       </View>
                     )}
 
+                    {/* Chess Blitz Clock */}
+                    {room.selectedGame === 'chess' && (
+                      <View style={{ gap: 6 }}>
+                        <Text style={styles.sectionHeader}>Blitz Clock</Text>
+                        <View style={styles.rowBtns}>
+                          {[0, 60, 180, 300].map((sec) => {
+                            const active = (room.settings.chessTimeControlSec ?? 0) === sec;
+                            return (
+                              <Pressable
+                                key={sec}
+                                style={[styles.settingChip, active && styles.settingChipActive]}
+                                onPress={() =>
+                                  socket.emit('room:settings:update', { chessTimeControlSec: sec })
+                                }
+                              >
+                                <Text style={styles.settingChipText}>
+                                  {sec === 0 ? 'Off' : `${sec / 60}m`}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    )}
+
+                    {/* Memory Match Grid Size & Theme */}
+                    {room.selectedGame === 'memory-match' && (
+                      <View style={{ gap: 8 }}>
+                        <Text style={styles.sectionHeader}>Grid Size</Text>
+                        <View style={styles.rowBtns}>
+                          {(['4x4', '4x6', '6x6'] as const).map((sz) => {
+                            const active = (room.settings.memorySettings?.gridSize ?? '4x4') === sz;
+                            return (
+                              <Pressable
+                                key={sz}
+                                style={[styles.settingChip, active && styles.settingChipActive]}
+                                onPress={() =>
+                                  socket.emit('room:settings:update', {
+                                    memorySettings: {
+                                      gridSize: sz,
+                                      themeId: room.settings.memorySettings?.themeId ?? MEMORY_DECK_THEMES[0].id,
+                                    },
+                                  })
+                                }
+                              >
+                                <Text style={styles.settingChipText}>{sz}</Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                        <Text style={styles.sectionHeader}>Card Theme</Text>
+                        <View style={styles.rowBtns}>
+                          {MEMORY_DECK_THEMES.map((t) => {
+                            const active =
+                              (room.settings.memorySettings?.themeId ?? MEMORY_DECK_THEMES[0].id) === t.id;
+                            return (
+                              <Pressable
+                                key={t.id}
+                                style={[styles.settingChip, active && styles.settingChipActive]}
+                                onPress={() =>
+                                  socket.emit('room:settings:update', {
+                                    memorySettings: {
+                                      gridSize: room.settings.memorySettings?.gridSize ?? '4x4',
+                                      themeId: t.id,
+                                    },
+                                  })
+                                }
+                              >
+                                <Text style={styles.settingChipText}>{t.name}</Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    )}
+
+                    {/* Who Said That? Messages per Player */}
+                    {room.selectedGame === 'who-said-that' && (
+                      <View style={{ gap: 6 }}>
+                        <Text style={styles.sectionHeader}>Messages / Player</Text>
+                        <View style={styles.rowBtns}>
+                          {[1, 2, 3, 5].map((cnt) => {
+                            const active = (room.settings.anonymousMessagesPerPlayer ?? 1) === cnt;
+                            return (
+                              <Pressable
+                                key={cnt}
+                                style={[styles.settingChip, active && styles.settingChipActive]}
+                                onPress={() =>
+                                  socket.emit('room:settings:update', {
+                                    anonymousMessagesPerPlayer: cnt,
+                                  })
+                                }
+                              >
+                                <Text style={styles.settingChipText}>{cnt}</Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    )}
+
+                    {/* Allow Player Submissions Toggle */}
+                    <View style={styles.switchLine}>
+                      <Text style={styles.switchLabel}>Allow player submissions</Text>
+                      <Switch
+                        value={room.settings.allowPlayerSubmissions}
+                        onValueChange={(v) => {
+                          socket.emit('room:settings:update', { allowPlayerSubmissions: v });
+                        }}
+                        trackColor={{ false: colors.surfaceSecondary, true: colors.lime }}
+                      />
+                    </View>
+
                     {/* Global Room Settings */}
                     <Text style={styles.sectionHeader}>Spice &amp; Round Timer</Text>
                     <View style={styles.rowBtns}>
-                      {CONTENT_INTENSITIES.filter((c) => c !== 'custom').map(
-                        (lvl: ContentIntensity) => {
-                          const active = room.settings.intensity === lvl;
-                          return (
-                            <Pressable
-                              key={lvl}
-                              style={[
-                                styles.settingChip,
-                                active && styles.settingChipActive,
-                              ]}
-                              onPress={() =>
-                                socket.emit('room:settings:update', {
-                                  intensity: lvl,
-                                })
-                              }
-                            >
-                              <Text style={styles.settingChipText}>{lvl}</Text>
-                            </Pressable>
-                          );
-                        }
-                      )}
+                      {CONTENT_INTENSITIES.map((lvl: ContentIntensity) => {
+                        const active = room.settings.intensity === lvl;
+                        return (
+                          <Pressable
+                            key={lvl}
+                            style={[
+                              styles.settingChip,
+                              active && styles.settingChipActive,
+                            ]}
+                            onPress={() =>
+                              socket.emit('room:settings:update', {
+                                intensity: lvl,
+                              })
+                            }
+                          >
+                            <Text style={styles.settingChipText}>{lvl}</Text>
+                          </Pressable>
+                        );
+                      })}
                     </View>
 
                     <View style={styles.rowBtns}>
-                      {[0, 30, 45, 60].map((sec) => {
+                      {[0, 15, 30, 45, 60].map((sec) => {
                         const active = room.settings.timerSeconds === sec;
                         return (
                           <Pressable
@@ -1161,8 +1288,22 @@ export default function RoomScreen() {
                         <Pressable
                           style={styles.smallBtn}
                           onPress={() =>
-                            socket.emit('room:host:transfer', {
-                              targetPlayerId: p.id,
+                            showArcadeAlert({
+                              title: 'Transfer Host?',
+                              message: `Make ${p.nickname} the new room host?`,
+                              tone: 'info',
+                              icon: 'ribbon-outline',
+                              buttons: [
+                                { text: 'Cancel', style: 'cancel' },
+                                {
+                                  text: 'Transfer',
+                                  onPress: () => {
+                                    socket.emit('room:host:transfer', {
+                                      targetPlayerId: p.id,
+                                    });
+                                  },
+                                },
+                              ],
                             })
                           }
                         >
@@ -1174,7 +1315,22 @@ export default function RoomScreen() {
                         onPress={() =>
                           p.isBot
                             ? socket.emit('room:bot:remove', { botId: p.id })
-                            : socket.emit('room:kick', { targetPlayerId: p.id })
+                            : showArcadeAlert({
+                                title: `Kick ${p.nickname}?`,
+                                message: 'They will be removed from this room.',
+                                tone: 'danger',
+                                icon: 'person-remove-outline',
+                                buttons: [
+                                  { text: 'Cancel', style: 'cancel' },
+                                  {
+                                    text: 'Kick',
+                                    style: 'destructive',
+                                    onPress: () => {
+                                      socket.emit('room:kick', { targetPlayerId: p.id });
+                                    },
+                                  },
+                                ],
+                              })
                         }
                       >
                         <Text style={styles.removeBotText}>
@@ -1232,7 +1388,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   roomTitle: { color: colors.text, fontSize: 15.5, fontWeight: '900' },
-  codeRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
+  codeRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, marginTop: 4 },
   codeChip: {
     backgroundColor: '#22212A',
     paddingHorizontal: 8,

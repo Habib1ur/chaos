@@ -23,10 +23,16 @@ import { KingsGameEngine } from '../games/kings-game/kingsGameEngine';
 import { ImposterEngine } from '../games/imposter/imposterEngine';
 import { DoodlEngine } from '../games/doodl/doodlEngine';
 import { UnoEngine } from '../games/uno/unoEngine';
-import { isContentSafe, sanitizeText } from '../utils/moderation';
+import { isContentSafe, sanitizeText, SlidingWindowLimiter } from '../utils/moderation';
 import { VoiceManager } from '../voice/voiceManager';
 import { clearBotTimers, scheduleBotTurn } from '../games/botRunner';
 import { verifyToken } from '../utils/crypto';
+import { env } from '../config/env';
+import {
+  findUserById,
+  isRegisteredUserToken,
+  type VerifiedAuthPayload,
+} from '../auth/authRouter';
 import {
   getUserIdBySocket,
   getUserSocketIds,
@@ -40,8 +46,8 @@ import {
   setInviteRoomChecker,
 } from '../auth/invitesStore';
 import {
-  persistSocialState,
-  syncUserToDb,
+  friendsMap,
+  loadUserByEmailOrIdFromDb,
   usersByEmail,
 } from '../auth/socialStore';
 import { sendPushToUser } from '../auth/pushStore';
@@ -49,9 +55,20 @@ import { sendPushToUser } from '../auth/pushStore';
 type TypedIO = Server<ClientToServerEvents, ServerToClientEvents>;
 type TypedSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 
+function safeCb(cb: unknown, value: unknown): void {
+  if (typeof cb === 'function') {
+    (cb as (res: unknown) => void)(value);
+  }
+}
+
 export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
   setInviteRoomChecker((code) => Boolean(roomManager.getByCode(code)));
   const voiceManager = new VoiceManager();
+  const roomCreateLimiter = new SlidingWindowLimiter(10, 60_000);
+  const roomJoinLimiter = new SlidingWindowLimiter(20, 60_000);
+  const inviteLimiter = new SlidingWindowLimiter(15, 60_000);
+  const allowSocketRate = (limiter: SlidingWindowLimiter, key: string): boolean =>
+    env.NODE_ENV === 'test' || limiter.allow(key);
   const emitters = {
     sendPrivateToPlayer: (socketId: string, event: string, payload: unknown) => {
       io.to(socketId).emit(event as keyof ServerToClientEvents, payload as never);
@@ -78,47 +95,62 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
   };
 
   io.on('connection', (socket: TypedSocket) => {
+    const clientIp =
+      (socket.handshake.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
+      socket.handshake.address ||
+      socket.id;
+
     socket.on('room:create', (payload, cb) => {
+      if (!allowSocketRate(roomCreateLimiter, clientIp)) {
+        safeCb(cb, { ok: false, error: 'Too many rooms created. Please wait a moment.' });
+        return;
+      }
       const parsed = createRoomSchema.safeParse(payload);
       if (!parsed.success) {
-        cb({ ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid room settings.' });
+        safeCb(cb, { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid room settings.' });
         return;
       }
 
+      const joiningUserId = getUserIdBySocket(socket.id) ?? null;
       const result = roomManager.createRoom({
         ...parsed.data,
         socketId: socket.id,
+        userId: joiningUserId,
       });
 
       socket.join(result.room.code);
-      const joiningUserId = getUserIdBySocket(socket.id);
       if (joiningUserId) {
         clearRoomInviteByCode(joiningUserId, result.room.code);
       }
-      cb({ ok: true, data: result });
+      safeCb(cb, { ok: true, data: result });
     });
 
     socket.on('room:join', async (payload, cb) => {
+      if (!allowSocketRate(roomJoinLimiter, clientIp)) {
+        safeCb(cb, { ok: false, error: 'Too many join attempts. Please wait a moment.' });
+        return;
+      }
       const parsed = joinRoomSchema.safeParse(payload);
       if (!parsed.success) {
-        cb({ ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid join request.' });
+        safeCb(cb, { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid join request.' });
         return;
       }
 
       await roomManager.hydrateRoomFromDb(parsed.data.code);
 
+      const joiningUserId = getUserIdBySocket(socket.id) ?? null;
       const result = roomManager.joinRoom({
         ...parsed.data,
         socketId: socket.id,
+        userId: joiningUserId,
       });
 
       if (!result.ok) {
-        cb({ ok: false, error: result.error });
+        safeCb(cb, { ok: false, error: result.error });
         return;
       }
 
       socket.join(result.room.code);
-      const joiningUserId = getUserIdBySocket(socket.id);
       if (joiningUserId) {
         clearRoomInviteByCode(joiningUserId, result.room.code);
       }
@@ -132,7 +164,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       if (internal && joinedPlayer) {
         emitSystemChat(internal, `${joinedPlayer.nickname} joined the room.`);
       }
-      cb({
+      safeCb(cb, {
         ok: true,
         data: {
           room: result.room,
@@ -143,14 +175,14 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
     });
 
     socket.on('player:reconnect', async (payload, cb) => {
-      if (!payload?.roomCode || !payload?.sessionToken) {
-        cb({ ok: false, error: 'Missing reconnection credentials.' });
+      if (!payload || typeof payload !== 'object' || !payload.roomCode || !payload.sessionToken) {
+        safeCb(cb, { ok: false, error: 'Missing reconnection credentials.' });
         return;
       }
       await roomManager.hydrateRoomFromDb(payload.roomCode);
       const res = roomManager.reconnectPlayer(payload.roomCode, payload.sessionToken, socket.id);
       if (!res.ok) {
-        cb({ ok: false, error: res.error });
+        safeCb(cb, { ok: false, error: res.error });
         return;
       }
       socket.join(res.room.state.code);
@@ -186,7 +218,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         unoPrivate = res.room.engine.getPrivateState(res.playerId);
       }
 
-      cb({
+      safeCb(cb, {
         ok: true,
         data: {
           room: res.room.state,
@@ -203,39 +235,43 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
     socket.on('room:ready', (payload, cb) => {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx) {
-        cb?.({ ok: false, error: 'Not in a room.' });
+        safeCb(cb, { ok: false, error: 'Not in a room.' });
         return;
       }
       const player = ctx.internal.state.players.find((p) => p.id === ctx.playerId);
       if (!player) return;
       player.isReady = Boolean(payload?.isReady);
       io.to(ctx.internal.state.code).emit('room:updated', ctx.internal.state);
-      cb?.({ ok: true });
+      safeCb(cb, { ok: true });
     });
 
     socket.on('room:profile:update', (payload, cb) => {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx) {
-        cb?.({ ok: false, error: 'Not in a room.' });
+        safeCb(cb, { ok: false, error: 'Not in a room.' });
+        return;
+      }
+      if (!payload || typeof payload !== 'object') {
+        safeCb(cb, { ok: false, error: 'Invalid profile payload.' });
         return;
       }
       const player = ctx.internal.state.players.find((p) => p.id === ctx.playerId);
       if (!player) return;
-      if (payload.nickname && payload.nickname.trim().length >= 2) {
+      if (typeof payload.nickname === 'string' && payload.nickname.trim().length >= 2) {
         player.nickname = sanitizeText(payload.nickname).slice(0, 24);
       }
-      if (payload.avatarId) {
+      if (typeof payload.avatarId === 'string' && payload.avatarId) {
         const avatarTaken = ctx.internal.state.players.some(
           (p) => p.id !== player.id && p.avatarId === payload.avatarId
         );
         if (avatarTaken) {
-          cb?.({ ok: false, error: 'That avatar is already taken by another player in this room.' });
+          safeCb(cb, { ok: false, error: 'That avatar is already taken by another player in this room.' });
           return;
         }
         player.avatarId = payload.avatarId;
       }
       io.to(ctx.internal.state.code).emit('room:updated', ctx.internal.state);
-      cb?.({ ok: true });
+      safeCb(cb, { ok: true });
     });
 
     socket.on('room:settings:update', (payload, cb) => {
@@ -308,6 +344,9 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         imposterSettings: mergedImposter,
         doodlSettings: mergedDoodl,
         unoSettings: mergedUno,
+        memorySettings: parsed.data.memorySettings ?? ctx.internal.state.settings.memorySettings,
+        chessTimeControlSec:
+          parsed.data.chessTimeControlSec ?? ctx.internal.state.settings.chessTimeControlSec,
       };
       io.to(ctx.internal.state.code).emit('room:updated', ctx.internal.state);
       cb?.({ ok: true });
@@ -316,13 +355,17 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
     socket.on('room:host:transfer', (payload, cb) => {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx) return;
+      if (!payload || typeof payload !== 'object' || typeof payload.targetPlayerId !== 'string') {
+        safeCb(cb, { ok: false, error: 'Invalid player target.' });
+        return;
+      }
       if (ctx.internal.state.hostId !== ctx.playerId) {
-        cb?.({ ok: false, error: 'Only the host can transfer host permissions.' });
+        safeCb(cb, { ok: false, error: 'Only the host can transfer host permissions.' });
         return;
       }
       const target = ctx.internal.state.players.find((p) => p.id === payload.targetPlayerId);
       if (!target) {
-        cb?.({ ok: false, error: 'Target player not found.' });
+        safeCb(cb, { ok: false, error: 'Target player not found.' });
         return;
       }
       for (const p of ctx.internal.state.players) {
@@ -331,18 +374,22 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       ctx.internal.state.hostId = target.id;
       io.to(ctx.internal.state.code).emit('room:updated', ctx.internal.state);
       emitSystemChat(ctx.internal, `${target.nickname} is now the room host.`);
-      cb?.({ ok: true });
+      safeCb(cb, { ok: true });
     });
 
     socket.on('room:kick', (payload, cb) => {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx) return;
+      if (!payload || typeof payload !== 'object' || typeof payload.targetPlayerId !== 'string') {
+        safeCb(cb, { ok: false, error: 'Invalid player target.' });
+        return;
+      }
       if (ctx.internal.state.hostId !== ctx.playerId) {
-        cb?.({ ok: false, error: 'Only the host can remove players.' });
+        safeCb(cb, { ok: false, error: 'Only the host can remove players.' });
         return;
       }
       if (payload.targetPlayerId === ctx.playerId) {
-        cb?.({ ok: false, error: 'You cannot kick yourself.' });
+        safeCb(cb, { ok: false, error: 'You cannot kick yourself.' });
         return;
       }
       const targetSocketId = ctx.internal.playerSockets.get(payload.targetPlayerId);
@@ -365,45 +412,52 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         if (removed.internal.engine instanceof DoodlEngine) {
           const gameCtx = roomManager.buildGameContext(removed.internal, emitters);
           removed.internal.engine.onPlayerLeave(gameCtx, payload.targetPlayerId);
+        } else if (removed.internal.engine instanceof UnoEngine) {
+          const gameCtx = roomManager.buildGameContext(removed.internal, emitters);
+          removed.internal.engine.onPlayerLeave(gameCtx, payload.targetPlayerId);
         }
         io.to(ctx.internal.state.code).emit('room:updated', removed.internal.state);
         if (targetPlayer) {
           emitSystemChat(removed.internal, `${targetPlayer.nickname} was removed from the room.`);
         }
       }
-      cb?.({ ok: true });
+      safeCb(cb, { ok: true });
     });
 
     socket.on('room:bot:add', (cb) => {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx) {
-        cb?.({ ok: false, error: 'Not in a room.' });
+        safeCb(cb, { ok: false, error: 'Not in a room.' });
         return;
       }
       const res = roomManager.addBot(ctx.internal.state.code, ctx.playerId);
       if (!res.ok) {
-        cb?.({ ok: false, error: res.error });
+        safeCb(cb, { ok: false, error: res.error });
         return;
       }
       io.to(ctx.internal.state.code).emit('room:updated', res.internal.state);
       emitSystemChat(res.internal, `${res.player.nickname} (Bot) joined the room.`);
-      cb?.({ ok: true, data: { player: res.player } });
+      safeCb(cb, { ok: true, data: { player: res.player } });
     });
 
     socket.on('room:bot:remove', (payload, cb) => {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx) {
-        cb?.({ ok: false, error: 'Not in a room.' });
+        safeCb(cb, { ok: false, error: 'Not in a room.' });
+        return;
+      }
+      if (!payload || typeof payload !== 'object' || typeof payload.botId !== 'string') {
+        safeCb(cb, { ok: false, error: 'Invalid bot ID.' });
         return;
       }
       const res = roomManager.removeBot(ctx.internal.state.code, ctx.playerId, payload.botId);
       if (!res.ok) {
-        cb?.({ ok: false, error: res.error });
+        safeCb(cb, { ok: false, error: res.error });
         return;
       }
       io.to(ctx.internal.state.code).emit('room:updated', res.internal.state);
       emitSystemChat(res.internal, `${res.removedName} (Bot) was removed.`);
-      cb?.({ ok: true });
+      safeCb(cb, { ok: true });
     });
 
     socket.on('room:leave', (cb) => {
@@ -428,6 +482,9 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         if (removed.internal.engine instanceof DoodlEngine) {
           const gameCtx = roomManager.buildGameContext(removed.internal, emitters);
           removed.internal.engine.onPlayerLeave(gameCtx, ctx.playerId);
+        } else if (removed.internal.engine instanceof UnoEngine) {
+          const gameCtx = roomManager.buildGameContext(removed.internal, emitters);
+          removed.internal.engine.onPlayerLeave(gameCtx, ctx.playerId);
         }
         io.to(ctx.internal.state.code).emit('room:player:left', {
           playerId: ctx.playerId,
@@ -444,20 +501,24 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
     socket.on('game:select', (payload, cb) => {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx) {
-        cb?.({ ok: false, error: 'Not in a room.' });
+        safeCb(cb, { ok: false, error: 'Not in a room.' });
+        return;
+      }
+      if (!payload || typeof payload !== 'object' || typeof payload.gameId !== 'string') {
+        safeCb(cb, { ok: false, error: 'Invalid game ID.' });
         return;
       }
       if (ctx.internal.state.hostId !== ctx.playerId) {
-        cb?.({ ok: false, error: 'Only the host can select the game.' });
+        safeCb(cb, { ok: false, error: 'Only the host can select the game.' });
         return;
       }
       if (!GAME_IDS.includes(payload.gameId)) {
-        cb?.({ ok: false, error: 'Unsupported game ID.' });
+        safeCb(cb, { ok: false, error: 'Unsupported game ID.' });
         return;
       }
       ctx.internal.state.selectedGame = payload.gameId as GameId;
       io.to(ctx.internal.state.code).emit('room:updated', ctx.internal.state);
-      cb?.({ ok: true });
+      safeCb(cb, { ok: true });
     });
 
     socket.on('game:start', (cb) => {
@@ -554,12 +615,16 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
     socket.on('game:action', (payload, cb) => {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx || !ctx.internal.engine) {
-        cb?.({ ok: false, error: 'No active game.' });
+        safeCb(cb, { ok: false, error: 'No active game.' });
+        return;
+      }
+      if (!payload || typeof payload !== 'object' || typeof payload.action !== 'string') {
+        safeCb(cb, { ok: false, error: 'Invalid game action.' });
         return;
       }
       const gameCtx = roomManager.buildGameContext(ctx.internal, emitters);
       const res = ctx.internal.engine.handleAction(gameCtx, ctx.playerId, payload.action, payload.data);
-      cb?.(res);
+      safeCb(cb, res);
     });
 
     socket.on('game:submit', (payload, cb) => {
@@ -571,7 +636,12 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       const gameCtx = roomManager.buildGameContext(ctx.internal, emitters);
       if (ctx.internal.engine instanceof DoodlEngine) {
         const text = String((payload as { guess?: unknown; text?: unknown })?.guess ?? (payload as { text?: unknown })?.text ?? '');
-        const guessRes = ctx.internal.engine.evaluateAndApplyGuess(gameCtx, ctx.playerId, text);
+        const trimmed = text.trim();
+        if (!trimmed) {
+          cb?.({ ok: false, error: 'Enter a guess first.' });
+          return;
+        }
+        const guessRes = ctx.internal.engine.evaluateAndApplyGuess(gameCtx, ctx.playerId, trimmed);
         const player = ctx.internal.state.players.find((p) => p.id === ctx.playerId);
         if (guessRes.status === 'exact') {
           socket.emit('doodl:guess:feedback', {
@@ -587,7 +657,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         if (guessRes.status === 'close') {
           socket.emit('doodl:guess:feedback', {
             status: 'close',
-            message: `"${text.trim()}" is very close!`,
+            message: `"${sanitizeText(trimmed).slice(0, 40)}" is very close!`,
           });
           cb?.({ ok: true });
           return;
@@ -600,10 +670,45 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
           cb?.({ ok: false, error: 'You already guessed this word!' });
           return;
         }
+        if (guessRes.status === 'spoiler-blocked') {
+          const msg = "Don't spoil the secret word in chat!";
+          socket.emit('doodl:guess:feedback', {
+            status: 'blocked',
+            message: msg,
+          });
+          cb?.({ ok: false, error: msg });
+          return;
+        }
         if (guessRes.status === 'inactive') {
           cb?.({ ok: false, error: 'Guessing is not active right now.' });
           return;
         }
+        // 'miss': echo safe guesses into room chat and send direct feedback
+        const safeText = sanitizeText(trimmed).slice(0, 64);
+        if (
+          player &&
+          ctx.internal.state.settings.enableChat &&
+          isContentSafe(trimmed).safe &&
+          roomManager.chatLimiter.allow(ctx.playerId)
+        ) {
+          const msg: ChatMessage = {
+            id: `msg-${crypto.randomUUID().slice(0, 8)}`,
+            roomId: ctx.internal.state.id,
+            senderId: player.id,
+            senderName: player.nickname,
+            senderAvatar: player.avatarId,
+            content: safeText,
+            type: 'user',
+            timestamp: Date.now(),
+          };
+          ctx.internal.chatHistory.push(msg);
+          if (ctx.internal.chatHistory.length > 100) ctx.internal.chatHistory.shift();
+          io.to(ctx.internal.state.code).emit('chat:message', msg);
+        }
+        socket.emit('doodl:guess:feedback', {
+          status: 'miss',
+          message: `"${safeText.slice(0, 40)}" — not quite!`,
+        });
         cb?.({ ok: true });
         return;
       }
@@ -742,6 +847,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
     socket.on('doodl:drawing:move', (payload) => {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx || !(ctx.internal.engine instanceof DoodlEngine)) return;
+      if (!payload || typeof payload !== 'object' || typeof payload.strokeId !== 'string') return;
       if (ctx.internal.engine.appendPoint(ctx.playerId, payload.strokeId, payload.point)) {
         socket.to(ctx.internal.state.code).emit('doodl:drawing:move', payload);
       }
@@ -750,6 +856,8 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
     socket.on('doodl:drawing:end', (payload) => {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx || !(ctx.internal.engine instanceof DoodlEngine)) return;
+      if (!payload || typeof payload !== 'object') return;
+      if (!ctx.internal.engine.isCurrentDrawer(ctx.playerId)) return;
       socket.to(ctx.internal.state.code).emit('doodl:drawing:end', payload);
     });
 
@@ -797,47 +905,23 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
     });
 
     // Global Presence & Friend Room Invitations
-    socket.on('auth:identify', (payload) => {
-      if (!payload?.token) return;
-      const parsed = verifyToken<{
-        type?: string;
-        userId?: string;
-        email?: string;
-        username?: string;
-        displayName?: string;
-        avatarId?: string;
-      }>(payload.token);
-      if (parsed?.type !== 'user' || !parsed.userId) return;
+    socket.on('auth:identify', async (payload) => {
+      if (!payload || typeof payload !== 'object' || typeof payload.token !== 'string') return;
+      const parsed = verifyToken<VerifiedAuthPayload>(payload.token);
+      if (!isRegisteredUserToken(parsed) || !parsed?.userId) return;
 
-      let canonicalUserId = parsed.userId;
-      if (parsed.email) {
-        const email = parsed.email.toLowerCase();
-        let record = usersByEmail.get(email);
-        if (!record) {
-          record = {
-            id: parsed.userId,
-            email,
-            username: parsed.username || email.split('@')[0] || 'player',
-            displayName: parsed.displayName || parsed.username || 'Player',
-            avatarId: parsed.avatarId || 'fox',
-            passwordHash: '',
-            role: 'user',
-            gamesPlayed: 0,
-            gamesWon: 0,
-            totalScore: 0,
-            createdAt: Date.now(),
-          };
-          usersByEmail.set(email, record);
-          persistSocialState();
-          syncUserToDb(record);
-        }
-        canonicalUserId = record.id;
+      const email = typeof parsed.email === 'string' ? parsed.email.toLowerCase() : undefined;
+      let record =
+        (email ? usersByEmail.get(email) : undefined) ?? findUserById(parsed.userId);
+      if (!record) {
+        record = await loadUserByEmailOrIdFromDb(email, parsed.userId);
       }
+      if (!record) return;
 
-      registerUserSocket(canonicalUserId, socket.id);
+      registerUserSocket(record.id, socket.id);
 
       // Re-deliver any active room invites so they persist across browser refreshes
-      const activeInvites = getActiveRoomInvites(canonicalUserId);
+      const activeInvites = getActiveRoomInvites(record.id);
       for (const inv of activeInvites) {
         socket.emit('room:invite:received', inv);
       }
@@ -846,11 +930,24 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
     socket.on('room:invite:send', (payload, cb) => {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx) {
-        cb?.({ ok: false, error: 'You must be in a room to invite friends.' });
+        safeCb(cb, { ok: false, error: 'You must be in a room to invite friends.' });
         return;
       }
       if (ctx.internal.state.hostId !== ctx.playerId) {
-        cb?.({ ok: false, error: 'Only the host can send direct friend invites.' });
+        safeCb(cb, { ok: false, error: 'Only the host can send direct friend invites.' });
+        return;
+      }
+      if (!payload || typeof payload !== 'object' || typeof payload.targetUserId !== 'string' || !payload.targetUserId) {
+        safeCb(cb, { ok: false, error: 'Invalid invite target.' });
+        return;
+      }
+      const senderUserId = getUserIdBySocket(socket.id);
+      if (!senderUserId || !friendsMap.get(senderUserId)?.has(payload.targetUserId)) {
+        safeCb(cb, { ok: false, error: 'You can only invite accepted friends.' });
+        return;
+      }
+      if (!allowSocketRate(inviteLimiter, senderUserId)) {
+        safeCb(cb, { ok: false, error: 'Too many invites sent. Please wait a moment.' });
         return;
       }
       const host = ctx.internal.state.players.find((p) => p.id === ctx.playerId);
@@ -876,7 +973,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         url: `/room/join?code=${invite.roomCode}`,
         tag: `room-invite-${invite.roomCode}`,
       });
-      cb?.({ ok: true });
+      safeCb(cb, { ok: true });
     });
 
     // =========================================================================
@@ -886,12 +983,12 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
     socket.on('voice:join', (cb) => {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx) {
-        cb({ ok: false, error: 'Not in a room.' });
+        safeCb(cb, { ok: false, error: 'Not in a room.' });
         return;
       }
       const player = ctx.internal.state.players.find((p) => p.id === ctx.playerId);
       if (!player) {
-        cb({ ok: false, error: 'Player not found.' });
+        safeCb(cb, { ok: false, error: 'Player not found.' });
         return;
       }
 
@@ -901,7 +998,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       socket.to(ctx.internal.state.code).emit('voice:participant:joined', participant);
       io.to(ctx.internal.state.code).emit('voice:participants', participants);
 
-      cb({
+      safeCb(cb, {
         ok: true,
         data: {
           participants,
@@ -913,7 +1010,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
     socket.on('voice:leave', (cb) => {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx) {
-        cb?.({ ok: true });
+        safeCb(cb, { ok: true });
         return;
       }
       if (voiceManager.leave(ctx.internal.state.code, ctx.playerId)) {
@@ -925,13 +1022,13 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
           voiceManager.getParticipants(ctx.internal.state.code)
         );
       }
-      cb?.({ ok: true });
+      safeCb(cb, { ok: true });
     });
 
     socket.on('voice:mute', (payload, cb) => {
       const ctx = roomManager.getBySocket(socket.id);
       if (!ctx) {
-        cb?.({ ok: false, error: 'Not in a room.' });
+        safeCb(cb, { ok: false, error: 'Not in a room.' });
         return;
       }
       const updated = voiceManager.setMuted(
@@ -940,11 +1037,11 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         Boolean(payload?.isMuted)
       );
       if (!updated) {
-        cb?.({ ok: false, error: 'Not in voice chat.' });
+        safeCb(cb, { ok: false, error: 'Not in voice chat.' });
         return;
       }
       io.to(ctx.internal.state.code).emit('voice:participant:updated', updated);
-      cb?.({ ok: true });
+      safeCb(cb, { ok: true });
     });
 
     socket.on('voice:speaking', (payload) => {

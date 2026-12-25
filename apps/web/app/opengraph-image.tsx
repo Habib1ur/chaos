@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og';
+import { GAME_CATALOG } from '@chaos/shared';
 
 export const runtime = 'edge';
 export const alt = 'CHAOS — Midnight Arcade Multiplayer Party Games';
@@ -62,7 +63,7 @@ export default function OpenGraphImage() {
               color: '#C5F36A',
             }}
           >
-            12 PARTY GAMES · LIVE VOICE
+            {GAME_CATALOG.length} PARTY GAMES · LIVE VOICE
           </div>
         </div>
 

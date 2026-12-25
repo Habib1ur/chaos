@@ -121,7 +121,7 @@ export interface ServerToClientEvents {
   'doodl:drawing:sync': (payload: { strokes: DoodlStroke[] }) => void;
   'doodl:drawing:clear': () => void;
   'doodl:guess:feedback': (payload: {
-    status: 'correct' | 'close' | 'blocked';
+    status: 'correct' | 'close' | 'blocked' | 'miss';
     message: string;
   }) => void;
   'room:invite:received': (invite: RoomInvitePayload) => void;

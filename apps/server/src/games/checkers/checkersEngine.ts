@@ -141,6 +141,20 @@ export class CheckersEngine implements GameEngine<CheckersState> {
       this.state.redCount = this.state.board.filter((p) => isColor(p, 'r')).length;
       this.state.blackCount = this.state.board.filter((p) => isColor(p, 'b')).length;
 
+      // Multi-jump continuation: if the piece captured and was not newly crowned, check for chained captures
+      if (chosen.captureIndex !== undefined && nextPiece === piece) {
+        const chainCaptures = generateMoves(this.state.board, this.state.turn).filter(
+          (m) => m.from === chosen.to && m.captureIndex !== undefined
+        );
+        if (chainCaptures.length > 0) {
+          this.state.legalMoves = chainCaptures;
+          const sameName = ctx.players.find((p) => p.id === playerId)?.nickname ?? 'Player';
+          this.state.lastActionText = `Multi-jump! ${sameName} must continue jumping.`;
+          ctx.broadcastState(this.getPublicState());
+          return { ok: true };
+        }
+      }
+
       const nextTurn: 'r' | 'b' = this.state.turn === 'r' ? 'b' : 'r';
       const nextLegal = generateMoves(this.state.board, nextTurn);
 
@@ -174,6 +188,14 @@ export class CheckersEngine implements GameEngine<CheckersState> {
       if (this.state.phase !== 'round-over') {
         return { ok: false, error: 'Round still active.' };
       }
+      const actor = ctx.players.find((p) => p.id === playerId);
+      if (
+        !actor?.isHost &&
+        playerId !== this.state.redPlayerId &&
+        playerId !== this.state.blackPlayerId
+      ) {
+        return { ok: false, error: 'Only active players or the host can start the next round.' };
+      }
       if (this.state.queuePlayerIds.length > 0 && this.state.winnerId) {
         const challenger = this.state.queuePlayerIds.shift()!;
         const loser =
@@ -205,6 +227,10 @@ export class CheckersEngine implements GameEngine<CheckersState> {
     }
 
     if (action === 'finish') {
+      const actor = ctx.players.find((p) => p.id === playerId);
+      if (!actor?.isHost) {
+        return { ok: false, error: 'Only the host can finish the game.' };
+      }
       this.state.phase = 'finished';
       ctx.finishGame({
         gameId: 'checkers',

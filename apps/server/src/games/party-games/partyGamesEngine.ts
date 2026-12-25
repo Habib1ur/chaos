@@ -93,6 +93,10 @@ export class PartyGamesEngine implements GameEngine<PartyGameState> {
     }
 
     if (this.gameId === 'random-wheel') {
+      const actor = ctx.players.find((p) => p.id === playerId);
+      if (!actor?.isHost) {
+        return { ok: false, error: 'Only the host can spin the wheel.' };
+      }
       const parsed = wheelSpinSchema.safeParse(payload);
       if (!parsed.success) {
         return { ok: false, error: 'Provide between 2 and 12 wheel items.' };
@@ -110,6 +114,10 @@ export class PartyGamesEngine implements GameEngine<PartyGameState> {
     }
 
     if (this.gameId === 'custom-polls') {
+      const actor = ctx.players.find((p) => p.id === playerId);
+      if (!actor?.isHost) {
+        return { ok: false, error: 'Only the host can create a poll.' };
+      }
       const parsed = customPollSchema.safeParse(payload);
       if (!parsed.success) {
         return { ok: false, error: 'Invalid poll question or options.' };

@@ -434,6 +434,56 @@ export function pickBestChessMove(state: ChessState): {
 export class ChessEngine implements GameEngine<ChessState> {
   readonly gameId = 'chess' as const;
   private state!: ChessState;
+  private clockTimer: ReturnType<typeof setTimeout> | null = null;
+
+  cleanup(): void {
+    if (this.clockTimer) {
+      clearTimeout(this.clockTimer);
+      this.clockTimer = null;
+    }
+  }
+
+  private scheduleClockTimeout(ctx: GameRuntimeContext): void {
+    this.cleanup();
+    if (
+      this.state.phase !== 'playing' ||
+      !this.state.timeControlSec ||
+      this.state.timeControlSec <= 0
+    ) {
+      return;
+    }
+    const isWhiteTurn = this.state.turn === 'w';
+    const remaining = isWhiteTurn ? this.state.whiteTimeMs : this.state.blackTimeMs;
+    if (remaining === undefined) return;
+    const expectedTurn = this.state.turn;
+    const expectedRound = this.state.round;
+
+    this.clockTimer = setTimeout(() => {
+      this.clockTimer = null;
+      if (
+        this.state.phase !== 'playing' ||
+        this.state.turn !== expectedTurn ||
+        this.state.round !== expectedRound
+      ) {
+        return;
+      }
+      if (expectedTurn === 'w') this.state.whiteTimeMs = 0;
+      else this.state.blackTimeMs = 0;
+      const winnerId =
+        expectedTurn === 'w' ? this.state.blackPlayerId : this.state.whitePlayerId;
+      this.state.phase = 'round-over';
+      this.state.winnerId = winnerId;
+      this.state.endReason = 'timeout';
+      this.state.legalMoves = [];
+      this.state.wins[winnerId] = (this.state.wins[winnerId] ?? 0) + 1;
+      ctx.awardScore(winnerId, 75);
+      this.state.lastActionText =
+        expectedTurn === 'w'
+          ? 'Time out! Black wins on the clock!'
+          : 'Time out! White wins on the clock!';
+      ctx.broadcastState(this.getPublicState());
+    }, Math.max(50, remaining));
+  }
 
   start(ctx: GameRuntimeContext): ChessState {
     const ids = ctx.players.map((p) => p.id);
@@ -478,6 +528,7 @@ export class ChessEngine implements GameEngine<ChessState> {
       queuePlayerIds: ids.slice(2),
       lastActionText: 'Match started! White moves first.',
     };
+    this.scheduleClockTimeout(ctx);
     return this.getPublicState();
   }
 
@@ -626,6 +677,7 @@ export class ChessEngine implements GameEngine<ChessState> {
       const moverName = ctx.players.find((p) => p.id === playerId)?.nickname ?? (mColor === 'w' ? 'White' : 'Black');
 
       if (nextLegal.length === 0) {
+        this.cleanup();
         this.state.phase = 'round-over';
         if (nextCheck) {
           this.state.winnerId = playerId;
@@ -644,6 +696,7 @@ export class ChessEngine implements GameEngine<ChessState> {
       }
 
       if (this.state.halfMoveClock >= 100) {
+        this.cleanup();
         this.state.phase = 'round-over';
         this.state.isDraw = true;
         this.state.endReason = '50-move';
@@ -654,6 +707,7 @@ export class ChessEngine implements GameEngine<ChessState> {
       }
 
       if (isInsufficientMaterial(this.state.board)) {
+        this.cleanup();
         this.state.phase = 'round-over';
         this.state.isDraw = true;
         this.state.endReason = 'insufficient';
@@ -666,6 +720,10 @@ export class ChessEngine implements GameEngine<ChessState> {
       this.state.lastActionText = nextCheck
         ? `${notation} — Check!`
         : `${moverName}: ${notation}`;
+      if (this.state.timeControlSec && this.state.timeControlSec > 0) {
+        this.state.clockUpdatedAt = Date.now();
+        this.scheduleClockTimeout(ctx);
+      }
       ctx.broadcastState(this.getPublicState());
       return { ok: true };
     }
@@ -677,6 +735,7 @@ export class ChessEngine implements GameEngine<ChessState> {
       if (playerId !== this.state.whitePlayerId && playerId !== this.state.blackPlayerId) {
         return { ok: false, error: 'Only active players can resign.' };
       }
+      this.cleanup();
       const winnerId =
         playerId === this.state.whitePlayerId
           ? this.state.blackPlayerId
@@ -693,9 +752,27 @@ export class ChessEngine implements GameEngine<ChessState> {
       return { ok: true };
     }
 
+    if (action === 'finish') {
+      const actor = ctx.players.find((p) => p.id === playerId);
+      if (!actor?.isHost && this.state.phase !== 'round-over') {
+        return { ok: false, error: 'Only the host can end the match early.' };
+      }
+      this.cleanup();
+      ctx.finishGame(this.finishGame(ctx));
+      return { ok: true };
+    }
+
     if (action === 'next-round') {
       if (this.state.phase !== 'round-over') {
         return { ok: false, error: 'Round is still in progress.' };
+      }
+      const actor = ctx.players.find((p) => p.id === playerId);
+      if (
+        !actor?.isHost &&
+        playerId !== this.state.whitePlayerId &&
+        playerId !== this.state.blackPlayerId
+      ) {
+        return { ok: false, error: 'Only active players or the host can start the next round.' };
       }
       const prevWhite = this.state.whitePlayerId;
       const prevBlack = this.state.blackPlayerId;
@@ -739,6 +816,7 @@ export class ChessEngine implements GameEngine<ChessState> {
         this.state.whiteTimeMs = this.state.timeControlSec * 1000;
         this.state.blackTimeMs = this.state.timeControlSec * 1000;
         this.state.clockUpdatedAt = Date.now();
+        this.scheduleClockTimeout(ctx);
       }
       this.state.lastActionText = `Round ${this.state.round} — White moves first!`;
       ctx.broadcastState(this.getPublicState());

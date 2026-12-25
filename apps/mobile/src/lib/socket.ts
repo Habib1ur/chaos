@@ -12,61 +12,192 @@ import {
 } from './backendResolver';
 
 type ChaosSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
+type AnyListener = (...args: unknown[]) => void;
 
-let socketInstance: ChaosSocket | null = null;
+/**
+ * Stable socket proxy that keeps all registered listeners alive across
+ * automatic Render <-> Cloudflare failover without leaving screens bound
+ * to a dead socket instance.
+ */
+let realSocket: ChaosSocket | null = null;
 let activeSocketUrl: string | null = null;
+let proxyInstance: ChaosSocket | null = null;
+const registeredListeners = new Map<string, Set<AnyListener>>();
+let latestAuthToken: string | null = null;
+
+function createRealSocket(targetUrl: string): ChaosSocket {
+  const kind = getActiveBackendKind();
+  const sock =
+    kind === 'cloudflare'
+      ? (new CfWebSocketAdapter(targetUrl) as unknown as ChaosSocket)
+      : io(targetUrl, {
+          autoConnect: true,
+          transports: ['websocket', 'polling'],
+          reconnectionAttempts: 15,
+          reconnectionDelay: 1000,
+        });
+
+  sock.on('connect', () => {
+    void getStoredItem(AUTH_TOKEN_KEY).then((stored) => {
+      const tok = stored || latestAuthToken;
+      if (tok && sock.connected) {
+        sock.emit('auth:identify', { token: tok });
+      }
+    });
+  });
+
+  // Migrate all existing screen listeners onto the new socket
+  for (const [ev, set] of registeredListeners.entries()) {
+    for (const fn of set) {
+      (sock as unknown as { on: (e: string, l: AnyListener) => void }).on(ev, fn);
+    }
+  }
+
+  return sock;
+}
+
+function ensureRealSocket(): ChaosSocket {
+  const targetUrl = getActiveBackendUrl();
+  if (!realSocket || activeSocketUrl !== targetUrl) {
+    if (realSocket) {
+      try {
+        realSocket.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    activeSocketUrl = targetUrl;
+    realSocket = createRealSocket(targetUrl);
+  }
+  return realSocket;
+}
+
+function buildProxy(): ChaosSocket {
+  const proxy = {
+    get connected() {
+      return Boolean(realSocket?.connected);
+    },
+    get id() {
+      return realSocket?.id;
+    },
+    on(event: string, listener: AnyListener) {
+      let set = registeredListeners.get(event);
+      if (!set) {
+        set = new Set();
+        registeredListeners.set(event, set);
+      }
+      set.add(listener);
+      (ensureRealSocket() as unknown as { on: (e: string, l: AnyListener) => void }).on(
+        event,
+        listener
+      );
+      return proxy;
+    },
+    off(event: string, listener?: AnyListener) {
+      if (!listener) {
+        registeredListeners.delete(event);
+      } else {
+        registeredListeners.get(event)?.delete(listener);
+      }
+      if (realSocket) {
+        (realSocket as unknown as { off: (e: string, l?: AnyListener) => void }).off(
+          event,
+          listener
+        );
+      }
+      return proxy;
+    },
+    removeListener(event: string, listener?: AnyListener) {
+      return proxy.off(event, listener);
+    },
+    removeAllListeners(event?: string) {
+      if (event) registeredListeners.delete(event);
+      else registeredListeners.clear();
+      if (realSocket) {
+        (realSocket as unknown as { removeAllListeners: (e?: string) => void }).removeAllListeners(
+          event
+        );
+      }
+      return proxy;
+    },
+    once(event: string, listener: AnyListener) {
+      const wrapper: AnyListener = (...args) => {
+        proxy.off(event, wrapper);
+        listener(...args);
+      };
+      return proxy.on(event, wrapper);
+    },
+    emit(event: string, ...args: unknown[]) {
+      if (event === 'auth:identify') {
+        const p = args[0] as { token?: string } | undefined;
+        if (typeof p?.token === 'string' && p.token.trim()) {
+          latestAuthToken = p.token.trim();
+        }
+      }
+      (ensureRealSocket() as unknown as { emit: (e: string, ...a: unknown[]) => void }).emit(
+        event,
+        ...args
+      );
+      return proxy;
+    },
+    connect() {
+      ensureRealSocket().connect();
+      return proxy;
+    },
+    close() {
+      realSocket?.close();
+      return proxy;
+    },
+    disconnect() {
+      realSocket?.disconnect();
+      return proxy;
+    },
+  };
+  return proxy as unknown as ChaosSocket;
+}
 
 onBackendChanged(() => {
-  if (socketInstance) {
-    socketInstance.disconnect();
-    socketInstance = null;
+  if (realSocket) {
+    try {
+      realSocket.disconnect();
+    } catch {
+      // ignore
+    }
+    realSocket = null;
     activeSocketUrl = null;
   }
+  // Immediately spin up new socket and re-attach all active listeners
+  ensureRealSocket();
 });
 
 export function getChaosSocket(): ChaosSocket {
-  const targetUrl = getActiveBackendUrl();
-  const kind = getActiveBackendKind();
-  if (!socketInstance || activeSocketUrl !== targetUrl) {
-    if (socketInstance) {
-      socketInstance.disconnect();
-    }
-    activeSocketUrl = targetUrl;
-    if (kind === 'cloudflare') {
-      socketInstance = new CfWebSocketAdapter(targetUrl) as unknown as ChaosSocket;
-    } else {
-      socketInstance = io(targetUrl, {
-        autoConnect: true,
-        transports: ['websocket', 'polling'],
-        reconnectionAttempts: 15,
-        reconnectionDelay: 1000,
-      });
-    }
-
-    socketInstance.on('connect', () => {
-      void getStoredItem(AUTH_TOKEN_KEY).then((token) => {
-        if (token && socketInstance?.connected) {
-          socketInstance.emit('auth:identify', { token });
-        }
-      });
-    });
+  if (!proxyInstance) {
+    proxyInstance = buildProxy();
   }
-  return socketInstance;
+  ensureRealSocket();
+  return proxyInstance;
 }
 
 export function reconnectChaosSocket(): ChaosSocket {
   resetResolvedBackend();
-  if (socketInstance) {
-    socketInstance.disconnect();
-    socketInstance = null;
+  if (realSocket) {
+    try {
+      realSocket.disconnect();
+    } catch {
+      // ignore
+    }
+    realSocket = null;
     activeSocketUrl = null;
   }
   return getChaosSocket();
 }
 
 export function identifySocketWithToken(token: string | null): void {
-  if (!token || !socketInstance?.connected) return;
-  socketInstance.emit('auth:identify', { token });
+  if (!token) return;
+  latestAuthToken = token;
+  if (realSocket?.connected) {
+    realSocket.emit('auth:identify', { token });
+  }
 }
 
 export function warmUpChaosServer(): void {

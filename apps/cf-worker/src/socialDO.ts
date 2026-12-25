@@ -35,6 +35,93 @@ function json(data: unknown, status = 200): Response {
  */
 export class SocialDurableObject extends DurableObject<Env> {
   private readonly publicRooms = new Map<string, PublicRoomSummary>();
+  private readonly rateHits = new Map<string, number[]>();
+
+  private allowRate(key: string, maxRequests: number, windowMs: number): boolean {
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    if (this.rateHits.size > 500) {
+      for (const [k, list] of this.rateHits.entries()) {
+        const kept = list.filter((t) => t > cutoff);
+        if (kept.length === 0) this.rateHits.delete(k);
+        else this.rateHits.set(k, kept);
+      }
+    }
+    const list = (this.rateHits.get(key) ?? []).filter((t) => t > cutoff);
+    if (list.length >= maxRequests) {
+      this.rateHits.set(key, list);
+      return false;
+    }
+    list.push(now);
+    this.rateHits.set(key, list);
+    return true;
+  }
+
+  private getClientIp(req: Request): string {
+    return req.headers.get('CF-Connecting-IP') || req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() || 'unknown';
+  }
+
+  private signUserToken(user: {
+    id: string;
+    email: string;
+    username: string;
+    displayName: string;
+    avatarId: string;
+  }, secret: string): string {
+    return signToken(
+      {
+        type: 'user',
+        userId: user.id,
+        email: user.email,
+        username: user.username,
+        displayName: user.displayName,
+        avatarId: user.avatarId,
+        isGuest: false,
+      },
+      secret
+    );
+  }
+
+  private isRegisteredPayload(payload: Record<string, unknown> | null): boolean {
+    if (!payload) return false;
+    if (payload.type === 'guest' || payload.isGuest === true) return false;
+    return payload.type === 'user' || (Boolean(payload.userId) && payload.isGuest === false);
+  }
+
+  private isGuestPayload(payload: Record<string, unknown> | null): boolean {
+    if (!payload) return false;
+    return payload.type === 'guest' || payload.isGuest === true;
+  }
+
+  private async isFriendPair(userA: string, userB: string): Promise<boolean> {
+    if (this.sb) {
+      return this.sb.areFriends(userA, userB);
+    }
+    const rows = this.ctx.storage.sql
+      .exec(
+        `SELECT 1 FROM friends WHERE status = 'accepted' AND ((user_a = ? AND user_b = ?) OR (user_a = ? AND user_b = ?)) LIMIT 1`,
+        userA,
+        userB,
+        userB,
+        userA
+      )
+      .toArray();
+    return rows.length > 0;
+  }
+
+  private async hasPendingRequest(fromId: string, toId: string): Promise<boolean> {
+    if (this.sb) {
+      return this.sb.hasPendingFriendRequest(fromId, toId);
+    }
+    const rows = this.ctx.storage.sql
+      .exec(
+        `SELECT 1 FROM friends WHERE user_a = ? AND user_b = ? AND status = 'pending' LIMIT 1`,
+        fromId,
+        toId
+      )
+      .toArray();
+    return rows.length > 0;
+  }
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -170,7 +257,7 @@ export class SocialDurableObject extends DurableObject<Env> {
       u.createdAt
     );
     if (this.sb) {
-      await this.sb.upsertUser(u);
+      await this.sb.upsertUser(u, { skipPasswordHashIfEmpty: true });
     }
   }
 
@@ -184,16 +271,13 @@ export class SocialDurableObject extends DurableObject<Env> {
     };
   }
 
-  private async getAuthedUser(req: Request): Promise<AuthUserRecord | null> {
+  private async getAuthedUser(req: Request, secret: string): Promise<AuthUserRecord | null> {
     const header = req.headers.get('Authorization') || '';
     const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
     if (!token) return null;
-    const payload = verifyToken<{ userId?: string; isGuest?: boolean }>(
-      token,
-      getSessionSecret(this.env)
-    );
-    if (!payload?.userId || payload.isGuest) return null;
-    return this.findUserById(payload.userId);
+    const payload = verifyToken<Record<string, unknown>>(token, secret);
+    if (!this.isRegisteredPayload(payload) || !payload?.userId) return null;
+    return this.findUserById(String(payload.userId));
   }
 
   private async sendExpoPush(
@@ -234,7 +318,15 @@ export class SocialDurableObject extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const p = url.pathname;
-    const secret = getSessionSecret(this.env);
+    let secret = '';
+    if (p.startsWith('/api/auth/') || p.startsWith('/api/friends')) {
+      try {
+        secret = getSessionSecret(this.env);
+      } catch {
+        return json({ ok: false, error: 'Server auth secret not configured.' }, 503);
+      }
+    }
+    const ip = this.getClientIp(req);
 
     // Internal DO endpoints for public room list & invites
     if (p === '/internal/rooms/upsert' && req.method === 'POST') {
@@ -252,10 +344,18 @@ export class SocialDurableObject extends DurableObject<Env> {
       return json({ ok: true });
     }
     if (p === '/internal/invites/add' && req.method === 'POST') {
-      const { targetUserId, invite } = (await req.json()) as {
+      const { senderUserId, targetUserId, invite } = (await req.json()) as {
+        senderUserId?: string;
         targetUserId: string;
         invite: RoomInvitePayload;
       };
+      if (!senderUserId || !targetUserId) {
+        return json({ ok: false, error: 'Missing invite sender or target.' }, 400);
+      }
+      const friends = await this.isFriendPair(senderUserId, targetUserId);
+      if (!friends) {
+        return json({ ok: false, error: 'You can only invite accepted friends.' }, 403);
+      }
       this.ctx.storage.sql.exec(
         `INSERT OR REPLACE INTO invites (id, target_user_id, payload_json, created_at) VALUES (?, ?, ?, ?)`,
         invite.id,
@@ -278,16 +378,25 @@ export class SocialDurableObject extends DurableObject<Env> {
 
     // AUTH ROUTES
     if (p === '/api/auth/guest' && req.method === 'POST') {
+      if (!this.allowRate(`auth:${ip}`, 30, 15 * 60 * 1000)) {
+        return json({ ok: false, error: 'Too many requests. Please try again later.' }, 429);
+      }
       const body = (await req.json()) as { nickname?: string; avatarId?: string };
       const nickname = (body.nickname || 'Guest').trim().slice(0, 24) || 'Guest';
       const avatarId = (body.avatarId || 'fox').trim();
       const id = `guest-${crypto.randomUUID().slice(0, 8)}`;
       const user = { id, nickname, displayName: nickname, avatarId, isGuest: true };
-      const token = signToken({ userId: id, nickname, avatarId, isGuest: true }, secret);
+      const token = signToken(
+        { type: 'guest', userId: id, guestId: id, nickname, avatarId, isGuest: true },
+        secret
+      );
       return json({ ok: true, user, token });
     }
 
     if (p === '/api/auth/register' && req.method === 'POST') {
+      if (!this.allowRate(`auth:${ip}`, 20, 15 * 60 * 1000)) {
+        return json({ ok: false, error: 'Too many authentication attempts. Please try again later.' }, 429);
+      }
       const body = (await req.json()) as {
         email?: string;
         username?: string;
@@ -325,42 +434,28 @@ export class SocialDurableObject extends DurableObject<Env> {
       };
       await this.saveUser(record);
       const user = toPublicUser(record);
-      const token = signToken(
-        {
-          userId: user.id,
-          email: user.email,
-          username: user.username,
-          displayName: user.displayName,
-          avatarId: user.avatarId,
-          isGuest: false,
-        },
-        secret
-      );
+      const token = this.signUserToken(user, secret);
       return json({ ok: true, user, token });
     }
 
     if (p === '/api/auth/login' && req.method === 'POST') {
+      if (!this.allowRate(`auth:${ip}`, 20, 15 * 60 * 1000)) {
+        return json({ ok: false, error: 'Too many authentication attempts. Please try again later.' }, 429);
+      }
       const body = (await req.json()) as { email?: string; password?: string };
       const record = await this.findUserByEmail(body.email || '');
       if (!record || !record.passwordHash || !verifyPassword(body.password || '', record.passwordHash)) {
         return json({ ok: false, error: 'Invalid email or password.' }, 401);
       }
       const user = toPublicUser(record);
-      const token = signToken(
-        {
-          userId: user.id,
-          email: user.email,
-          username: user.username,
-          displayName: user.displayName,
-          avatarId: user.avatarId,
-          isGuest: false,
-        },
-        secret
-      );
+      const token = this.signUserToken(user, secret);
       return json({ ok: true, user, token });
     }
 
     if (p === '/api/auth/supabase' && req.method === 'POST') {
+      if (!this.allowRate(`auth:${ip}`, 20, 15 * 60 * 1000)) {
+        return json({ ok: false, error: 'Too many authentication attempts. Please try again later.' }, 429);
+      }
       const body = (await req.json()) as { accessToken?: string };
       const accessToken = (body.accessToken || '').trim();
       if (!accessToken) {
@@ -425,21 +520,21 @@ export class SocialDurableObject extends DurableObject<Env> {
       }
 
       const user = toPublicUser(record);
-      const token = signToken(
-        {
-          userId: user.id,
-          email: user.email,
-          username: user.username,
-          displayName: user.displayName,
-          avatarId: user.avatarId,
-          isGuest: false,
-        },
-        secret
-      );
+      const token = this.signUserToken(user, secret);
       return json({ ok: true, user, token });
     }
 
     if (p === '/api/auth/google' && req.method === 'POST') {
+      if (!this.allowRate(`auth:${ip}`, 20, 15 * 60 * 1000)) {
+        return json({ ok: false, error: 'Too many authentication attempts. Please try again later.' }, 429);
+      }
+      const allowedAuds = (this.env.GOOGLE_CLIENT_ID || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (allowedAuds.length === 0) {
+        return json({ ok: false, error: 'Google Sign-In is not configured.' }, 503);
+      }
       const body = (await req.json()) as { credential?: string };
       const credential = (body.credential || '').trim();
       if (!credential) {
@@ -453,17 +548,21 @@ export class SocialDurableObject extends DurableObject<Env> {
       }
       const payload = (await verifyRes.json()) as {
         aud?: string;
+        iss?: string;
         email?: string;
         email_verified?: string | boolean;
         name?: string;
         given_name?: string;
       };
-      const allowedAuds = (this.env.GOOGLE_CLIENT_ID || '')
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      if (allowedAuds.length > 0 && (!payload.aud || !allowedAuds.includes(payload.aud))) {
+      if (!payload.aud || !allowedAuds.includes(payload.aud)) {
         return json({ ok: false, error: 'Google token audience mismatch.' }, 401);
+      }
+      if (
+        payload.iss &&
+        payload.iss !== 'accounts.google.com' &&
+        payload.iss !== 'https://accounts.google.com'
+      ) {
+        return json({ ok: false, error: 'Invalid Google token issuer.' }, 401);
       }
       const verified = payload.email_verified === true || payload.email_verified === 'true';
       if (!payload.email || !verified) {
@@ -497,17 +596,7 @@ export class SocialDurableObject extends DurableObject<Env> {
         await this.saveUser(record);
       }
       const user = toPublicUser(record);
-      const token = signToken(
-        {
-          userId: user.id,
-          email: user.email,
-          username: user.username,
-          displayName: user.displayName,
-          avatarId: user.avatarId,
-          isGuest: false,
-        },
-        secret
-      );
+      const token = this.signUserToken(user, secret);
       return json({ ok: true, user, token });
     }
 
@@ -516,12 +605,14 @@ export class SocialDurableObject extends DurableObject<Env> {
       const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
       if (!token) return json({ ok: false, error: 'Unauthorized' }, 401);
       const payload = verifyToken<Record<string, unknown>>(token, secret);
-      if (!payload?.userId) return json({ ok: false, error: 'Invalid token' }, 401);
-      if (payload.isGuest) {
+      if (!payload) return json({ ok: false, error: 'Invalid token' }, 401);
+      if (this.isGuestPayload(payload)) {
+        const guestId = String(payload.userId || payload.guestId || '');
+        if (!guestId) return json({ ok: false, error: 'Invalid token' }, 401);
         return json({
           ok: true,
           user: {
-            id: String(payload.userId),
+            id: guestId,
             nickname: String(payload.nickname || 'Guest'),
             displayName: String(payload.nickname || 'Guest'),
             avatarId: String(payload.avatarId || 'fox'),
@@ -529,50 +620,28 @@ export class SocialDurableObject extends DurableObject<Env> {
           },
         });
       }
-      let record = await this.findUserById(String(payload.userId));
-      if (!record && typeof payload.email === 'string' && typeof payload.username === 'string') {
-        record = {
-          id: String(payload.userId),
-          email: String(payload.email).toLowerCase(),
-          username: String(payload.username).toLowerCase(),
-          displayName: String(payload.displayName || payload.username),
-          avatarId: String(payload.avatarId || 'fox'),
-          passwordHash: '',
-          gamesPlayed: 0,
-          gamesWon: 0,
-          totalScore: 0,
-          createdAt: Date.now(),
-        };
-        await this.saveUser(record);
+      if (!this.isRegisteredPayload(payload) || !payload.userId) {
+        return json({ ok: false, error: 'Invalid token' }, 401);
       }
+      const record = await this.findUserById(String(payload.userId));
       if (!record) return json({ ok: false, error: 'Account not found' }, 404);
       return json({ ok: true, user: toPublicUser(record) });
     }
 
     if (p === '/api/auth/profile' && req.method === 'PATCH') {
-      const me = await this.getAuthedUser(req);
+      const me = await this.getAuthedUser(req, secret);
       if (!me) return json({ ok: false, error: 'Unauthorized' }, 401);
       const body = (await req.json()) as { displayName?: string; avatarId?: string };
       if (body.displayName?.trim()) me.displayName = body.displayName.trim().slice(0, 24);
       if (body.avatarId?.trim()) me.avatarId = body.avatarId.trim();
       await this.saveUser(me);
       const user = toPublicUser(me);
-      const token = signToken(
-        {
-          userId: user.id,
-          email: user.email,
-          username: user.username,
-          displayName: user.displayName,
-          avatarId: user.avatarId,
-          isGuest: false,
-        },
-        secret
-      );
+      const token = this.signUserToken(user, secret);
       return json({ ok: true, user, token });
     }
 
     if (p === '/api/auth/account' && req.method === 'DELETE') {
-      const me = await this.getAuthedUser(req);
+      const me = await this.getAuthedUser(req, secret);
       if (!me) return json({ ok: false, error: 'Unauthorized' }, 401);
       const sql = this.ctx.storage.sql;
       sql.exec(`DELETE FROM friends WHERE user_a = ? OR user_b = ?`, me.id, me.id);
@@ -587,7 +656,7 @@ export class SocialDurableObject extends DurableObject<Env> {
 
     // FRIENDS ROUTES
     if (p.startsWith('/api/friends')) {
-      const me = await this.getAuthedUser(req);
+      const me = await this.getAuthedUser(req, secret);
       if (!me) return json({ ok: false, error: 'Unauthorized' }, 401);
       const sql = this.ctx.storage.sql;
 
@@ -615,6 +684,9 @@ export class SocialDurableObject extends DurableObject<Env> {
       }
 
       if (p === '/api/friends/search' && req.method === 'GET') {
+        if (!this.allowRate(`friends:${me.id}`, 30, 5 * 60 * 1000)) {
+          return json({ ok: false, error: 'Too many requests. Please slow down.' }, 429);
+        }
         const q = (url.searchParams.get('q') || '').trim().toLowerCase().replace(/^@/, '');
         if (!q) return json({ ok: true, results: [], users: [] });
         if (this.sb) {
@@ -652,6 +724,9 @@ export class SocialDurableObject extends DurableObject<Env> {
       }
 
       if (p === '/api/friends/request' && req.method === 'POST') {
+        if (!this.allowRate(`friends:${me.id}`, 30, 5 * 60 * 1000)) {
+          return json({ ok: false, error: 'Too many requests. Please slow down.' }, 429);
+        }
         const body = (await req.json()) as {
           identifier?: string;
           query?: string;
@@ -662,6 +737,27 @@ export class SocialDurableObject extends DurableObject<Env> {
           : await this.findUserByUsernameOrEmail(body.query || body.identifier || '');
         if (!target || target.id === me.id) {
           return json({ ok: false, error: 'Player not found.' }, 404);
+        }
+        if (await this.isFriendPair(me.id, target.id)) {
+          return json({ ok: false, error: 'You are already friends.' }, 400);
+        }
+        // Auto-accept if they already sent us a pending request
+        if (await this.hasPendingRequest(target.id, me.id)) {
+          sql.exec(
+            `UPDATE friends SET status = 'accepted' WHERE user_a = ? AND user_b = ?`,
+            target.id,
+            me.id
+          );
+          if (this.sb) {
+            await this.sb.setFriendStatus(target.id, me.id, 'accepted');
+          }
+          await this.sendExpoPush(target.id, {
+            title: 'Friend Request Accepted',
+            body: `${me.displayName} (@${me.username}) accepted your friend request!`,
+            url: '/profile',
+            tag: `friend-acc-${me.id}`,
+          });
+          return json({ ok: true, status: 'accepted', friend: this.toSummary(target) });
         }
         sql.exec(
           `INSERT OR IGNORE INTO friends (user_a, user_b, status) VALUES (?, ?, 'pending')`,
@@ -683,6 +779,9 @@ export class SocialDurableObject extends DurableObject<Env> {
       if (p === '/api/friends/accept' && req.method === 'POST') {
         const body = (await req.json()) as { fromUserId?: string };
         const fromId = body.fromUserId || '';
+        if (!fromId || !(await this.hasPendingRequest(fromId, me.id))) {
+          return json({ ok: false, error: 'Friend request not found.' }, 404);
+        }
         sql.exec(
           `UPDATE friends SET status = 'accepted' WHERE user_a = ? AND user_b = ?`,
           fromId,
@@ -761,6 +860,9 @@ export class SocialDurableObject extends DurableObject<Env> {
       }
 
       if (p === '/api/friends/push/test' && req.method === 'POST') {
+        if (!this.allowRate(`push-test:${me.id}`, 10, 5 * 60 * 1000)) {
+          return json({ ok: false, error: 'Too many test notifications. Please slow down.' }, 429);
+        }
         const result = await this.sendExpoPush(me.id, {
           title: 'CHAOS Notifications Active!',
           body: 'You will receive friend requests and room invites here.',

@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Alert,
+  KeyboardAvoidingView,
   Linking,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -21,6 +22,7 @@ import { AVATAR_PRESETS, type RoomInvitePayload } from '@chaos/shared';
 import { ChaosHeader } from '../../components/arcade/ChaosHeader';
 import { ArcadeButton, ArcadeCard } from '../../components/arcade/ArcadeUI';
 import { useToastStore } from '../../components/arcade/ToastHost';
+import { showArcadeAlert } from '../../components/arcade/ArcadeAlertHost';
 import { AvatarBadge } from '../../components/AvatarBadge';
 import { useChaosStore } from '../../stores/useChaosStore';
 import { apiFetch } from '../../lib/api';
@@ -349,7 +351,12 @@ export default function ProfileHubScreen() {
       triggerHaptic('error');
       const message =
         err instanceof Error ? err.message : 'Please try again.';
-      Alert.alert('Google Sign-In failed', message);
+      showArcadeAlert({
+        title: 'Google Sign-In Failed',
+        message,
+        tone: 'danger',
+        icon: 'logo-google',
+      });
     } finally {
       setGoogleBusy(false);
     }
@@ -416,31 +423,37 @@ export default function ProfileHubScreen() {
       }
       toast('Downloading update…', 'info');
       await Updates.fetchUpdateAsync();
-      Alert.alert(
-        'Update Ready',
-        'A new CHAOS update has been downloaded. Restart now to apply it?',
-        [
+      setSettingsOpen(false);
+      showArcadeAlert({
+        title: 'Update Ready',
+        message: 'A new CHAOS update has been downloaded. Restart now to apply it?',
+        tone: 'success',
+        icon: 'cloud-download-outline',
+        buttons: [
           { text: 'Later', style: 'cancel' },
           { text: 'Restart Now', onPress: () => void Updates.reloadAsync() },
-        ]
-      );
+        ],
+      });
     } catch {
       toast('Could not check for updates right now.', 'error');
     }
   };
 
   const handleDeleteAccount = () => {
-    Alert.alert(
-      'Delete CHAOS Account?',
-      'This permanently deletes your account, stats, and friend list. This cannot be undone.',
-      [
+    setSettingsOpen(false);
+    showArcadeAlert({
+      title: 'Delete CHAOS Account?',
+      message:
+        'This permanently deletes your account, stats, and friend list. This cannot be undone.',
+      tone: 'danger',
+      icon: 'trash-outline',
+      buttons: [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Delete Permanently',
           style: 'destructive',
           onPress: async () => {
             try {
-              setSettingsOpen(false);
               await deleteAccount();
               toast('Your account has been permanently deleted.', 'info');
             } catch (err) {
@@ -451,18 +464,22 @@ export default function ProfileHubScreen() {
             }
           },
         },
-      ]
-    );
+      ],
+    });
   };
 
   const friendsBadge = friends.length + incoming.length;
 
   return (
-    <View style={styles.screen}>
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
       <ChaosHeader />
 
       <ScrollView
         contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -766,18 +783,20 @@ export default function ProfileHubScreen() {
                             </View>
                             <Pressable
                               onPress={() =>
-                                Alert.alert(
-                                  'Remove Friend?',
-                                  `Remove ${fr.displayName} from your friends list?`,
-                                  [
+                                showArcadeAlert({
+                                  title: 'Remove Friend?',
+                                  message: `Remove ${fr.displayName} from your friends list?`,
+                                  tone: 'danger',
+                                  icon: 'person-remove-outline',
+                                  buttons: [
                                     { text: 'Cancel', style: 'cancel' },
                                     {
                                       text: 'Remove',
                                       style: 'destructive',
                                       onPress: () => void removeFriend(fr.id),
                                     },
-                                  ]
-                                )
+                                  ],
+                                })
                               }
                               style={styles.iconHit}
                             >
@@ -1175,7 +1194,7 @@ export default function ProfileHubScreen() {
           </View>
         </View>
       </Modal>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

@@ -7,6 +7,7 @@ import { AVATAR_PRESETS } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
 import { useChaosStore } from '@/stores/useChaosStore';
 import { AvatarPickerButton } from '@/components/shared/AvatarPickerButton';
+import { AppDeepLinkLauncher } from '@/components/shared/AppDeepLinkLauncher';
 
 function JoinRoomForm() {
   const router = useRouter();
@@ -17,13 +18,18 @@ function JoinRoomForm() {
   const inviteCode = (searchParams.get('code') || '').trim().toUpperCase();
   const [code, setCode] = useState(inviteCode);
   const [nickname, setNickname] = useState('');
-  const [avatarId, setAvatarId] = useState<string>(
-    () => AVATAR_PRESETS[Math.floor(Math.random() * AVATAR_PRESETS.length)]?.id ?? 'ghost'
-  );
+  const [avatarId, setAvatarId] = useState<string>('ghost');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const autoJoinedRef = useRef(false);
+
+  useEffect(() => {
+    if (!user?.avatarId) {
+      const pick = AVATAR_PRESETS[Math.floor(Math.random() * AVATAR_PRESETS.length)];
+      if (pick) setAvatarId(pick.id);
+    }
+  }, [user?.avatarId]);
 
   useEffect(() => {
     if (!user) return;
@@ -68,6 +74,13 @@ function JoinRoomForm() {
     setError(null);
     setLoading(true);
     const socket = getChaosSocket();
+    let settled = false;
+    const timeoutId = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      setLoading(false);
+      setError('Server is taking too long to respond. Please check your connection and try again.');
+    }, 12_000);
 
     socket.emit(
       'room:join',
@@ -78,6 +91,9 @@ function JoinRoomForm() {
         password: password.trim() || undefined,
       },
       (res) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeoutId);
         setLoading(false);
         if (!res.ok || !res.data) {
           setError(res.error || "That room doesn't exist. Nice try.");
@@ -91,6 +107,7 @@ function JoinRoomForm() {
 
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      {inviteCode.length >= 4 && <AppDeepLinkLauncher code={inviteCode} />}
       <div className="arcade-card p-6 sm:p-9 space-y-6">
         <div>
           <span className="font-mono text-xs font-bold uppercase tracking-wider text-arcade-purple">

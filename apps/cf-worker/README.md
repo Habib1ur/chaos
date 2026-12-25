@@ -1,7 +1,7 @@
 # CHAOS Cloudflare Workers Backup Backend
 
 Free-tier SQLite-backed **Durable Objects** fallback backend for CHAOS.
-Reuses all **9 game engines** directly from `apps/server/src/games/*` so Render (`apps/server`) remains untouched and both backends run identical game logic.
+Reuses all **17 game engines (24 playable games)** directly from `apps/server/src/games/*` so Render (`apps/server`) remains untouched and both backends run identical game logic.
 
 ## Deploy (3 steps)
 
@@ -11,9 +11,12 @@ cd apps/cf-worker
 # 1. Sign in to Cloudflare (one time)
 npx wrangler login
 
-# 2. Set the EXACT same SESSION_SECRET used on Render
-#    (so existing user login tokens work seamlessly on both Render & Cloudflare!)
+# 2. Set the required Worker secrets (match SESSION_SECRET with Render!)
 npx wrangler secret put SESSION_SECRET
+npx wrangler secret put SUPABASE_URL
+npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+npx wrangler secret put CF_CALLS_APP_ID
+npx wrangler secret put CF_CALLS_APP_SECRET
 
 # 3. Deploy to Cloudflare Workers (Free Tier)
 pnpm deploy

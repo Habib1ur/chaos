@@ -156,6 +156,14 @@ export class RpsEngine implements GameEngine<RockPaperScissorsState> {
       if (this.state.phase !== 'reveal') {
         return { ok: false, error: 'Cannot start next round right now.' };
       }
+      const actor = ctx.players.find((p) => p.id === playerId);
+      if (
+        !actor?.isHost &&
+        playerId !== this.state.player1Id &&
+        playerId !== this.state.player2Id
+      ) {
+        return { ok: false, error: 'Only active players or the host can start the next round.' };
+      }
       if (this.state.queuePlayerIds.length > 0 && this.state.winnerId) {
         const challenger = this.state.queuePlayerIds.shift()!;
         const loser =

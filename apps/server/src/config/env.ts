@@ -20,11 +20,26 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional(),
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
+  SUPABASE_URL: z.string().optional(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
 if (!parsed.success) {
   console.error('Invalid server environment variables:', parsed.error.flatten().fieldErrors);
+  process.exit(1);
+}
+
+const DEV_DEFAULT_SECRET = 'chaos-dev-session-secret-change-in-production-32';
+if (
+  parsed.data.NODE_ENV === 'production' &&
+  (!process.env.SESSION_SECRET ||
+    parsed.data.SESSION_SECRET.length < 32 ||
+    parsed.data.SESSION_SECRET === DEV_DEFAULT_SECRET)
+) {
+  console.error(
+    'FATAL: In production, SESSION_SECRET must be explicitly set to a unique secret of at least 32 characters.'
+  );
   process.exit(1);
 }
 

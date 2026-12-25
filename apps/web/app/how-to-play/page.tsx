@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Crown, Dices, EyeOff, Flame, Palette, Shield } from 'lucide-react';
+import { FaqAccordion } from '@/components/shared/FaqAccordion';
 
 export default function HowToPlayPage() {
   const guides = [
@@ -98,6 +99,13 @@ export default function HowToPlayPage() {
           </p>
         </div>
       </div>
+
+      <section className="space-y-4">
+        <h2 className="font-display text-xl font-bold text-arcade-text">
+          Frequently Asked Questions
+        </h2>
+        <FaqAccordion />
+      </section>
 
       <div className="flex gap-3">
         <Link href="/room/create" className="arcade-btn-primary">

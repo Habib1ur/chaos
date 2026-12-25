@@ -12,7 +12,15 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "ninja.habib.chaos",
-      "bitcode": false
+      "bitcode": false,
+      "associatedDomains": [
+        "applinks:chaos.habib.ninja"
+      ]
+    },
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#101014"
     },
     "android": {
       "package": "ninja.habib.chaos",
@@ -27,8 +35,6 @@
         "POST_NOTIFICATIONS",
         "RECORD_AUDIO",
         "MODIFY_AUDIO_SETTINGS",
-        "FOREGROUND_SERVICE",
-        "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
         "ACCESS_NETWORK_STATE",
         "WAKE_LOCK"
       ],
@@ -53,10 +59,7 @@
           ]
         }
       ],
-      "predictiveBackGestureEnabled": false,
-      "runtimeVersion": {
-        "policy": "appVersion"
-      }
+      "predictiveBackGestureEnabled": false
     },
     "web": {
       "bundler": "metro",
@@ -76,7 +79,6 @@
       ],
       "expo-audio",
       "expo-asset",
-      "@react-native-google-signin/google-signin",
       [
         "@config-plugins/react-native-webrtc",
         {

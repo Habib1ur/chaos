@@ -55,23 +55,28 @@ export function CommandSearch() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="hidden lg:inline-flex items-center gap-2 px-3 py-2 min-h-[40px] rounded-btn border border-arcade-border bg-arcade-surface text-xs text-arcade-text-secondary hover:border-arcade-orange/50 hover:text-arcade-text transition-colors"
+        aria-label="Search games"
+        className="inline-flex items-center justify-center gap-2 px-2.5 lg:px-3 py-2 min-h-[40px] min-w-[40px] rounded-btn border border-arcade-border bg-arcade-surface text-xs text-arcade-text-secondary hover:border-arcade-orange/50 hover:text-arcade-text transition-colors"
       >
-        <Search className="w-3.5 h-3.5" />
-        <span>Search games...</span>
-        <kbd className="px-1.5 py-0.5 rounded bg-arcade-bg border border-arcade-border text-[10px] font-mono text-arcade-text-muted">
+        <Search className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
+        <span className="hidden lg:inline">Search games...</span>
+        <kbd className="hidden lg:inline px-1.5 py-0.5 rounded bg-arcade-bg border border-arcade-border text-[10px] font-mono text-arcade-text-muted">
           ⌘K
         </kbd>
       </button>
 
       {open && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-start justify-center pt-20 p-4"
+          className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-start justify-center pt-20 p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Quick search"
+          onClick={() => setOpen(false)}
         >
-          <div className="arcade-card max-w-lg w-full overflow-hidden">
+          <div
+            className="arcade-card max-w-lg w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center gap-2.5 px-4 py-3 border-b border-arcade-border">
               <Search className="w-4 h-4 text-arcade-text-muted shrink-0" />
               <input

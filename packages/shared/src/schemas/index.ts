@@ -80,6 +80,11 @@ export const unoSettingsSchema = z.object({
   turnSeconds: z.number().int().min(10).max(60).default(25),
 });
 
+export const memorySettingsSchema = z.object({
+  gridSize: z.enum(['4x4', '4x6', '6x6']),
+  themeId: z.string().trim().min(1).max(40).optional(),
+});
+
 export const updateRoomSettingsSchema = z.object({
   visibility: z.enum(['public', 'private', 'invite-only']).optional(),
   maxPlayers: z.number().int().min(2).max(16).optional(),
@@ -102,6 +107,8 @@ export const updateRoomSettingsSchema = z.object({
   imposterSettings: imposterSettingsSchema.partial().optional(),
   doodlSettings: doodlSettingsSchema.partial().optional(),
   unoSettings: unoSettingsSchema.partial().optional(),
+  memorySettings: memorySettingsSchema.optional(),
+  chessTimeControlSec: z.number().int().min(0).max(600).optional(),
 });
 
 export const truthDareSubmitSchema = z.object({

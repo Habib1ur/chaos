@@ -103,6 +103,13 @@ export class MemoryMatchEngine implements GameEngine<MemoryMatchState> {
     });
   }
 
+  cleanup(): void {
+    if (this.mismatchTimer) {
+      clearTimeout(this.mismatchTimer);
+      this.mismatchTimer = null;
+    }
+  }
+
   getPublicState(): MemoryMatchState {
     return {
       ...this.state,

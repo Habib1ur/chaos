@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { CheckCircle2, Flame, MessageSquarePlus, SkipForward, Sparkles } from 'lucide-react';
 import type { RoomState, TruthDareState } from '@chaos/shared';
@@ -27,6 +27,46 @@ export function TruthDareView({
   const [subText, setSubText] = useState('');
   const [subFeedback, setSubFeedback] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [customDeckItems, setCustomDeckItems] = useState<Array<{ type: 'truth' | 'dare'; text: string }>>([]);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('chaos_custom_deck');
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Array<{ type?: string; text?: string }>;
+      if (Array.isArray(parsed)) {
+        const clean = parsed
+          .filter((x) => (x.type === 'truth' || x.type === 'dare') && typeof x.text === 'string' && x.text.trim().length >= 5)
+          .map((x) => ({ type: x.type as 'truth' | 'dare', text: x.text!.trim() }));
+        setCustomDeckItems(clean);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const importCustomDeck = () => {
+    if (customDeckItems.length === 0) return;
+    let added = 0;
+    for (const item of customDeckItems.slice(0, 15)) {
+      socket.emit(
+        'game:submit',
+        {
+          type: item.type,
+          text: item.text,
+          category: 'funny',
+          intensity: room.settings.intensity,
+          anonymous: true,
+        },
+        (res) => {
+          if (res?.ok) {
+            added += 1;
+            setSubFeedback(`Imported ${added} custom deck prompt${added === 1 ? '' : 's'}!`);
+          }
+        }
+      );
+    }
+  };
 
   const emitAction = (action: string, data?: unknown) => {
     setActionError(null);
@@ -73,14 +113,25 @@ export function TruthDareView({
             Round {state.round} of {state.totalRounds}
           </span>
           {room.settings.allowPlayerSubmissions && (
-            <button
-              type="button"
-              onClick={() => setShowSubmit(!showSubmit)}
-              className="text-xs font-semibold inline-flex items-center gap-1.5 text-arcade-lime  hover:underline min-h-[36px]"
-            >
-              <MessageSquarePlus className="w-4 h-4" />
-              <span>Submit Prompt</span>
-            </button>
+            <div className="flex items-center gap-3">
+              {customDeckItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={importCustomDeck}
+                  className="text-xs font-semibold text-arcade-purple hover:underline min-h-[36px]"
+                >
+                  Import Deck ({customDeckItems.length})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowSubmit(!showSubmit)}
+                className="text-xs font-semibold inline-flex items-center gap-1.5 text-arcade-lime  hover:underline min-h-[36px]"
+              >
+                <MessageSquarePlus className="w-4 h-4" />
+                <span>Submit Prompt</span>
+              </button>
+            </div>
           )}
         </div>
 

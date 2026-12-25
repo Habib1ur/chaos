@@ -76,7 +76,9 @@ export function DoodlCanvas({
 }) {
   const socket = getChaosSocket();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const committedCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const committedSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
 
   const [tool, setTool] = useState<DoodlTool>('pencil');
   const [color, setColor] = useState<string>(DOODL_PALETTE[0].hex);
@@ -86,51 +88,121 @@ export function DoodlCanvas({
   const [cursorPos, setCursorPos] = useState<{ x: number; y: number; pxSize: number } | null>(null);
 
   const drawingStrokeIdRef = useRef<string | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
   const lastEmitAtRef = useRef<number>(0);
+  const lastPointRef = useRef<DoodlPoint | null>(null);
+  const lastEmittedPointRef = useRef<DoodlPoint | null>(null);
 
-  const redrawAll = useCallback(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, w, h);
-
-    for (const s of strokes) {
-      drawDoodlStroke(ctx, s, w, h);
+  const ensureCommittedCanvas = useCallback((w: number, h: number): HTMLCanvasElement | null => {
+    if (typeof document === 'undefined' || w <= 0 || h <= 0) return null;
+    if (!committedCanvasRef.current) {
+      committedCanvasRef.current = document.createElement('canvas');
     }
-    for (const s of Object.values(activeStrokes)) {
-      drawDoodlStroke(ctx, s, w, h);
+    const off = committedCanvasRef.current;
+    if (off.width !== w || off.height !== h) {
+      off.width = w;
+      off.height = h;
     }
-  }, [strokes, activeStrokes]);
+    return off;
+  }, []);
 
-  // Resize canvas to crisp internal resolution matching container aspect
-  useEffect(() => {
+  const renderCommittedLayer = useCallback(
+    (strokeList: DoodlStroke[], w: number, h: number) => {
+      const off = ensureCommittedCanvas(w, h);
+      if (!off) return;
+      const offCtx = off.getContext('2d');
+      if (!offCtx) return;
+      offCtx.fillStyle = '#FFFFFF';
+      offCtx.fillRect(0, 0, w, h);
+      for (const s of strokeList) {
+        drawDoodlStroke(offCtx, s, w, h);
+      }
+      committedSizeRef.current = { w, h };
+    },
+    [ensureCommittedCanvas]
+  );
+
+  const compositeFrame = useCallback(
+    (activeMap: Record<string, DoodlStroke>) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const w = canvas.width;
+      const h = canvas.height;
+      if (w <= 0 || h <= 0) return;
+
+      const off = committedCanvasRef.current;
+      if (off && committedSizeRef.current.w === w && committedSizeRef.current.h === h) {
+        ctx.drawImage(off, 0, 0);
+      } else {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      for (const s of Object.values(activeMap)) {
+        drawDoodlStroke(ctx, s, w, h);
+      }
+    },
+    []
+  );
+
+  const strokesRef = useRef(strokes);
+  strokesRef.current = strokes;
+  const activeStrokesRef = useRef(activeStrokes);
+  activeStrokesRef.current = activeStrokes;
+
+  const syncSizeRef = useRef<() => void>(() => {});
+  syncSizeRef.current = () => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
     if (!container || !canvas) return;
+    const rect = container.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const nextW = Math.round(rect.width * dpr);
+    const nextH = Math.round(rect.height * dpr);
+    if (canvas.width !== nextW || canvas.height !== nextH) {
+      canvas.width = nextW;
+      canvas.height = nextH;
+      renderCommittedLayer(strokesRef.current, nextW, nextH);
+      compositeFrame(activeStrokesRef.current);
+    }
+  };
 
-    const syncSize = () => {
-      const rect = container.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(rect.width * dpr);
-      canvas.height = Math.round(rect.height * dpr);
-      redrawAll();
-    };
-
-    syncSize();
-    const ro = new ResizeObserver(syncSize);
+  // Resize observer attached once so drawing never reallocates the GPU canvas buffer
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    syncSizeRef.current();
+    const ro = new ResizeObserver(() => syncSizeRef.current());
     ro.observe(container);
     return () => ro.disconnect();
-  }, [redrawAll]);
+  }, []);
 
+  // Re-render committed background layer ONLY when committed strokes change
   useEffect(() => {
-    redrawAll();
-  }, [redrawAll]);
+    const canvas = canvasRef.current;
+    if (!canvas || canvas.width <= 0 || canvas.height <= 0) return;
+    renderCommittedLayer(strokes, canvas.width, canvas.height);
+    compositeFrame(activeStrokesRef.current);
+  }, [strokes, renderCommittedLayer, compositeFrame]);
+
+  // Composite active in-progress strokes on top of cached committed canvas
+  useEffect(() => {
+    compositeFrame(activeStrokes);
+  }, [activeStrokes, compositeFrame]);
+
+  // Reset active pointer/stroke state if drawing permission is revoked mid-stroke
+  useEffect(() => {
+    if (!canDraw) {
+      drawingStrokeIdRef.current = null;
+      activePointerIdRef.current = null;
+      lastPointRef.current = null;
+      lastEmittedPointRef.current = null;
+      setCursorPos(null);
+    }
+  }, [canDraw]);
 
   // Keyboard shortcuts for drawer
   useEffect(() => {
@@ -169,7 +241,15 @@ export function DoodlCanvas({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!canDraw) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (activePointerIdRef.current !== null && activePointerIdRef.current !== e.pointerId) return;
+
+    activePointerIdRef.current = e.pointerId;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore pointer capture errors on unsupported devices
+    }
     const pt = getNormPoint(e);
     const id = `str-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
@@ -185,6 +265,9 @@ export function DoodlCanvas({
     };
 
     drawingStrokeIdRef.current = id;
+    lastPointRef.current = pt;
+    lastEmittedPointRef.current = pt;
+    lastEmitAtRef.current = Date.now();
     onLocalStrokeStart(stroke);
     socket.emit('doodl:drawing:start', {
       id,
@@ -198,6 +281,9 @@ export function DoodlCanvas({
 
     if (tool === 'fill') {
       drawingStrokeIdRef.current = null;
+      activePointerIdRef.current = null;
+      lastPointRef.current = null;
+      lastEmittedPointRef.current = null;
       onLocalStrokeEnd(id);
       socket.emit('doodl:drawing:end', { strokeId: id });
     }
@@ -216,20 +302,38 @@ export function DoodlCanvas({
     }
     const strokeId = drawingStrokeIdRef.current;
     if (!canDraw || !strokeId) return;
+    if (activePointerIdRef.current !== null && activePointerIdRef.current !== e.pointerId) return;
     const pt = getNormPoint(e);
+    lastPointRef.current = pt;
     onLocalStrokeMove(strokeId, pt);
 
     const now = Date.now();
     if (now - lastEmitAtRef.current >= 16) {
       lastEmitAtRef.current = now;
+      lastEmittedPointRef.current = pt;
       socket.emit('doodl:drawing:move', { strokeId, point: pt });
     }
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (activePointerIdRef.current !== null && activePointerIdRef.current !== e.pointerId) return;
     const strokeId = drawingStrokeIdRef.current;
-    if (!strokeId) return;
+    if (!strokeId) {
+      activePointerIdRef.current = null;
+      return;
+    }
+    const lastPt = lastPointRef.current;
+    const lastEmitted = lastEmittedPointRef.current;
+    if (
+      lastPt &&
+      (!lastEmitted || lastPt.x !== lastEmitted.x || lastPt.y !== lastEmitted.y)
+    ) {
+      socket.emit('doodl:drawing:move', { strokeId, point: lastPt });
+    }
     drawingStrokeIdRef.current = null;
+    activePointerIdRef.current = null;
+    lastPointRef.current = null;
+    lastEmittedPointRef.current = null;
     onLocalStrokeEnd(strokeId);
     socket.emit('doodl:drawing:end', { strokeId });
   };
@@ -248,8 +352,10 @@ export function DoodlCanvas({
       {/* Canvas Surface */}
       <div
         ref={containerRef}
-        className={`relative w-full rounded-xl overflow-hidden border-2 border-arcade-border bg-white shadow-lg ${
-          isFullscreen ? 'h-[72vh]' : 'aspect-[4/4.2] min-h-[340px] sm:min-h-0 sm:aspect-[16/10]'
+        className={`relative rounded-xl overflow-hidden border-2 border-arcade-border bg-white shadow-lg ${
+          isFullscreen
+            ? 'aspect-[16/10] max-h-[68vh] w-full max-w-[calc(68vh*1.6)] mx-auto'
+            : 'aspect-[16/10] w-full'
         }`}
       >
         <canvas
@@ -285,6 +391,7 @@ export function DoodlCanvas({
               type="button"
               onClick={downloadPng}
               title="Download drawing as PNG"
+              aria-label="Download drawing as PNG"
               className="p-2 rounded-lg bg-slate-900/80 hover:bg-slate-900 text-white border border-white/15 shadow-sm transition-colors"
             >
               <Download className="w-4 h-4" />
@@ -295,6 +402,7 @@ export function DoodlCanvas({
               type="button"
               onClick={onToggleFullscreen}
               title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Canvas'}
+              aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Canvas'}
               className="p-2 rounded-lg bg-slate-900/80 hover:bg-slate-900 text-white border border-white/15 shadow-sm transition-colors"
             >
               {isFullscreen ? (
@@ -354,6 +462,7 @@ export function DoodlCanvas({
                 type="button"
                 onClick={() => socket.emit('doodl:drawing:undo')}
                 title="Undo (Ctrl+Z)"
+                aria-label="Undo"
                 className="p-1.5 rounded-lg bg-arcade-surface border border-arcade-border text-arcade-text-secondary hover:text-arcade-text"
               >
                 <Undo2 className="w-4 h-4" />
@@ -362,6 +471,7 @@ export function DoodlCanvas({
                 type="button"
                 onClick={() => socket.emit('doodl:drawing:redo')}
                 title="Redo (Ctrl+Y)"
+                aria-label="Redo"
                 className="p-1.5 rounded-lg bg-arcade-surface border border-arcade-border text-arcade-text-secondary hover:text-arcade-text"
               >
                 <Redo2 className="w-4 h-4" />
@@ -373,6 +483,7 @@ export function DoodlCanvas({
                   socket.emit('doodl:drawing:clear');
                 }}
                 title="Clear Canvas"
+                aria-label="Clear canvas"
                 className="p-1.5 rounded-lg bg-arcade-surface border border-arcade-border text-red-400 hover:bg-red-500/15"
               >
                 <Trash2 className="w-4 h-4" />
@@ -392,7 +503,8 @@ export function DoodlCanvas({
                     if (tool === 'eraser') setTool('pencil');
                   }}
                   title={c.name}
-                  className={`w-5 h-5 rounded-full border transition-transform ${
+                  aria-label={`Color ${c.name}`}
+                  className={`w-6 h-6 rounded-full border transition-transform ${
                     color === c.hex && tool !== 'eraser'
                       ? 'scale-125 ring-2 ring-white border-slate-900'
                       : 'border-white/20 hover:scale-110'
@@ -408,6 +520,7 @@ export function DoodlCanvas({
                   if (tool === 'eraser') setTool('pencil');
                 }}
                 title="Custom Color"
+                aria-label="Custom brush color"
                 className="w-6 h-6 rounded cursor-pointer bg-transparent border-0 p-0"
               />
             </div>
@@ -420,7 +533,8 @@ export function DoodlCanvas({
                     type="button"
                     onClick={() => setBrushSize(sz)}
                     title={`Size ${sz}`}
-                    className={`w-7 h-7 rounded-lg flex items-center justify-center border ${
+                    aria-label={`Brush size ${sz}`}
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center border ${
                       brushSize === sz
                         ? 'bg-arcade-orange/20 border-arcade-orange'
                         : 'bg-arcade-surface border-arcade-border'

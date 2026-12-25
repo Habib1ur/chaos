@@ -2,19 +2,20 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MotionConfig } from 'framer-motion';
 import { apiFetch } from '@/lib/api';
 import { getChaosSocket, warmUpChaosServer } from '@/lib/socket';
 import { useChaosStore, type AuthUser } from '@/stores/useChaosStore';
-import { requestAllAppPermissionsOnce, syncPushSubscriptionIfGranted } from '@/lib/push';
+import { syncPushSubscriptionIfGranted } from '@/lib/push';
 import { InvitePopup } from '@/components/shared/InvitePopup';
 
-type Theme = 'light' | 'dark';
+type Theme = 'dark';
 
 const ThemeContext = createContext<{
   theme: Theme;
   toggleTheme: () => void;
 }>({
-  theme: 'light',
+  theme: 'dark',
   toggleTheme: () => {},
 });
 
@@ -23,7 +24,6 @@ export function useTheme() {
 }
 
 export function Providers({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<Theme>('light');
   const [queryClient] = useState(() => new QueryClient());
   const user = useChaosStore((s) => s.user);
 
@@ -63,16 +63,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
-    void requestAllAppPermissionsOnce();
-    const onFirstTap = () => {
-      void requestAllAppPermissionsOnce();
-    };
-    window.addEventListener('pointerdown', onFirstTap, { once: true });
-    const saved = localStorage.getItem('chaos_theme') as Theme | null;
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const initial = saved ?? (prefersDark ? 'dark' : 'light');
-    setTheme(initial);
-    document.documentElement.classList.toggle('dark', initial === 'dark');
+    // Always keep Midnight Arcade dark theme active
+    document.documentElement.classList.add('dark');
+
+    // Hydrate sound & compact card preferences
+    useChaosStore.getState().setSoundEnabled(localStorage.getItem('chaos_sound_muted') !== '1');
+    useChaosStore.getState().setCompactUi(localStorage.getItem('chaos_compact_ui') === '1');
 
     // Restore saved account session on this device
     const cachedUser = localStorage.getItem('chaos_auth_user');
@@ -96,26 +92,19 @@ export function Providers({ children }: { children: React.ReactNode }) {
           }
         })
         .catch(() => {
-          // Keep cached session if offline/waking up; clear only if explicitly invalid
+          // Keep cached session if offline/waking up
         });
     }
   }, []);
 
-  const toggleTheme = () => {
-    setTheme((prev) => {
-      const next = prev === 'light' ? 'dark' : 'light';
-      localStorage.setItem('chaos_theme', next);
-      document.documentElement.classList.toggle('dark', next === 'dark');
-      return next;
-    });
-  };
-
   return (
-    <QueryClientProvider client={queryClient}>
-      <ThemeContext.Provider value={{ theme, toggleTheme }}>
-        {children}
-        <InvitePopup />
-      </ThemeContext.Provider>
-    </QueryClientProvider>
+    <MotionConfig reducedMotion="user">
+      <QueryClientProvider client={queryClient}>
+        <ThemeContext.Provider value={{ theme: 'dark', toggleTheme: () => {} }}>
+          {children}
+          <InvitePopup />
+        </ThemeContext.Provider>
+      </QueryClientProvider>
+    </MotionConfig>
   );
 }

@@ -16,7 +16,8 @@ export type SoundKey =
   | 'go'
   | 'join'
   | 'card'
-  | 'victory';
+  | 'victory'
+  | 'clap';
 
 const SOUND_ASSETS: Record<SoundKey, number> = {
   click: require('../../assets/sounds/click.wav'),
@@ -34,6 +35,7 @@ const SOUND_ASSETS: Record<SoundKey, number> = {
   join: require('../../assets/sounds/join.wav'),
   card: require('../../assets/sounds/card.wav'),
   victory: require('../../assets/sounds/victory.wav'),
+  clap: require('../../assets/sounds/clap.wav'),
 };
 
 const players: Partial<Record<SoundKey, AudioPlayer>> = {};
@@ -74,4 +76,5 @@ export const chaosSound = {
   join: () => playSound('join'),
   cardFlip: () => playSound('card'),
   victory: () => playSound('victory'),
+  clap: () => playSound('clap'),
 };

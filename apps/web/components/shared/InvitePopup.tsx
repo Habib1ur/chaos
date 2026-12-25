@@ -133,7 +133,7 @@ export function InvitePopup() {
   };
 
   return (
-    <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-96 z-50 space-y-2.5 pointer-events-none">
+    <div className="fixed bottom-20 md:bottom-6 left-3 right-3 sm:right-auto sm:left-4 sm:w-80 z-[55] space-y-2.5 pointer-events-none">
       <AnimatePresence>
         {invites.map((inv) => (
           <motion.div

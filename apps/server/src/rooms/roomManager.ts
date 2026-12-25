@@ -43,6 +43,7 @@ export interface InternalRoom {
   sessionToPlayer: Map<string, string>;
   /** playerId -> socketId */
   playerSockets: Map<string, string>;
+  lastActivityAt?: number;
 }
 
 function generateRoomCode(): string {
@@ -98,6 +99,30 @@ export class RoomManager {
   private socketToRoom = new Map<string, { code: string; playerId: string }>();
   public readonly chatLimiter = new SlidingWindowLimiter(12, 10_000);
   public readonly reactionLimiter = new SlidingWindowLimiter(10, 5_000);
+  private cleanupInterval: NodeJS.Timeout | null = null;
+
+  constructor() {
+    this.cleanupInterval = setInterval(() => {
+      this.cleanupAbandonedRooms();
+    }, 5 * 60_000);
+    this.cleanupInterval.unref?.();
+  }
+
+  private cleanupAbandonedRooms(maxIdleMs = 15 * 60_000): void {
+    const now = Date.now();
+    for (const [code, internal] of this.roomsByCode.entries()) {
+      const hasConnectedHuman = internal.state.players.some(
+        (p) => !p.isBot && p.presence !== 'disconnected'
+      );
+      if (hasConnectedHuman) continue;
+      const idleMs = now - (internal.lastActivityAt ?? internal.state.createdAt);
+      if (idleMs >= maxIdleMs) {
+        clearBotTimers(code);
+        internal.engine?.cleanup?.();
+        this.roomsByCode.delete(code);
+      }
+    }
+  }
 
   createRoom(params: {
     roomName: string;
@@ -336,6 +361,7 @@ export class RoomManager {
     internal.state.players.push(player);
     internal.sessionToPlayer.set(sessionId, playerId);
     internal.playerSockets.set(playerId, params.socketId);
+    internal.lastActivityAt = Date.now();
     this.socketToRoom.set(params.socketId, { code: internal.state.code, playerId });
 
     if (prisma) {
@@ -346,7 +372,7 @@ export class RoomManager {
             playerId,
             userId: params.userId ?? null,
             nickname: params.nickname,
-            avatarId: params.avatarId,
+            avatarId: assignedAvatarId,
             isHost: false,
             score: 0,
           },
@@ -399,6 +425,7 @@ export class RoomManager {
 
     player.presence = internal.state.status === 'playing' ? 'playing' : 'online';
     internal.playerSockets.set(player.id, socketId);
+    internal.lastActivityAt = Date.now();
     this.socketToRoom.set(socketId, { code: internal.state.code, playerId: player.id });
 
     return {
@@ -431,6 +458,7 @@ export class RoomManager {
     if (player) {
       player.presence = 'disconnected';
     }
+    internal.lastActivityAt = Date.now();
     return { internal, playerId: ref.playerId };
   }
 
@@ -448,6 +476,7 @@ export class RoomManager {
 
     const remainingHumans = internal.state.players.filter((p) => !p.isBot);
     if (remainingHumans.length === 0) {
+      clearBotTimers(internal.state.code);
       internal.engine?.cleanup?.();
       this.roomsByCode.delete(internal.state.code);
       if (prisma) {

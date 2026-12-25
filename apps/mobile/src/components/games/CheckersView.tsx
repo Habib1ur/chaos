@@ -38,7 +38,7 @@ export function CheckersView({
     if (!isMyTurn) return;
     if (selected !== null && targets.has(sq)) {
       chaosSound.move();
-      triggerHaptic('medium');
+      triggerHaptic('medium', false);
       socket.emit('game:action', { action: 'move', data: { from: selected, to: sq } });
       setSelected(null);
       return;

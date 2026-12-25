@@ -133,6 +133,12 @@ export const useChaosStore = create<ChaosStoreState>((set, get) => ({
     const resolvedUrl = await hydrateServerUrl();
     set({ serverUrl: resolvedUrl });
 
+    const mutedPref = await getStoredItem('chaos_sound_muted');
+    if (mutedPref === '1') {
+      setGlobalSoundEnabled(false);
+      set({ soundEnabled: false });
+    }
+
     const token = await getStoredItem(AUTH_TOKEN_KEY);
     if (token) {
       try {
@@ -143,8 +149,11 @@ export const useChaosStore = create<ChaosStoreState>((set, get) => ({
           identifySocketWithToken(token);
           return;
         }
-      } catch {
-        // Keep token unless explicitly 401/invalid, or fall through
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.includes('401') || msg.toLowerCase().includes('unauthorized') || msg.toLowerCase().includes('invalid')) {
+          await removeStoredItem(AUTH_TOKEN_KEY);
+        }
       }
     }
 
@@ -268,7 +277,7 @@ export const useChaosStore = create<ChaosStoreState>((set, get) => ({
       });
     }
     await removeStoredItem(AUTH_TOKEN_KEY);
-    set({ user: null });
+    set({ user: null, pendingAlertCount: 0 });
     reconnectChaosSocket();
   },
 
@@ -325,6 +334,7 @@ export const useChaosStore = create<ChaosStoreState>((set, get) => ({
     set((s) => {
       const next = !s.soundEnabled;
       setGlobalSoundEnabled(next);
+      void setStoredItem('chaos_sound_muted', next ? '0' : '1');
       return { soundEnabled: next };
     }),
 

@@ -6,8 +6,18 @@ import { Buffer } from 'node:buffer';
  * (`base64url(json).base64url(hmac-sha256)`) so tokens signed by Render verify
  * on Cloudflare Workers and vice-versa when SESSION_SECRET matches.
  */
-export function signToken(payload: Record<string, unknown>, secret: string): string {
-  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+export function signToken(
+  payload: Record<string, unknown>,
+  secret: string,
+  expiresInSec = 60 * 60 * 24 * 30
+): string {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const fullPayload: Record<string, unknown> = {
+    ...payload,
+    ...(typeof payload.iat === 'number' ? {} : { iat: nowSec }),
+    ...(typeof payload.exp === 'number' ? {} : { exp: nowSec + expiresInSec }),
+  };
+  const encoded = Buffer.from(JSON.stringify(fullPayload), 'utf8').toString('base64url');
   const sig = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
   return `${encoded}.${sig}`;
 }
@@ -27,7 +37,16 @@ export function verifyToken<T extends Record<string, unknown>>(
     return null;
   }
   try {
-    return JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as T;
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as T;
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      typeof parsed.exp === 'number' &&
+      Math.floor(Date.now() / 1000) > parsed.exp
+    ) {
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }

@@ -66,9 +66,15 @@ export interface FriendSummary {
 }
 
 export function getSessionSecret(env: Env): string {
-  return env.SESSION_SECRET && env.SESSION_SECRET.length >= 16
-    ? env.SESSION_SECRET
-    : 'chaos-dev-session-secret-change-in-production-32';
+  const DEV_DEFAULT_SECRET = 'chaos-dev-session-secret-change-in-production-32';
+  if (
+    !env.SESSION_SECRET ||
+    env.SESSION_SECRET.length < 16 ||
+    env.SESSION_SECRET === DEV_DEFAULT_SECRET
+  ) {
+    throw new Error('SESSION_SECRET is not configured on Cloudflare Worker.');
+  }
+  return env.SESSION_SECRET;
 }
 
 export function toPublicUser(record: AuthUserRecord): PublicAuthUser {

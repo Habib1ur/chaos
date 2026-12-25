@@ -5,7 +5,7 @@ import { colors } from '../theme/colors';
 
 export default function NotFoundRedirect() {
   useEffect(() => {
-    router.replace('/(tabs)/profile');
+    router.replace('/(tabs)');
   }, []);
 
   return (

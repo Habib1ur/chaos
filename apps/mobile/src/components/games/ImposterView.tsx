@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { ImposterPrivateState, ImposterState, RoomState } from '@chaos/shared';
 import { ArcadeBadge, ArcadeButton, ArcadeCard } from '../arcade/ArcadeUI';
@@ -25,6 +25,12 @@ export function ImposterView({ room, state, priv, playerId, isHost }: Props) {
   const [selectedVoteId, setSelectedVoteId] = useState<string | null>(null);
   const [finalGuessText, setFinalGuessText] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedVoteId(null);
+    setPeekOpen(false);
+    setCardFlipped(true);
+  }, [state.phase, state.round]);
 
   const isMyClueTurn = state.currentTurnPlayerId === playerId;
   const activeSpeaker = room.players.find((p) => p.id === state.currentTurnPlayerId);
@@ -128,7 +134,18 @@ export function ImposterView({ room, state, priv, playerId, isHost }: Props) {
             )}
         </View>
 
-        <CountdownTimer endsAt={state.endsAt} totalSeconds={35} />
+        <CountdownTimer
+          endsAt={state.endsAt}
+          totalSeconds={
+            state.phase === 'CLUE_PHASE'
+              ? room.settings.imposterSettings?.clueDurationSeconds ?? 30
+              : state.phase === 'DISCUSSION_PHASE'
+                ? room.settings.imposterSettings?.discussionDurationSeconds ?? 60
+                : state.phase === 'VOTING_PHASE'
+                  ? room.settings.imposterSettings?.votingDurationSeconds ?? 30
+                  : 35
+          }
+        />
 
         {isEliminated && state.phase !== 'RESULTS_PHASE' && (
           <View style={styles.elimWarning}>

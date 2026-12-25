@@ -69,6 +69,13 @@ function CreateRoomPanel() {
 
     setLoading(true);
     const socket = getChaosSocket();
+    let settled = false;
+    const timeoutId = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      setLoading(false);
+      setError('Server is taking too long to respond. Please check your connection and try again.');
+    }, 12_000);
 
     socket.emit(
       'room:create',
@@ -87,6 +94,9 @@ function CreateRoomPanel() {
         categories: ['funny', 'lighthearted', 'friendship', 'creative'],
       },
       (res) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeoutId);
         setLoading(false);
         if (!res.ok || !res.data) {
           setError(res.error || 'Could not create room.');

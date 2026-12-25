@@ -12,6 +12,7 @@ export class CfWebSocketAdapter {
   private ackSeq = 1;
   private readonly pendingAcks = new Map<number, (res: unknown) => void>();
   private readonly listeners = new Map<string, Set<Listener>>();
+  private authToken: string | null = null;
   public connected = false;
 
   constructor(private readonly baseUrl: string) {}
@@ -96,6 +97,13 @@ export class CfWebSocketAdapter {
       this.ws = ws;
       ws.onopen = () => {
         this.connected = true;
+        if (this.authToken) {
+          try {
+            ws.send(JSON.stringify({ e: 'auth:identify', d: { token: this.authToken } }));
+          } catch {
+            // ignore
+          }
+        }
         this.fire('connect');
         resolve(ws);
       };
@@ -182,11 +190,21 @@ export class CfWebSocketAdapter {
       return this;
     }
 
+    if (event === 'auth:identify') {
+      const p = (payload ?? {}) as { token?: string };
+      if (typeof p.token === 'string' && p.token.trim()) {
+        this.authToken = p.token.trim();
+      }
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        sendFrame(this.ws, payload);
+      } else {
+        cb?.({ ok: true });
+      }
+      return this;
+    }
+
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       sendFrame(this.ws, payload);
-    } else if (event === 'auth:identify') {
-      // Auth tokens are sent via Authorization header on CF Worker REST routes.
-      cb?.({ ok: true });
     } else {
       cb?.({ ok: false, error: 'Not connected to room.' });
     }

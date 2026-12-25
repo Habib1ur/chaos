@@ -25,6 +25,10 @@ interface SbFriendRow {
   status: string;
 }
 
+function sanitizePostgrestValue(raw: string): string {
+  return raw.replace(/[,()*"'\\]/g, '').trim();
+}
+
 export class SupabaseClient {
   private readonly baseUrl: string;
   private readonly serviceKey: string;
@@ -100,8 +104,10 @@ export class SupabaseClient {
   }
 
   async getUserByEmail(email: string): Promise<AuthUserRecord | null> {
+    const clean = sanitizePostgrestValue(email.toLowerCase());
+    if (!clean) return null;
     const rows = await this.rest<SbUserRow[]>(
-      `User?email=ilike.${encodeURIComponent(email.trim().toLowerCase())}&limit=1`
+      `User?email=ilike.${encodeURIComponent(clean)}&limit=1`
     );
     if (!rows?.[0]) return null;
     const profile = await this.getProfile(rows[0].id);
@@ -109,7 +115,8 @@ export class SupabaseClient {
   }
 
   async getUserByUsernameOrEmail(identifier: string): Promise<AuthUserRecord | null> {
-    const norm = identifier.trim().toLowerCase().replace(/^@/, '');
+    const norm = sanitizePostgrestValue(identifier.toLowerCase().replace(/^@/, ''));
+    if (!norm) return null;
     const byUser = await this.rest<SbUserRow[]>(
       `User?or=(email.ilike.${encodeURIComponent(norm)},username.ilike.${encodeURIComponent(norm)})&limit=1`
     );
@@ -118,22 +125,41 @@ export class SupabaseClient {
     return this.combine(byUser[0], profile);
   }
 
-  async upsertUser(u: AuthUserRecord): Promise<boolean> {
+  async upsertUser(u: AuthUserRecord, opts?: { skipPasswordHashIfEmpty?: boolean }): Promise<boolean> {
     const now = new Date().toISOString();
-    const userRes = await fetch(`${this.baseUrl}/rest/v1/User`, {
-      method: 'POST',
-      headers: this.headers('resolution=merge-duplicates,return=minimal'),
-      body: JSON.stringify({
-        id: u.id,
-        email: u.email.toLowerCase(),
-        username: u.username.toLowerCase(),
-        passwordHash: u.passwordHash,
-        updatedAt: now,
-      }),
-    });
-    if (!userRes.ok) return false;
+    let userOk = false;
 
-    const profRes = await fetch(`${this.baseUrl}/rest/v1/UserProfile`, {
+    if (opts?.skipPasswordHashIfEmpty && !u.passwordHash) {
+      const patchRes = await fetch(
+        `${this.baseUrl}/rest/v1/User?id=eq.${encodeURIComponent(u.id)}`,
+        {
+          method: 'PATCH',
+          headers: this.headers('return=minimal'),
+          body: JSON.stringify({
+            email: u.email.toLowerCase(),
+            username: u.username.toLowerCase(),
+            updatedAt: now,
+          }),
+        }
+      );
+      userOk = patchRes.ok;
+    } else {
+      const userRes = await fetch(`${this.baseUrl}/rest/v1/User`, {
+        method: 'POST',
+        headers: this.headers('resolution=merge-duplicates,return=minimal'),
+        body: JSON.stringify({
+          id: u.id,
+          email: u.email.toLowerCase(),
+          username: u.username.toLowerCase(),
+          passwordHash: u.passwordHash,
+          updatedAt: now,
+        }),
+      });
+      userOk = userRes.ok;
+    }
+    if (!userOk) return false;
+
+    const profRes = await fetch(`${this.baseUrl}/rest/v1/UserProfile?on_conflict=userId`, {
       method: 'POST',
       headers: this.headers('resolution=merge-duplicates,return=minimal'),
       body: JSON.stringify({
@@ -198,7 +224,7 @@ export class SupabaseClient {
     meId: string,
     query: string
   ): Promise<Array<FriendSummary & { relation: 'friend' | 'incoming' | 'outgoing' | 'none' }> | null> {
-    const q = query.trim().toLowerCase().replace(/^@/, '');
+    const q = sanitizePostgrestValue(query.toLowerCase().replace(/^@/, ''));
     if (!q) return [];
     const users = await this.rest<SbUserRow[]>(
       `User?id=neq.${encodeURIComponent(meId)}&username=ilike.*${encodeURIComponent(q)}*&limit=15`
@@ -236,8 +262,24 @@ export class SupabaseClient {
     return results;
   }
 
+  async hasPendingFriendRequest(requesterId: string, addresseeId: string): Promise<boolean> {
+    const rows = await this.rest<SbFriendRow[]>(
+      `Friend?requesterId=eq.${encodeURIComponent(requesterId)}&addresseeId=eq.${encodeURIComponent(addresseeId)}&status=eq.pending&limit=1`
+    );
+    return Boolean(rows && rows.length > 0);
+  }
+
+  async areFriends(userA: string, userB: string): Promise<boolean> {
+    const a = encodeURIComponent(userA);
+    const b = encodeURIComponent(userB);
+    const rows = await this.rest<SbFriendRow[]>(
+      `Friend?status=eq.accepted&or=(and(requesterId.eq.${a},addresseeId.eq.${b}),and(requesterId.eq.${b},addresseeId.eq.${a}))&limit=1`
+    );
+    return Boolean(rows && rows.length > 0);
+  }
+
   async setFriendStatus(requesterId: string, addresseeId: string, status: 'pending' | 'accepted'): Promise<boolean> {
-    const res = await fetch(`${this.baseUrl}/rest/v1/Friend`, {
+    const res = await fetch(`${this.baseUrl}/rest/v1/Friend?on_conflict=requesterId,addresseeId`, {
       method: 'POST',
       headers: this.headers('resolution=merge-duplicates,return=minimal'),
       body: JSON.stringify({

@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -118,7 +120,15 @@ export default function CreateRoomScreen() {
   const chosenGame = GAME_CATALOG.find((g) => g.id === selectedGame);
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: colors.bg }}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
       <ArcadeCard noPadding>
         <GameArtwork gameId={selectedGame} height={118} />
         <View style={styles.body}>
@@ -362,7 +372,8 @@ export default function CreateRoomScreen() {
           />
         </View>
       </ArcadeCard>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 

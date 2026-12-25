@@ -28,7 +28,7 @@ export function Connect4View({
   const drop = (col: number) => {
     if (!isMyTurn) return;
     chaosSound.move();
-    triggerHaptic('medium');
+    triggerHaptic('medium', false);
     socket.emit('game:action', { action: 'drop', data: { col } });
   };
 

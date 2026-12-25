@@ -26,7 +26,7 @@ export function BattleshipView({
   const fire = (cell: number) => {
     if (!isMyTurn || myShots[cell]) return;
     chaosSound.move();
-    triggerHaptic('medium');
+    triggerHaptic('medium', false);
     socket.emit('game:action', { action: 'fire', data: { cell } });
   };
 

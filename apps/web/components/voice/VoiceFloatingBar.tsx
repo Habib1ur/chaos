@@ -101,7 +101,7 @@ export function VoiceFloatingBar() {
     <>
       <div
         ref={containerRef}
-        className="fixed bottom-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40 flex flex-col items-start sm:items-center gap-2 pb-[env(safe-area-inset-bottom)] pointer-events-none"
+        className="fixed bottom-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-50 flex flex-col items-start sm:items-center gap-2 pb-[env(safe-area-inset-bottom)] pointer-events-none"
       >
         {/* Expanded Participant Panel */}
         <AnimatePresence>

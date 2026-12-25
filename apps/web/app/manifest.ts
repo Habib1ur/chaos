@@ -5,12 +5,12 @@ export default function manifest(): MetadataRoute.Manifest {
     id: '/',
     name: 'CHAOS — Multiplayer Social Gaming',
     short_name: 'CHAOS',
-    description: 'Friends. Games. Secrets. Absolute Chaos.',
+    description: 'Friends. Secrets. Zero Chill.',
     start_url: '/',
     display: 'standalone',
     orientation: 'any',
     background_color: '#101014',
-    theme_color: '#FF6548',
+    theme_color: '#101014',
     icons: [
       {
         src: '/icon-192.png',

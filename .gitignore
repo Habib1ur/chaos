@@ -7,9 +7,21 @@ node_modules/
 dist/
 build/
 out/
+*.tsbuildinfo
 
 # Turbo
 .turbo/
+
+# Cloudflare / Expo / Local secrets
+.wrangler/
+.dev.vars
+.dev.vars.*
+.expo/
+*.jks
+*.p8
+*.p12
+*.key
+*.pem
 
 # Environment variables
 .env

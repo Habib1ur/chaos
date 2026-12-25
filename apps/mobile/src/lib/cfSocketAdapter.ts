@@ -1,15 +1,26 @@
 type Listener = (...args: unknown[]) => void;
 
+const ACK_TIMEOUT_MS = 12_000;
+const MAX_RECONNECT_ATTEMPTS = 5;
+
 /**
  * Lightweight Socket.IO-compatible adapter over native WebSocket for
  * Cloudflare Workers Durable Objects (`wss://<worker>/ws?room=CODE`).
+ * Includes ack timeouts, flush-on-close, and bounded exponential-backoff reconnect.
  */
 export class CfWebSocketAdapter {
   private ws: WebSocket | null = null;
   private activeRoomCode: string | null = null;
   private ackSeq = 1;
-  private readonly pendingAcks = new Map<number, (res: unknown) => void>();
+  private readonly pendingAcks = new Map<
+    number,
+    { cb: (res: unknown) => void; timer: ReturnType<typeof setTimeout> }
+  >();
   private readonly listeners = new Map<string, Set<Listener>>();
+  private authToken: string | null = null;
+  private manualDisconnect = false;
+  private reconnectAttempts = 0;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   public connected = false;
 
   constructor(private readonly baseUrl: string) {}
@@ -28,6 +39,46 @@ export class CfWebSocketAdapter {
         // ignore listener errors
       }
     }
+  }
+
+  private flushPendingAcks(error: string): void {
+    for (const [id, entry] of this.pendingAcks.entries()) {
+      clearTimeout(entry.timer);
+      this.pendingAcks.delete(id);
+      try {
+        entry.cb({ ok: false, error });
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  private clearReconnectTimer(): void {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
+  private scheduleReconnect(): void {
+    if (
+      this.manualDisconnect ||
+      !this.activeRoomCode ||
+      this.reconnectAttempts >= MAX_RECONNECT_ATTEMPTS
+    ) {
+      return;
+    }
+    this.clearReconnectTimer();
+    const delay = Math.min(10_000, 1000 * 2 ** this.reconnectAttempts);
+    this.reconnectAttempts += 1;
+    const code = this.activeRoomCode;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.manualDisconnect || this.activeRoomCode !== code) return;
+      void this.ensureRoomConnection(code).catch(() => {
+        this.scheduleReconnect();
+      });
+    }, delay);
   }
 
   public on(event: string, listener: Listener): this {
@@ -68,6 +119,7 @@ export class CfWebSocketAdapter {
   }
 
   public connect(): this {
+    this.manualDisconnect = false;
     return this;
   }
 
@@ -81,30 +133,52 @@ export class CfWebSocketAdapter {
     if (this.ws && this.activeRoomCode === upper && this.ws.readyState === WebSocket.OPEN) {
       return Promise.resolve(this.ws);
     }
+    this.clearReconnectTimer();
     if (this.ws) {
       try {
+        this.ws.onclose = null;
+        this.ws.onerror = null;
         this.ws.close();
       } catch {
         // ignore
       }
     }
+    this.manualDisconnect = false;
     this.activeRoomCode = upper;
     return new Promise((resolve, reject) => {
+      let settled = false;
       const ws = new WebSocket(`${this.wsBase()}/ws?room=${encodeURIComponent(upper)}`);
       this.ws = ws;
       ws.onopen = () => {
         this.connected = true;
+        this.reconnectAttempts = 0;
+        if (this.authToken) {
+          try {
+            ws.send(JSON.stringify({ e: 'auth:identify', d: { token: this.authToken } }));
+          } catch {
+            // ignore
+          }
+        }
         this.fire('connect');
-        resolve(ws);
+        if (!settled) {
+          settled = true;
+          resolve(ws);
+        }
       };
       ws.onerror = (err) => {
         this.connected = false;
+        this.flushPendingAcks('Connection lost.');
         this.fire('connect_error', err);
-        reject(err);
+        if (!settled) {
+          settled = true;
+          reject(err);
+        }
       };
       ws.onclose = () => {
         this.connected = false;
+        this.flushPendingAcks('Connection lost.');
         this.fire('disconnect');
+        this.scheduleReconnect();
       };
       ws.onmessage = (evt) => {
         try {
@@ -114,10 +188,11 @@ export class CfWebSocketAdapter {
             ack?: number;
           };
           if (typeof msg.ack === 'number') {
-            const cb = this.pendingAcks.get(msg.ack);
-            if (cb) {
+            const entry = this.pendingAcks.get(msg.ack);
+            if (entry) {
+              clearTimeout(entry.timer);
               this.pendingAcks.delete(msg.ack);
-              cb(msg.d);
+              entry.cb(msg.d);
             }
           } else if (msg.e) {
             this.fire(msg.e, msg.d);
@@ -142,7 +217,14 @@ export class CfWebSocketAdapter {
     const sendFrame = (ws: WebSocket, data: unknown) => {
       const id = cb ? this.ackSeq++ : undefined;
       if (id !== undefined && cb) {
-        this.pendingAcks.set(id, cb);
+        const timer = setTimeout(() => {
+          const entry = this.pendingAcks.get(id);
+          if (entry) {
+            this.pendingAcks.delete(id);
+            entry.cb({ ok: false, error: 'Request timed out. Please try again.' });
+          }
+        }, ACK_TIMEOUT_MS);
+        this.pendingAcks.set(id, { cb, timer });
       }
       ws.send(JSON.stringify({ e: event, d: data, id }));
     };
@@ -180,10 +262,21 @@ export class CfWebSocketAdapter {
       return this;
     }
 
+    if (event === 'auth:identify') {
+      const p = (payload ?? {}) as { token?: string };
+      if (typeof p.token === 'string' && p.token.trim()) {
+        this.authToken = p.token.trim();
+      }
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        sendFrame(this.ws, payload);
+      } else {
+        cb?.({ ok: true });
+      }
+      return this;
+    }
+
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       sendFrame(this.ws, payload);
-    } else if (event === 'auth:identify') {
-      cb?.({ ok: true });
     } else {
       cb?.({ ok: false, error: 'Not connected to room.' });
     }
@@ -191,9 +284,14 @@ export class CfWebSocketAdapter {
   }
 
   public disconnect(): void {
+    this.manualDisconnect = true;
+    this.clearReconnectTimer();
     this.connected = false;
+    this.flushPendingAcks('Disconnected.');
     if (this.ws) {
       try {
+        this.ws.onclose = null;
+        this.ws.onerror = null;
         this.ws.close();
       } catch {
         // ignore

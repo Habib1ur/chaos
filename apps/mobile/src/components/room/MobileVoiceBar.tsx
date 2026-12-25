@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   PermissionsAndroid,
   Platform,
   Pressable,
@@ -16,6 +15,7 @@ import { getActiveBackendUrl } from '../../lib/backendResolver';
 import { useChaosStore } from '../../stores/useChaosStore';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
+import { showArcadeAlert } from '../arcade/ArcadeAlertHost';
 
 interface SfuTrackRef {
   playerId: string;
@@ -92,9 +92,13 @@ export function MobileVoiceBar() {
 
   const postSfu = useCallback(async <T,>(path: string, method: 'POST' | 'PUT', body?: unknown): Promise<T> => {
     const base = getActiveBackendUrl().replace(/\/+$/, '');
+    const token = useChaosStore.getState().sessionToken;
     const res = await fetch(`${base}/api/sfu${path}`, {
       method,
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (!res.ok) {
@@ -167,16 +171,24 @@ export function MobileVoiceBar() {
     if (status !== 'idle') return;
     const webrtc = loadWebRtc();
     if (!webrtc) {
-      Alert.alert(
-        'Voice Chat Ready for Next Build',
-        'Native WebRTC voice chat is configured and will activate in your next Android APK/AAB build.'
-      );
+      showArcadeAlert({
+        title: 'Voice Chat Ready for Next Build',
+        message:
+          'Native WebRTC voice chat is configured and will activate in your next Android APK/AAB build.',
+        tone: 'info',
+        icon: 'mic-outline',
+      });
       return;
     }
 
     const granted = await requestMicPermission();
     if (!granted) {
-      Alert.alert('Microphone Blocked', 'Allow microphone access to join live voice chat.');
+      showArcadeAlert({
+        title: 'Microphone Blocked',
+        message: 'Allow microphone access to join live voice chat.',
+        tone: 'warning',
+        icon: 'mic-off-outline',
+      });
       return;
     }
 
@@ -192,7 +204,12 @@ export function MobileVoiceBar() {
       socket.emit('voice:join', async (res) => {
         if (!res.ok || !res.data) {
           cleanup();
-          Alert.alert('Voice Error', res.error || 'Could not join voice channel.');
+          showArcadeAlert({
+            title: 'Voice Error',
+            message: res.error || 'Could not join voice channel.',
+            tone: 'danger',
+            icon: 'alert-circle-outline',
+          });
           return;
         }
         setParticipants(res.data.participants);
@@ -204,10 +221,13 @@ export function MobileVoiceBar() {
 
         if (!extended.sfuEnabled) {
           cleanup();
-          Alert.alert(
-            'Voice Unavailable',
-            'Cloudflare SFU voice is temporarily paused or reached its free monthly safety cap.'
-          );
+          showArcadeAlert({
+            title: 'Voice Unavailable',
+            message:
+              'Cloudflare SFU voice is temporarily paused or reached its free monthly safety cap.',
+            tone: 'warning',
+            icon: 'cloud-offline-outline',
+          });
           return;
         }
 
@@ -253,12 +273,22 @@ export function MobileVoiceBar() {
           triggerHaptic('success');
         } catch {
           cleanup();
-          Alert.alert('Voice Connection Failed', 'Could not connect to Cloudflare voice server.');
+          showArcadeAlert({
+            title: 'Voice Connection Failed',
+            message: 'Could not connect to Cloudflare voice server.',
+            tone: 'danger',
+            icon: 'wifi-outline',
+          });
         }
       });
     } catch {
       cleanup();
-      Alert.alert('Microphone Error', 'Could not start microphone.');
+      showArcadeAlert({
+        title: 'Microphone Error',
+        message: 'Could not start microphone.',
+        tone: 'danger',
+        icon: 'mic-off-outline',
+      });
     }
   }, [cleanup, playerId, postSfu, status, subscribeTrack]);
 

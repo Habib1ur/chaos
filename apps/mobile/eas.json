@@ -16,7 +16,9 @@
       "distribution": "internal",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://chaos-xagx.onrender.com",
-        "EXPO_PUBLIC_SOCKET_URL": "https://chaos-xagx.onrender.com"
+        "EXPO_PUBLIC_SOCKET_URL": "https://chaos-xagx.onrender.com",
+        "EXPO_PUBLIC_CF_WORKER_URL": "https://chaos-cf-worker.habiburrahman-1-chowdhury.workers.dev",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://agmiokgclvprjppzwfpm.supabase.co"
       },
       "android": {
         "buildType": "apk"
@@ -28,7 +30,8 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://chaos-xagx.onrender.com",
         "EXPO_PUBLIC_SOCKET_URL": "https://chaos-xagx.onrender.com",
-        "EXPO_PUBLIC_CF_WORKER_URL": "https://chaos-cf-worker.habiburrahman-1-chowdhury.workers.dev"
+        "EXPO_PUBLIC_CF_WORKER_URL": "https://chaos-cf-worker.habiburrahman-1-chowdhury.workers.dev",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://agmiokgclvprjppzwfpm.supabase.co"
       },
       "android": {
         "buildType": "app-bundle"

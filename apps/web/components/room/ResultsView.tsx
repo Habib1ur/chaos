@@ -6,7 +6,6 @@ import type { GameResultSummary } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
 import { chaosSound } from '@/lib/sound';
 import { AvatarBadge } from '../shared/AvatarBadge';
-import { ConfettiBurst } from '../shared/ConfettiBurst';
 import { ChaosReceiptModal } from './ChaosReceiptModal';
 
 export function ResultsView({
@@ -21,7 +20,10 @@ export function ResultsView({
   const [receiptOpen, setReceiptOpen] = useState(false);
 
   useEffect(() => {
-    chaosSound.victory();
+    const timer = setTimeout(() => {
+      chaosSound.clap();
+    }, 220);
+    return () => clearTimeout(timer);
   }, []);
 
   const shareSummary = async () => {
@@ -32,9 +34,13 @@ export function ResultsView({
       ),
       'Play together on CHAOS!',
     ];
-    await navigator.clipboard.writeText(lines.join('\n'));
-    setShared(true);
-    setTimeout(() => setShared(false), 2200);
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setShared(true);
+      setTimeout(() => setShared(false), 2200);
+    } catch {
+      // Clipboard unavailable in restricted context
+    }
   };
 
   const topThree = results.rankings.slice(0, 3);
@@ -47,7 +53,6 @@ export function ResultsView({
 
   return (
     <div className="arcade-card p-5 sm:p-8 space-y-6 relative overflow-hidden">
-      <ConfettiBurst trigger={true} />
       <div className="text-center space-y-2">
         <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-arcade-orange to-arcade-purple text-arcade-bg mx-auto flex items-center justify-center shadow-glow">
           <Trophy className="w-7 h-7" />

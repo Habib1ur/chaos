@@ -29,7 +29,7 @@ export function MemoryView({ room, state, playerId }: Props) {
     if (!card || card.isFlipped || card.matchedBy !== null) return;
     setError(null);
     chaosSound.cardFlip();
-    triggerHaptic('light');
+    triggerHaptic('light', false);
     socket.emit('game:action', { action: 'flip', data: { index } }, (res) => {
       if (res && !res.ok && res.error) {
         chaosSound.error();

@@ -3,20 +3,23 @@ import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
 import { chaosSound } from './sound';
 
-export function triggerHaptic(type: 'light' | 'medium' | 'success' | 'error' = 'light'): void {
+export function triggerHaptic(
+  type: 'light' | 'medium' | 'success' | 'error' = 'light',
+  playSound = true
+): void {
   if (Platform.OS === 'web') return;
   try {
     if (type === 'success') {
-      chaosSound.chime();
+      if (playSound) chaosSound.chime();
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } else if (type === 'error') {
-      chaosSound.error();
+      if (playSound) chaosSound.error();
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } else if (type === 'medium') {
-      chaosSound.click();
+      if (playSound) chaosSound.click();
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     } else {
-      chaosSound.click();
+      if (playSound) chaosSound.click();
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
   } catch {

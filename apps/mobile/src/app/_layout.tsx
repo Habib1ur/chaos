@@ -10,6 +10,7 @@ import { getChaosSocket } from '../lib/socket';
 import { InviteBanner } from '../components/InviteBanner';
 import { SocketStatusBanner } from '../components/SocketStatusBanner';
 import { ToastHost, useToastStore } from '../components/arcade/ToastHost';
+import { ArcadeAlertHost } from '../components/arcade/ArcadeAlertHost';
 import { colors } from '../theme/colors';
 import { triggerHaptic } from '../lib/feedback';
 import {
@@ -164,6 +165,7 @@ export default function RootLayout() {
           <Stack.Screen name="how-to-play" options={{ title: 'How to Play CHAOS' }} />
           <Stack.Screen name="imposter-guide" options={{ title: 'Imposter Mode' }} />
         </Stack>
+        <ArcadeAlertHost />
       </View>
     </SafeAreaProvider>
   );

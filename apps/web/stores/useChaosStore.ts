@@ -35,6 +35,7 @@ interface ChaosStoreState {
   chatMessages: ChatMessage[];
   reactions: ReactionPayload[];
   soundEnabled: boolean;
+  compactUi: boolean;
   user: AuthUser | null;
 
   setSession: (payload: {
@@ -50,6 +51,8 @@ interface ChaosStoreState {
   addChatMessage: (msg: ChatMessage) => void;
   addReaction: (rx: ReactionPayload) => void;
   toggleSound: () => void;
+  setSoundEnabled: (enabled: boolean) => void;
+  setCompactUi: (compact: boolean) => void;
   setUser: (user: AuthUser | null) => void;
   clearRoom: () => void;
 }
@@ -65,6 +68,7 @@ export const useChaosStore = create<ChaosStoreState>((set) => ({
   chatMessages: [],
   reactions: [],
   soundEnabled: true,
+  compactUi: false,
   user: null,
 
   setSession: ({ room, playerId, sessionToken }) => {
@@ -111,7 +115,28 @@ export const useChaosStore = create<ChaosStoreState>((set) => ({
     }
   },
 
-  toggleSound: () => set((s) => ({ soundEnabled: !s.soundEnabled })),
+  toggleSound: () =>
+    set((s) => {
+      const next = !s.soundEnabled;
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('chaos_sound_muted', next ? '0' : '1');
+      }
+      return { soundEnabled: next };
+    }),
+
+  setSoundEnabled: (enabled) => {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('chaos_sound_muted', enabled ? '0' : '1');
+    }
+    set({ soundEnabled: enabled });
+  },
+
+  setCompactUi: (compact) => {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('chaos_compact_ui', compact ? '1' : '0');
+    }
+    set({ compactUi: compact });
+  },
 
   setUser: (user) => set({ user }),
 

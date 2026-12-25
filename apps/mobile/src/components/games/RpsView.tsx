@@ -54,7 +54,7 @@ export function RpsView({ room, state, playerId, isHost }: Props) {
     setError(null);
     setMyPick(choice);
     chaosSound.cardFlip();
-    triggerHaptic('medium');
+    triggerHaptic('medium', false);
     socket.emit('game:action', { action: 'pick', data: { choice } }, (res) => {
       if (res && !res.ok && res.error) {
         chaosSound.error();

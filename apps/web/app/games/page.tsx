@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Clock, Dices, Heart, Search, Users, X } from 'lucide-react';
+import { Dices, Heart, Search, Users, X } from 'lucide-react';
 import { GAME_CATALOG, type GameCatalogCategory, type GameCatalogItem } from '@chaos/shared';
 import { GameArtwork } from '@/components/shared/GameArtwork';
 
@@ -11,9 +11,11 @@ const CATEGORY_TABS: Array<{ id: 'all' | GameCatalogCategory; label: string }> =
   { id: 'featured', label: 'FEATURED' },
   { id: 'truth-dare', label: 'TRUTH & DARE' },
   { id: 'anonymous', label: 'ANONYMOUS' },
+  { id: 'social', label: 'SOCIAL' },
   { id: 'party', label: 'PARTY' },
   { id: 'voting', label: 'VOTING' },
   { id: 'quick', label: 'QUICK GAMES' },
+  { id: 'custom', label: 'CUSTOM' },
 ];
 
 export default function GamesPage() {
@@ -21,14 +23,25 @@ export default function GamesPage() {
   const [category, setCategory] = useState<'all' | GameCatalogCategory>('all');
   const [selectedGame, setSelectedGame] = useState<GameCatalogItem | null>(null);
   const [rolling, setRolling] = useState(false);
-  const [favorites, setFavorites] = useState<string[]>(() => {
-    if (typeof window === 'undefined') return [];
+  const [favorites, setFavorites] = useState<string[]>([]);
+
+  useEffect(() => {
     try {
-      return JSON.parse(localStorage.getItem('chaos_favorites') || '[]');
+      const saved = JSON.parse(localStorage.getItem('chaos_favorites') || '[]');
+      if (Array.isArray(saved)) setFavorites(saved);
     } catch {
-      return [];
+      // ignore
     }
-  });
+  }, []);
+
+  useEffect(() => {
+    if (!selectedGame) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedGame(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedGame]);
 
   const filteredGames = useMemo(() => {
     return GAME_CATALOG.filter((g) => {
@@ -132,24 +145,22 @@ export default function GamesPage() {
             return (
               <div
                 key={game.id}
-                onClick={() => setSelectedGame(game)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setSelectedGame(game);
-                  }
-                }}
-                className="arcade-card arcade-card-interactive aspect-[4/4.35] sm:aspect-square flex flex-col justify-between cursor-pointer text-left overflow-hidden relative group"
+                className="arcade-card arcade-card-interactive aspect-[4/4.35] sm:aspect-square flex flex-col justify-between text-left overflow-hidden relative group"
               >
                 <div className="relative h-[52%] w-full overflow-hidden shrink-0">
-                  <GameArtwork gameId={game.id} />
+                  <button
+                    type="button"
+                    onClick={() => setSelectedGame(game)}
+                    aria-label={`Preview ${game.name}`}
+                    className="block w-full h-full cursor-pointer text-left"
+                  >
+                    <GameArtwork gameId={game.id} />
+                  </button>
                   <button
                     type="button"
                     onClick={(e) => toggleFavorite(e, game.id)}
                     aria-label={isFav ? 'Remove from favorites' : 'Add to favorites'}
-                    className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/55 backdrop-blur-sm border border-white/15 flex items-center justify-center hover:bg-black/80 transition-colors"
+                    className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/55 backdrop-blur-sm border border-white/15 flex items-center justify-center hover:bg-black/80 transition-colors"
                   >
                     <Heart
                       className={`w-3.5 h-3.5 ${
@@ -160,14 +171,18 @@ export default function GamesPage() {
                 </div>
 
                 <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between gap-1 min-h-0">
-                  <div className="min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedGame(game)}
+                    className="min-w-0 text-left cursor-pointer"
+                  >
                     <h2 className="font-display font-bold text-sm sm:text-[15px] text-arcade-text truncate group-hover:text-arcade-orange transition-colors leading-tight">
                       {game.name}
                     </h2>
                     <p className="text-[11px] text-arcade-text-secondary truncate mt-0.5 leading-tight">
                       {game.tagline}
                     </p>
-                  </div>
+                  </button>
 
                   <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-arcade-divider shrink-0">
                     <div className="flex items-center gap-1 font-mono text-[10px] text-arcade-text-muted shrink-0">
@@ -178,7 +193,6 @@ export default function GamesPage() {
                     </div>
                     <Link
                       href={`/room/create?game=${game.id}`}
-                      onClick={(e) => e.stopPropagation()}
                       className="arcade-btn-primary text-xs px-3.5 py-2 shrink-0"
                     >
                       Play
@@ -194,12 +208,16 @@ export default function GamesPage() {
       {/* Game Details Modal */}
       {selectedGame && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={selectedGame.name}
+          onClick={() => setSelectedGame(null)}
         >
-          <div className="w-full sm:max-w-lg bg-arcade-surface border border-arcade-border rounded-t-container sm:rounded-card overflow-hidden shadow-chaos">
+          <div
+            className="w-full sm:max-w-lg bg-arcade-surface border border-arcade-border rounded-t-container sm:rounded-card overflow-hidden shadow-chaos"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="relative">
               <GameArtwork gameId={selectedGame.id} />
               <button

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 import { colors } from '../../theme/colors';
 
@@ -28,13 +29,17 @@ export const useToastStore = create<ToastState>((set) => ({
 }));
 
 export function ToastHost() {
+  const insets = useSafeAreaInsets();
   const toasts = useToastStore((s) => s.toasts);
   const dismiss = useToastStore((s) => s.dismiss);
 
   if (toasts.length === 0) return null;
 
   return (
-    <View style={styles.host} pointerEvents="box-none">
+    <View
+      style={[styles.host, { bottom: Math.max(insets.bottom + 72, 84) }]}
+      pointerEvents="box-none"
+    >
       {toasts.map((t) => {
         const borderColor =
           t.tone === 'success'

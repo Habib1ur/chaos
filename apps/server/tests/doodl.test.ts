@@ -227,4 +227,183 @@ describe('DoodlEngine', () => {
     expect(engine.getStrokes().length).toBe(0);
     engine.cleanup();
   });
+
+  it('sync action sends both private word state and strokes to requesting player', () => {
+    const { ctx, privateMessages } = makeContext();
+    const engine = new DoodlEngine();
+    engine.start(ctx);
+
+    const chosen = engine.getPrivateState('p1').wordOptions[0]!;
+    engine.handleAction(ctx, 'p1', 'select-word', { word: chosen });
+    engine.startStroke('p1', {
+      id: 'sync-s1',
+      tool: 'pencil',
+      color: '#172B25',
+      size: 6,
+      point: { x: 0.2, y: 0.3 },
+    });
+
+    privateMessages.length = 0;
+    expect(engine.handleAction(ctx, 'p2', 'sync').ok).toBe(true);
+    expect(privateMessages.some((m) => m.playerId === 'p2' && m.event === 'game:doodl:private')).toBe(true);
+    const strokeMsg = privateMessages.find(
+      (m) => m.playerId === 'p2' && m.event === 'doodl:drawing:sync'
+    );
+    expect(strokeMsg).toBeDefined();
+    expect((strokeMsg!.payload as { strokes: unknown[] }).strokes).toHaveLength(1);
+    engine.cleanup();
+  });
+
+  it('compacts shape stroke points to [start, latest] and rejects invalid startStroke payloads', () => {
+    const { ctx } = makeContext();
+    const engine = new DoodlEngine();
+    engine.start(ctx);
+
+    const chosen = engine.getPrivateState('p1').wordOptions[0]!;
+    engine.handleAction(ctx, 'p1', 'select-word', { word: chosen });
+
+    // Invalid color and invalid tool rejected
+    expect(
+      engine.startStroke('p1', {
+        id: 'bad-color',
+        tool: 'pencil',
+        color: 'javascript:alert(1)',
+        size: 6,
+        point: { x: 0.1, y: 0.1 },
+      })
+    ).toBeNull();
+    expect(
+      engine.startStroke('p1', {
+        id: 'bad-tool',
+        tool: 'bomb' as never,
+        color: '#000000',
+        size: 6,
+        point: { x: 0.1, y: 0.1 },
+      })
+    ).toBeNull();
+
+    // Shape tool compacts intermediate points to [start, latest]
+    expect(
+      engine.startStroke('p1', {
+        id: 'rect-1',
+        tool: 'rect',
+        color: '#E65C68',
+        size: 6,
+        point: { x: 0.1, y: 0.1 },
+        filled: true,
+      })
+    ).not.toBeNull();
+    engine.appendPoint('p1', 'rect-1', { x: 0.3, y: 0.3 });
+    engine.appendPoint('p1', 'rect-1', { x: 0.5, y: 0.5 });
+    engine.appendPoint('p1', 'rect-1', { x: 0.8, y: 0.9 });
+
+    const rect = engine.getStrokes().find((s) => s.id === 'rect-1')!;
+    expect(rect.points).toHaveLength(2);
+    expect(rect.points[0]).toEqual({ x: 0.1, y: 0.1 });
+    expect(rect.points[1]).toEqual({ x: 0.8, y: 0.9 });
+    engine.cleanup();
+  });
+
+  it('blocks chat spoilers containing the secret word inside a sentence', () => {
+    const { ctx, players } = makeContext();
+    players.push({
+      id: 'p3',
+      sessionId: 's3',
+      nickname: 'Charlie',
+      avatarId: 'ghost',
+      isHost: false,
+      isReady: true,
+      isGuest: true,
+      presence: 'playing',
+      score: 0,
+      joinedAt: Date.now(),
+    });
+    const engine = new DoodlEngine();
+    engine.start(ctx);
+
+    const chosen = engine.getPrivateState('p1').wordOptions[0]!;
+    engine.handleAction(ctx, 'p1', 'select-word', { word: chosen });
+
+    // Drawer leaking the word inside a sentence
+    expect(engine.evaluateAndApplyGuess(ctx, 'p1', `hint it is ${chosen}!`).status).toBe('drawer-blocked');
+
+    // Already-guessed player spoiling in a sentence
+    expect(engine.evaluateAndApplyGuess(ctx, 'p2', chosen).status).toBe('exact');
+    expect(engine.evaluateAndApplyGuess(ctx, 'p2', `bro the answer is ${chosen} lol`).status).toBe('spoiler-blocked');
+    engine.cleanup();
+  });
+
+  it('ends turn when last unguessed player leaves and finishes when < 2 players remain', () => {
+    const finishSpy = vi.fn();
+    const { ctx, players } = makeContext();
+    ctx.finishGame = finishSpy;
+    players.push({
+      id: 'p3',
+      sessionId: 's3',
+      nickname: 'Charlie',
+      avatarId: 'ghost',
+      isHost: false,
+      isReady: true,
+      isGuest: true,
+      presence: 'playing',
+      score: 0,
+      joinedAt: Date.now(),
+    });
+    const engine = new DoodlEngine();
+    engine.start(ctx);
+
+    const chosen = engine.getPrivateState('p1').wordOptions[0]!;
+    engine.handleAction(ctx, 'p1', 'select-word', { word: chosen });
+
+    // p2 guesses; p3 is the only unguessed player left
+    expect(engine.evaluateAndApplyGuess(ctx, 'p2', chosen).status).toBe('exact');
+    expect(engine.getPublicState().phase).toBe('DRAWING');
+
+    // p3 leaves -> remaining connected guessers (p2) all guessed -> ROUND_END
+    engine.onPlayerLeave(ctx, 'p3');
+    ctx.players = players.filter((p) => p.id !== 'p3');
+    expect(engine.getPublicState().phase).toBe('ROUND_END');
+    expect(engine.getPublicState().roundEndReason).toBe('all_guessed');
+
+    // p2 leaves -> only 1 player remains -> GAME_END
+    engine.onPlayerLeave(ctx, 'p2');
+    expect(engine.getPublicState().phase).toBe('GAME_END');
+    expect(finishSpy).toHaveBeenCalledTimes(1);
+    engine.cleanup();
+  });
+
+  it('ignores disconnected guessers for all_guessed and clears stale private state on next turn', () => {
+    const { ctx, players, privateMessages } = makeContext();
+    players.push({
+      id: 'p3',
+      sessionId: 's3',
+      nickname: 'Charlie',
+      avatarId: 'ghost',
+      isHost: false,
+      isReady: true,
+      isGuest: true,
+      presence: 'disconnected',
+      score: 0,
+      joinedAt: Date.now(),
+    });
+    const engine = new DoodlEngine();
+    engine.start(ctx);
+
+    const chosen = engine.getPrivateState('p1').wordOptions[0]!;
+    engine.handleAction(ctx, 'p1', 'select-word', { word: chosen });
+
+    // p3 is disconnected, so p2 guessing ends the turn immediately
+    expect(engine.evaluateAndApplyGuess(ctx, 'p2', chosen).status).toBe('exact');
+    expect(engine.getPublicState().phase).toBe('ROUND_END');
+
+    // Advance to next turn: p1 (previous drawer) receives cleared private state
+    privateMessages.length = 0;
+    (engine as unknown as { advanceTurnOrFinish: (c: GameRuntimeContext) => void }).advanceTurnOrFinish(ctx);
+    const p1Cleared = privateMessages.find(
+      (m) => m.playerId === 'p1' && m.event === 'game:doodl:private'
+    );
+    expect(p1Cleared).toBeDefined();
+    expect(p1Cleared!.payload).toEqual({ wordOptions: [], secretWord: null });
+    engine.cleanup();
+  });
 });

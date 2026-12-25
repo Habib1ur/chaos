@@ -41,6 +41,15 @@ export function VoiceSettingsModal({
       .catch(() => {});
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const handleSave = async () => {
@@ -50,12 +59,16 @@ export function VoiceSettingsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Voice Audio Settings"
+      onClick={onClose}
     >
-      <div className="arcade-card p-6 w-full sm:max-w-md rounded-t-container sm:rounded-card space-y-5">
+      <div
+        className="arcade-card p-6 w-full sm:max-w-md rounded-t-container sm:rounded-card space-y-5"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between">
           <h3 className="font-display font-bold text-lg text-arcade-text flex items-center gap-2">
             <Sliders className="w-5 h-5 text-arcade-orange" />

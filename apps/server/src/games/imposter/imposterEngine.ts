@@ -150,7 +150,17 @@ export class ImposterEngine implements GameEngine<ImposterState> {
   }
 
   public getPrivateState(playerId: string): ImposterPrivateState {
-    const role = this.roles.get(playerId) ?? 'innocent';
+    if (!this.roles.has(playerId)) {
+      return {
+        role: 'imposter',
+        secretWord: null,
+        confirmed: true,
+        hasVoted: true,
+        votedForId: null,
+        isEliminated: true,
+      };
+    }
+    const role = this.roles.get(playerId)!;
     return {
       role,
       secretWord: role === 'innocent' ? this.secretWord : null,

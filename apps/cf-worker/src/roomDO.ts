@@ -18,8 +18,9 @@ import {
 import type { GameEngine, GameRuntimeContext } from '../../server/src/games/engine';
 import { clearBotTimers, scheduleBotTurn } from '../../server/src/games/botRunner';
 import type { InternalRoom } from '../../server/src/rooms/roomManager';
+import { hashPassword, signToken, verifyPassword, verifyToken } from './crypto';
 import { createGameEngine } from './gameFactory';
-import type { Env, PublicRoomSummary, WsClientFrame, WsServerFrame } from './types';
+import { getSessionSecret, type Env, type PublicRoomSummary, type WsClientFrame, type WsServerFrame } from './types';
 
 const DEFAULT_SETTINGS: RoomSettings = {
   visibility: 'public',
@@ -50,20 +51,52 @@ const BOT_AVATARS = ['robot', 'alien', 'ghost', 'cyber', 'dragon', 'cat'];
 interface ConnectedPeer {
   ws: WebSocket;
   playerId: string | null;
+  userId: string | null;
 }
 
 /**
  * Per-room SQLite-backed Durable Object hosting real-time WebSocket rooms
- * and running the EXACT same 9 game engines from apps/server/src/games/*.
+ * and running the shared game engines from apps/server/src/games/*.
  * All event names & payloads match packages/shared/src/events/index.ts verbatim.
  */
 export class RoomDurableObject extends DurableObject<Env> {
   private room: RoomState | null = null;
+  private passwordHash: string | null = null;
   private engine: GameEngine | null = null;
   private readonly peers = new Map<WebSocket, ConnectedPeer>();
-  private readonly playerSessions = new Map<string, string>(); // playerId -> sessionToken
+  private readonly playerSessions = new Map<string, string>(); // playerId -> sessionId (never sessionToken!)
   private readonly voiceParticipants = new Map<string, VoiceParticipant>(); // playerId -> VoiceParticipant
   private readonly sfuTracks = new Map<string, { sessionId: string; trackName: string }>(); // playerId -> published SFU audio track
+  private readonly rateHits = new Map<string, number[]>();
+
+  private allowRate(key: string, maxRequests: number, windowMs: number): boolean {
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    if (this.rateHits.size > 200) {
+      for (const [k, list] of this.rateHits.entries()) {
+        const kept = list.filter((t) => t > cutoff);
+        if (kept.length === 0) this.rateHits.delete(k);
+        else this.rateHits.set(k, kept);
+      }
+    }
+    const list = (this.rateHits.get(key) ?? []).filter((t) => t > cutoff);
+    if (list.length >= maxRequests) {
+      this.rateHits.set(key, list);
+      return false;
+    }
+    list.push(now);
+    this.rateHits.set(key, list);
+    return true;
+  }
+
+  private getSecretOrReply(reply: (data: unknown) => void): string | null {
+    try {
+      return getSessionSecret(this.env);
+    } catch {
+      reply({ ok: false, error: 'Server auth secret not configured.' });
+      return null;
+    }
+  }
 
   private getIceServers(): IceServerConfig[] {
     return [
@@ -188,7 +221,7 @@ export class RoomDurableObject extends DurableObject<Env> {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     server.accept();
-    this.peers.set(server, { ws: server, playerId: null });
+    this.peers.set(server, { ws: server, playerId: null, userId: null });
 
     server.addEventListener('message', (evt) => {
       void this.handleMessage(server, String(evt.data));
@@ -213,10 +246,14 @@ export class RoomDurableObject extends DurableObject<Env> {
   private async handleMessage(ws: WebSocket, raw: string): Promise<void> {
     let frame: WsClientFrame;
     try {
-      frame = JSON.parse(raw) as WsClientFrame;
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return;
+      frame = parsed as WsClientFrame;
     } catch {
       return;
     }
+    if (typeof frame.e !== 'string') return;
+
     const reply = (data: unknown) => {
       if (typeof frame.id === 'number') {
         this.send(ws, { ack: frame.id, d: data });
@@ -226,22 +263,72 @@ export class RoomDurableObject extends DurableObject<Env> {
     if (!peer) return;
 
     const e = frame.e;
-    const d = (frame.d ?? {}) as Record<string, unknown>;
+    const d = (frame.d && typeof frame.d === 'object' ? frame.d : {}) as Record<string, unknown>;
+
+    if (e === 'auth:identify') {
+      const token = typeof d.token === 'string' ? d.token.trim() : '';
+      if (!token) {
+        reply({ ok: false, error: 'Missing token.' });
+        return;
+      }
+      const secret = this.getSecretOrReply(reply);
+      if (!secret) return;
+      const payload = verifyToken<Record<string, unknown>>(token, secret);
+      const isReg =
+        Boolean(payload) &&
+        payload?.type !== 'guest' &&
+        payload?.isGuest !== true &&
+        (payload?.type === 'user' || (Boolean(payload?.userId) && payload?.isGuest === false));
+      if (isReg && typeof payload?.userId === 'string') {
+        peer.userId = payload.userId;
+        if (this.room && peer.playerId) {
+          const pl = this.room.players.find((p) => p.id === peer.playerId);
+          if (pl) {
+            pl.userId = payload.userId;
+            pl.isGuest = false;
+          }
+        }
+        reply({ ok: true });
+      } else {
+        reply({ ok: false, error: 'Invalid user token.' });
+      }
+      return;
+    }
 
     if (e === 'room:create') {
-      const code = String(d.code || '').toUpperCase();
-      const nickname = String(d.nickname || 'Host').trim().slice(0, 24) || 'Host';
+      if (this.room && this.room.players.some((p) => !p.isBot)) {
+        reply({ ok: false, error: 'Room already exists.' });
+        return;
+      }
+      const code = String(d.code || '').trim().toUpperCase();
+      if (!/^[A-Z0-9]{4,10}$/.test(code)) {
+        reply({ ok: false, error: 'Invalid room code.' });
+        return;
+      }
+      const secret = this.getSecretOrReply(reply);
+      if (!secret) return;
+
+      const rawPassword = typeof d.password === 'string' ? d.password : '';
+      this.passwordHash = rawPassword.length > 0 ? hashPassword(rawPassword) : null;
+
+      const nickname = String(d.nickname || 'Host').replace(/[<>]/g, '').trim().slice(0, 24) || 'Host';
       const avatarId = String(d.avatarId || 'fox');
       const playerId = `p-${crypto.randomUUID().slice(0, 8)}`;
-      const sessionToken = crypto.randomUUID();
+      const sessionId = crypto.randomUUID();
+      const sessionToken = signToken(
+        { type: 'room', roomCode: code, playerId, sessionId },
+        secret,
+        60 * 60 * 24
+      );
       const host: PlayerInfo = {
         id: playerId,
-        sessionId: sessionToken,
+        sessionId,
+        userId: peer.userId,
         nickname,
         avatarId,
         isHost: true,
         isReady: true,
-        isGuest: true,
+        isGuest: !peer.userId,
         score: 0,
         presence: 'online',
         joinedAt: Date.now(),
@@ -265,12 +352,12 @@ export class RoomDurableObject extends DurableObject<Env> {
         ...(typeof d.anonymousMessagesPerPlayer === 'number'
           ? { anonymousMessagesPerPlayer: d.anonymousMessagesPerPlayer }
           : {}),
-        hasPassword: Boolean(d.password),
+        hasPassword: Boolean(this.passwordHash),
       };
       this.room = {
         id: `room-${code}`,
         code,
-        name: String(d.roomName || `${nickname}'s Chaos Room`).slice(0, 40),
+        name: String(d.roomName || `${nickname}'s Chaos Room`).replace(/[<>]/g, '').slice(0, 40),
         hostId: playerId,
         selectedGame: (d.selectedGame as GameId) || 'kings-game',
         status: 'lobby',
@@ -278,7 +365,8 @@ export class RoomDurableObject extends DurableObject<Env> {
         players: [host],
         createdAt: Date.now(),
       };
-      this.playerSessions.set(playerId, sessionToken);
+      this.playerSessions.clear();
+      this.playerSessions.set(playerId, sessionId);
       peer.playerId = playerId;
       void this.syncDirectory();
       reply({ ok: true, data: { room: this.room, playerId, sessionToken } });
@@ -299,24 +387,48 @@ export class RoomDurableObject extends DurableObject<Env> {
         reply({ ok: false, error: 'Room is full.' });
         return;
       }
-      const nickname = String(d.nickname || 'Player').trim().slice(0, 24) || 'Player';
+      if (this.passwordHash) {
+        const provided = typeof d.password === 'string' ? d.password : '';
+        if (!provided || !verifyPassword(provided, this.passwordHash)) {
+          reply({ ok: false, error: 'Incorrect room password.' });
+          return;
+        }
+      }
+      const nickname = String(d.nickname || 'Player').replace(/[<>]/g, '').trim().slice(0, 24) || 'Player';
+      if (
+        this.room.players.some(
+          (p) => p.nickname.toLowerCase() === nickname.toLowerCase()
+        )
+      ) {
+        reply({ ok: false, error: 'That nickname is already taken in this room.' });
+        return;
+      }
+      const secret = this.getSecretOrReply(reply);
+      if (!secret) return;
+
       const avatarId = String(d.avatarId || 'fox');
       const playerId = `p-${crypto.randomUUID().slice(0, 8)}`;
-      const sessionToken = crypto.randomUUID();
+      const sessionId = crypto.randomUUID();
+      const sessionToken = signToken(
+        { type: 'room', roomCode: this.room.code, playerId, sessionId },
+        secret,
+        60 * 60 * 24
+      );
       const player: PlayerInfo = {
         id: playerId,
-        sessionId: sessionToken,
+        sessionId,
+        userId: peer.userId,
         nickname,
         avatarId,
         isHost: false,
         isReady: true,
-        isGuest: true,
+        isGuest: !peer.userId,
         score: 0,
         presence: 'online',
         joinedAt: Date.now(),
       };
       this.room.players.push(player);
-      this.playerSessions.set(playerId, sessionToken);
+      this.playerSessions.set(playerId, sessionId);
       peer.playerId = playerId;
       void this.syncDirectory();
       reply({ ok: true, data: { room: this.room, playerId, sessionToken } });
@@ -324,18 +436,43 @@ export class RoomDurableObject extends DurableObject<Env> {
       this.broadcastRoomUpdated();
       if (this.engine && this.room.status === 'playing') {
         this.send(ws, { e: 'game:updated', d: this.engine.getPublicState(playerId) });
+        const doodl = this.engine as {
+          gameId?: string;
+          getStrokes?: () => unknown[];
+        };
+        if (doodl.gameId === 'doodl' && typeof doodl.getStrokes === 'function') {
+          this.send(ws, { e: 'doodl:drawing:sync', d: { strokes: doodl.getStrokes() } });
+        }
       }
       return;
     }
 
     if (e === 'player:reconnect' || e === 'room:rejoin') {
-      const token = String(d.sessionToken || '');
-      const found = [...this.playerSessions.entries()].find(([, tok]) => tok === token);
-      if (!this.room || !found) {
+      const token = typeof d.sessionToken === 'string' ? d.sessionToken.trim() : '';
+      if (!this.room || !token) {
         reply({ ok: false, error: 'Session expired.' });
         return;
       }
-      const playerId = found[0];
+      const secret = this.getSecretOrReply(reply);
+      if (!secret) return;
+      const payload = verifyToken<{
+        type?: string;
+        roomCode?: string;
+        playerId?: string;
+        sessionId?: string;
+      }>(token, secret);
+      if (
+        !payload ||
+        payload.type !== 'room' ||
+        payload.roomCode !== this.room.code ||
+        !payload.playerId ||
+        !payload.sessionId ||
+        this.playerSessions.get(payload.playerId) !== payload.sessionId
+      ) {
+        reply({ ok: false, error: 'Session expired.' });
+        return;
+      }
+      const playerId = payload.playerId;
       const pl = this.room.players.find((p) => p.id === playerId);
       if (!pl) {
         reply({ ok: false, error: 'Player no longer in room.' });
@@ -343,9 +480,32 @@ export class RoomDurableObject extends DurableObject<Env> {
       }
       pl.presence = 'online';
       peer.playerId = playerId;
+      if (pl.userId && !peer.userId) {
+        peer.userId = pl.userId;
+      }
       const gameState =
         this.engine && this.room.status === 'playing'
           ? this.engine.getPublicState(playerId)
+          : null;
+      const engWithPriv = this.engine as {
+        gameId?: string;
+        getPrivateState?: (id: string) => unknown;
+      } | null;
+      const kingsPrivate =
+        engWithPriv?.gameId === 'kings-game' && typeof engWithPriv.getPrivateState === 'function'
+          ? engWithPriv.getPrivateState(playerId)
+          : null;
+      const imposterPrivate =
+        engWithPriv?.gameId === 'imposter' && typeof engWithPriv.getPrivateState === 'function'
+          ? engWithPriv.getPrivateState(playerId)
+          : null;
+      const doodlPrivate =
+        engWithPriv?.gameId === 'doodl' && typeof engWithPriv.getPrivateState === 'function'
+          ? engWithPriv.getPrivateState(playerId)
+          : null;
+      const unoPrivate =
+        engWithPriv?.gameId === 'uno' && typeof engWithPriv.getPrivateState === 'function'
+          ? engWithPriv.getPrivateState(playerId)
           : null;
       reply({
         ok: true,
@@ -354,6 +514,10 @@ export class RoomDurableObject extends DurableObject<Env> {
           playerId,
           sessionToken: token,
           gameState,
+          kingsPrivate,
+          imposterPrivate,
+          doodlPrivate,
+          unoPrivate,
         },
       });
       this.broadcastRoomUpdated();
@@ -373,13 +537,25 @@ export class RoomDurableObject extends DurableObject<Env> {
 
     if (e === 'room:leave') {
       const leaving = room.players.find((p) => p.id === peer.playerId);
-      this.removeVoiceParticipant(peer.playerId);
-      room.players = room.players.filter((p) => p.id !== peer.playerId);
-      this.playerSessions.delete(peer.playerId);
-      if (isHost && room.players.length > 0) {
-        const nextHost = room.players.find((p) => !p.isBot) ?? room.players[0];
-        nextHost.isHost = true;
-        room.hostId = nextHost.id;
+      const leavingId = peer.playerId;
+      this.removeVoiceParticipant(leavingId);
+      room.players = room.players.filter((p) => p.id !== leavingId);
+      this.playerSessions.delete(leavingId);
+      const remainingHumans = room.players.filter((p) => !p.isBot);
+      if (remainingHumans.length === 0) {
+        clearBotTimers(room.code);
+        this.engine?.cleanup?.();
+        this.engine = null;
+      } else {
+        if (isHost) {
+          const nextHost = remainingHumans[0];
+          nextHost.isHost = true;
+          room.hostId = nextHost.id;
+        }
+        const eng = this.engine as { onPlayerLeave?: (ctx: GameRuntimeContext, id: string) => void } | null;
+        if (eng?.onPlayerLeave) {
+          eng.onPlayerLeave(this.buildRuntimeContext(), leavingId);
+        }
       }
       if (leaving) {
         this.broadcast('room:player:left', {
@@ -419,7 +595,11 @@ export class RoomDurableObject extends DurableObject<Env> {
       return;
     }
 
-    if ((e === 'game:select' || e === 'room:game:select') && isHost) {
+    if (e === 'game:select' || e === 'room:game:select') {
+      if (!isHost) {
+        reply({ ok: false, error: 'Only the host can select the game.' });
+        return;
+      }
       const gameId = d.gameId as GameId;
       if (GAME_CATALOG.some((g) => g.id === gameId)) {
         room.selectedGame = gameId;
@@ -432,15 +612,78 @@ export class RoomDurableObject extends DurableObject<Env> {
       return;
     }
 
-    if (e === 'room:settings:update' && isHost) {
-      room.settings = { ...room.settings, ...(d as Partial<RoomSettings>) };
+    if (e === 'room:settings:update') {
+      if (!isHost) {
+        reply({ ok: false, error: 'Only the host can update room settings.' });
+        return;
+      }
+      const patch = d as Partial<RoomSettings>;
+      const mergedImposter = patch.imposterSettings
+        ? ({
+            ...(room.settings.imposterSettings ?? {
+              mode: 'classic' as const,
+              clueMode: 'text' as const,
+              imposterCount: 'auto' as const,
+              clueRounds: 2 as const,
+              clueDurationSeconds: 30 as const,
+              discussionDurationSeconds: 60 as const,
+              votingDurationSeconds: 30 as const,
+              category: 'all' as const,
+              difficulty: 'mixed' as const,
+              anonymousVoting: true,
+              revealEliminatedRole: true,
+              finalImposterGuess: true,
+              customWords: [],
+            }),
+            ...patch.imposterSettings,
+          } as RoomSettings['imposterSettings'])
+        : room.settings.imposterSettings;
+      const mergedDoodl = patch.doodlSettings
+        ? ({
+            ...(room.settings.doodlSettings ?? {
+              language: 'en' as const,
+              categories: ['random' as const],
+              rounds: 3,
+              drawTime: 80,
+              hintsCount: 2,
+              customWords: [],
+              useCustomWordsOnly: false,
+              allowCustomPlayerWord: true,
+            }),
+            ...patch.doodlSettings,
+          } as RoomSettings['doodlSettings'])
+        : room.settings.doodlSettings;
+      const mergedUno = patch.unoSettings
+        ? ({
+            ...(room.settings.unoSettings ?? {
+              stackDrawCards: true,
+              drawMode: 'single' as const,
+              sevenZeroRule: false,
+              turnSeconds: 25,
+            }),
+            ...patch.unoSettings,
+          } as RoomSettings['unoSettings'])
+        : room.settings.unoSettings;
+      room.settings = {
+        ...room.settings,
+        ...patch,
+        imposterSettings: mergedImposter,
+        doodlSettings: mergedDoodl,
+        unoSettings: mergedUno,
+        memorySettings: patch.memorySettings ?? room.settings.memorySettings,
+        chessTimeControlSec: patch.chessTimeControlSec ?? room.settings.chessTimeControlSec,
+      };
       this.broadcastRoomUpdated();
       void this.syncDirectory();
       reply({ ok: true });
       return;
     }
 
-    if (e === 'room:host:transfer' && isHost) {
+    if (e === 'room:host:transfer') {
+      if (!isHost) {
+        reply({ ok: false, error: 'Only the host can transfer host permissions.' });
+        return;
+      }
       const targetId = String(d.targetPlayerId || '');
       const target = room.players.find((p) => p.id === targetId && !p.isBot);
       if (!target) {
@@ -456,7 +699,11 @@ export class RoomDurableObject extends DurableObject<Env> {
       return;
     }
 
-    if (e === 'room:bot:add' && isHost) {
+    if (e === 'room:bot:add') {
+      if (!isHost) {
+        reply({ ok: false, error: 'Only the host can add bots.' });
+        return;
+      }
       if (room.players.length >= room.settings.maxPlayers) {
         reply({ ok: false, error: 'Room is full.' });
         return;
@@ -484,8 +731,17 @@ export class RoomDurableObject extends DurableObject<Env> {
       return;
     }
 
-    if (e === 'room:bot:remove' && isHost) {
+    if (e === 'room:bot:remove') {
+      if (!isHost) {
+        reply({ ok: false, error: 'Only the host can remove bots.' });
+        return;
+      }
       const botId = String(d.botId || '');
+      const target = room.players.find((p) => p.id === botId);
+      if (!target || !target.isBot) {
+        reply({ ok: false, error: 'Bot not found.' });
+        return;
+      }
       room.players = room.players.filter((p) => p.id !== botId);
       this.broadcastRoomUpdated();
       void this.syncDirectory();
@@ -493,13 +749,36 @@ export class RoomDurableObject extends DurableObject<Env> {
       return;
     }
 
-    if (e === 'room:kick' && isHost) {
+    if (e === 'room:kick') {
+      if (!isHost) {
+        reply({ ok: false, error: 'Only the host can remove players.' });
+        return;
+      }
       const targetId = String(d.targetPlayerId || d.playerId || '');
+      if (targetId === peer.playerId) {
+        reply({ ok: false, error: 'You cannot kick yourself.' });
+        return;
+      }
       const target = room.players.find((p) => p.id === targetId);
       if (target) {
+        this.removeVoiceParticipant(targetId);
         this.sendToPlayer(targetId, 'room:kicked', { reason: 'Removed by host.' });
+        for (const [sock, info] of this.peers.entries()) {
+          if (info.playerId === targetId) {
+            info.playerId = null;
+            try {
+              sock.close(4001, 'Removed by host');
+            } catch {
+              // ignore
+            }
+          }
+        }
         room.players = room.players.filter((p) => p.id !== targetId);
         this.playerSessions.delete(targetId);
+        const eng = this.engine as { onPlayerLeave?: (ctx: GameRuntimeContext, id: string) => void } | null;
+        if (eng?.onPlayerLeave && room.players.some((p) => !p.isBot)) {
+          eng.onPlayerLeave(this.buildRuntimeContext(), targetId);
+        }
         this.broadcast('room:player:left', {
           playerId: target.id,
           nickname: target.nickname,
@@ -511,13 +790,27 @@ export class RoomDurableObject extends DurableObject<Env> {
       return;
     }
 
-    if (e === 'game:start' && isHost) {
+    if (e === 'game:start') {
+      if (!isHost) {
+        reply({ ok: false, error: 'Only the host can start the game.' });
+        return;
+      }
+      const gameMeta = GAME_CATALOG.find((g) => g.id === room.selectedGame);
+      const minPlayers = gameMeta?.minPlayers ?? 2;
+      if (room.players.length < minPlayers) {
+        reply({
+          ok: false,
+          error: `${gameMeta?.name ?? 'This game'} requires at least ${minPlayers} players.`,
+        });
+        return;
+      }
       clearBotTimers(room.code);
       this.engine?.cleanup?.();
       this.engine = createGameEngine(room.selectedGame);
       room.status = 'playing';
       for (const pl of room.players) {
         pl.score = 0;
+        if (pl.presence !== 'disconnected') pl.presence = 'playing';
       }
       this.broadcastRoomUpdated();
       const state = this.engine.start(this.buildRuntimeContext());
@@ -543,10 +836,99 @@ export class RoomDurableObject extends DurableObject<Env> {
       return;
     }
 
-    if (e === 'game:submit' && this.engine?.handleSubmit) {
-      const res = this.engine.handleSubmit(this.buildRuntimeContext(), peer.playerId, frame.d);
-      reply(res);
-      return;
+    if (e === 'game:submit' && this.engine) {
+      const doodl = this.engine as {
+        gameId?: string;
+        evaluateAndApplyGuess?: (
+          ctx: GameRuntimeContext,
+          playerId: string,
+          guess: string
+        ) => { status: string; points?: number };
+      };
+      if (doodl.gameId === 'doodl' && doodl.evaluateAndApplyGuess) {
+        const text = String(d.guess ?? d.text ?? '');
+        const trimmed = text.trim();
+        if (!trimmed) {
+          reply({ ok: false, error: 'Enter a guess first.' });
+          return;
+        }
+        const res = doodl.evaluateAndApplyGuess(this.buildRuntimeContext(), peer.playerId, trimmed);
+        const player = room.players.find((p) => p.id === peer.playerId);
+        if (res.status === 'exact') {
+          this.send(ws, {
+            e: 'doodl:guess:feedback',
+            d: { status: 'correct', message: `Correct! +${res.points ?? 0} pts` },
+          });
+          if (player) {
+            this.broadcast('chat:message', {
+              id: `sys-${crypto.randomUUID().slice(0, 8)}`,
+              roomId: room.id,
+              senderId: null,
+              senderName: 'CHAOS',
+              senderAvatar: 'crown',
+              content: `🎉 ${player.nickname} guessed the word! (+${res.points ?? 0} pts)`,
+              type: 'system',
+              timestamp: Date.now(),
+            });
+          }
+          reply({ ok: true });
+          return;
+        }
+        if (res.status === 'close') {
+          this.send(ws, {
+            e: 'doodl:guess:feedback',
+            d: { status: 'close', message: `"${trimmed.replace(/[<>]/g, '').slice(0, 40)}" is very close!` },
+          });
+          reply({ ok: true });
+          return;
+        }
+        if (res.status === 'drawer-blocked') {
+          reply({ ok: false, error: 'You are the drawer this turn.' });
+          return;
+        }
+        if (res.status === 'already-guessed') {
+          reply({ ok: false, error: 'You already guessed this word!' });
+          return;
+        }
+        if (res.status === 'spoiler-blocked') {
+          const msg = "Don't spoil the secret word in chat!";
+          this.send(ws, {
+            e: 'doodl:guess:feedback',
+            d: { status: 'blocked', message: msg },
+          });
+          reply({ ok: false, error: msg });
+          return;
+        }
+        if (res.status === 'inactive') {
+          reply({ ok: false, error: 'Guessing is not active right now.' });
+          return;
+        }
+        // 'miss': echo safe guess to chat when enabled & rate-limited, and send miss feedback
+        const safeText = trimmed.replace(/[<>]/g, '').slice(0, 64);
+        if (player && room.settings.enableChat && this.allowRate(`chat:${peer.playerId}`, 6, 4000)) {
+          this.broadcast('chat:message', {
+            id: `msg-${crypto.randomUUID().slice(0, 8)}`,
+            roomId: room.id,
+            senderId: player.id,
+            senderName: player.nickname,
+            senderAvatar: player.avatarId,
+            content: safeText,
+            type: 'user',
+            timestamp: Date.now(),
+          });
+        }
+        this.send(ws, {
+          e: 'doodl:guess:feedback',
+          d: { status: 'miss', message: `"${safeText.slice(0, 40)}" — not quite!` },
+        });
+        reply({ ok: true });
+        return;
+      }
+      if (this.engine.handleSubmit) {
+        const res = this.engine.handleSubmit(this.buildRuntimeContext(), peer.playerId, frame.d);
+        reply(res);
+        return;
+      }
     }
 
     if (e === 'game:vote' && this.engine?.handleVote) {
@@ -555,7 +937,11 @@ export class RoomDurableObject extends DurableObject<Env> {
       return;
     }
 
-    if (e === 'game:rematch' && isHost) {
+    if (e === 'game:rematch') {
+      if (!isHost) {
+        reply({ ok: false, error: 'Only the host can start a rematch.' });
+        return;
+      }
       clearBotTimers(room.code);
       this.engine?.cleanup?.();
       this.engine = createGameEngine(room.selectedGame);
@@ -572,7 +958,11 @@ export class RoomDurableObject extends DurableObject<Env> {
       return;
     }
 
-    if ((e === 'game:end' || e === 'game:return-lobby') && isHost) {
+    if (e === 'game:end' || e === 'game:return-lobby') {
+      if (!isHost) {
+        reply({ ok: false, error: 'Only the host can end the game.' });
+        return;
+      }
       clearBotTimers(room.code);
       this.engine?.cleanup?.();
       this.engine = null;
@@ -584,9 +974,66 @@ export class RoomDurableObject extends DurableObject<Env> {
     }
 
     if (e === 'chat:send') {
+      if (!this.allowRate(`chat:${peer.playerId}`, 6, 4000)) {
+        reply({ ok: false, error: 'You are sending messages too fast.' });
+        return;
+      }
       const sender = room.players.find((p) => p.id === peer.playerId);
-      const content = String(d.content || '').trim().slice(0, 300);
+      const content = String(d.content || '').replace(/[<>]/g, '').trim().slice(0, 300);
       if (sender && content) {
+        const doodl = this.engine as {
+          gameId?: string;
+          evaluateAndApplyGuess?: (
+            ctx: GameRuntimeContext,
+            playerId: string,
+            guess: string
+          ) => { status: string; points?: number };
+        } | null;
+        if (doodl?.gameId === 'doodl' && doodl.evaluateAndApplyGuess) {
+          const guessRes = doodl.evaluateAndApplyGuess(
+            this.buildRuntimeContext(),
+            peer.playerId,
+            content
+          );
+          if (guessRes.status === 'exact') {
+            this.send(ws, {
+              e: 'doodl:guess:feedback',
+              d: { status: 'correct', message: `Correct! +${guessRes.points ?? 0} pts` },
+            });
+            this.broadcast('chat:message', {
+              id: `sys-${crypto.randomUUID().slice(0, 8)}`,
+              roomId: room.id,
+              senderId: null,
+              senderName: 'CHAOS',
+              senderAvatar: 'crown',
+              content: `🎉 ${sender.nickname} guessed the word! (+${guessRes.points ?? 0} pts)`,
+              type: 'system',
+              timestamp: Date.now(),
+            });
+            reply({ ok: true });
+            return;
+          }
+          if (guessRes.status === 'close') {
+            this.send(ws, {
+              e: 'doodl:guess:feedback',
+              d: { status: 'close', message: `"${content}" is very close!` },
+            });
+            reply({ ok: true });
+            return;
+          }
+          if (guessRes.status === 'drawer-blocked' || guessRes.status === 'spoiler-blocked') {
+            const msg =
+              guessRes.status === 'drawer-blocked'
+                ? "You can't send the secret word in chat!"
+                : "Don't spoil the secret word in chat!";
+            this.send(ws, {
+              e: 'doodl:guess:feedback',
+              d: { status: 'blocked', message: msg },
+            });
+            reply({ ok: false, error: msg });
+            return;
+          }
+        }
         const msg: ChatMessage = {
           id: `msg-${crypto.randomUUID().slice(0, 8)}`,
           roomId: room.id,
@@ -604,6 +1051,10 @@ export class RoomDurableObject extends DurableObject<Env> {
     }
 
     if (e === 'reaction:send') {
+      if (!this.allowRate(`rx:${peer.playerId}`, 8, 4000)) {
+        reply({ ok: false, error: 'Too many reactions.' });
+        return;
+      }
       const sender = room.players.find((p) => p.id === peer.playerId);
       if (sender && d.emoji) {
         const rx: ReactionPayload = {
@@ -619,8 +1070,24 @@ export class RoomDurableObject extends DurableObject<Env> {
       return;
     }
 
-    if (e === 'room:invite:send' && isHost) {
-      const targetUserId = String(d.targetUserId || '');
+    if (e === 'room:invite:send') {
+      if (!isHost) {
+        reply({ ok: false, error: 'Only the host can send direct friend invites.' });
+        return;
+      }
+      if (!peer.userId) {
+        reply({ ok: false, error: 'Sign in with a registered account to invite friends.' });
+        return;
+      }
+      if (!this.allowRate(`inv:${peer.playerId}`, 15, 60_000)) {
+        reply({ ok: false, error: 'Too many invites sent. Please wait a moment.' });
+        return;
+      }
+      const targetUserId = typeof d.targetUserId === 'string' ? d.targetUserId.trim() : '';
+      if (!targetUserId) {
+        reply({ ok: false, error: 'Invalid friend target.' });
+        return;
+      }
       const host = room.players.find((p) => p.id === peer.playerId);
       const gameMeta = GAME_CATALOG.find((g) => g.id === room.selectedGame);
       const invite: RoomInvitePayload = {
@@ -634,10 +1101,15 @@ export class RoomDurableObject extends DurableObject<Env> {
         createdAt: Date.now(),
       };
       const stub = this.env.SOCIAL.get(this.env.SOCIAL.idFromName('global'));
-      await stub.fetch('https://internal/internal/invites/add', {
+      const invRes = await stub.fetch('https://internal/internal/invites/add', {
         method: 'POST',
-        body: JSON.stringify({ targetUserId, invite }),
+        body: JSON.stringify({ senderUserId: peer.userId, targetUserId, invite }),
       });
+      if (!invRes.ok) {
+        const errBody = (await invRes.json().catch(() => ({}))) as { error?: string };
+        reply({ ok: false, error: errBody.error || 'Could not send invite.' });
+        return;
+      }
       reply({ ok: true });
       return;
     }
@@ -651,6 +1123,7 @@ export class RoomDurableObject extends DurableObject<Env> {
         redoStroke?: (playerId: string) => boolean;
         clearStrokes?: (playerId: string) => boolean;
         getStrokes?: () => unknown[];
+        isCurrentDrawer?: (playerId: string) => boolean;
       } | null;
 
       if (!doodl || doodl.gameId !== 'doodl') {
@@ -685,6 +1158,10 @@ export class RoomDurableObject extends DurableObject<Env> {
       }
 
       if (e === 'doodl:drawing:end') {
+        if (doodl.isCurrentDrawer && !doodl.isCurrentDrawer(peer.playerId)) {
+          reply({ ok: false });
+          return;
+        }
         for (const [sock, info] of this.peers.entries()) {
           if (info.playerId && info.playerId !== peer.playerId) {
             this.send(sock, { e: 'doodl:drawing:end', d: { strokeId: d.strokeId } });
@@ -838,6 +1315,6 @@ export class RoomDurableObject extends DurableObject<Env> {
       return;
     }
 
-    reply({ ok: true });
+    reply({ ok: false, error: 'Unsupported event.' });
   }
 }

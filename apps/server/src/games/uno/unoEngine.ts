@@ -328,15 +328,6 @@ export class UnoEngine implements GameEngine<UnoState> {
       this.drawnPlayableCardId = null;
       this.state.vulnerableUnoPlayerId = null;
 
-      // Handle UNO vulnerability when dropping to 1 card
-      if (hand.length === 1) {
-        if (!this.state.unoCalledIds.includes(playerId)) {
-          this.state.vulnerableUnoPlayerId = playerId;
-        }
-      } else {
-        this.state.unoCalledIds = this.state.unoCalledIds.filter((id) => id !== playerId);
-      }
-
       // Check win immediately
       if (hand.length === 0) {
         this.state.cardCounts = this.buildCardCounts();
@@ -366,6 +357,16 @@ export class UnoEngine implements GameEngine<UnoState> {
           this.rotateAllHands(this.state.direction);
           this.state.unoCalledIds = [];
         }
+      }
+
+      // Evaluate UNO vulnerability on the resulting hands (after any 7-0 swap/rotation)
+      const resultingHand = this.hands.get(playerId) ?? [];
+      if (resultingHand.length === 1) {
+        if (!this.state.unoCalledIds.includes(playerId)) {
+          this.state.vulnerableUnoPlayerId = playerId;
+        }
+      } else {
+        this.state.unoCalledIds = this.state.unoCalledIds.filter((id) => id !== playerId);
       }
 
       let steps = 1;

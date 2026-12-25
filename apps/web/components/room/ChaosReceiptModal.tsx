@@ -226,12 +226,16 @@ export function ChaosReceiptModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="chaos-receipt-title"
+      onClick={onClose}
     >
-      <div className="arcade-card w-full max-w-md p-5 space-y-4 max-h-[92vh] overflow-y-auto">
+      <div
+        className="arcade-card w-full max-w-md p-5 space-y-4 max-h-[92vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Receipt className="w-5 h-5 text-arcade-orange" />

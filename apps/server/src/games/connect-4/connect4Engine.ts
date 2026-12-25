@@ -163,6 +163,14 @@ export class Connect4Engine implements GameEngine<Connect4State> {
       if (this.state.phase !== 'round-over') {
         return { ok: false, error: 'Round is still active.' };
       }
+      const actor = ctx.players.find((p) => p.id === playerId);
+      if (
+        !actor?.isHost &&
+        playerId !== this.state.player1Id &&
+        playerId !== this.state.player2Id
+      ) {
+        return { ok: false, error: 'Only active players or the host can start the next round.' };
+      }
       if (this.state.queuePlayerIds.length > 0 && this.state.winnerId) {
         const challenger = this.state.queuePlayerIds.shift()!;
         const loser =

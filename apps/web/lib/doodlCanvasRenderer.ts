@@ -10,8 +10,15 @@ function hashString(str: string): number {
 }
 
 function parseHexColor(hex: string): [number, number, number] {
-  const clean = hex.replace('#', '');
-  const num = parseInt(clean, 16);
+  const clean = hex.trim().replace('#', '');
+  const full =
+    clean.length === 3
+      ? `${clean[0]}${clean[0]}${clean[1]}${clean[1]}${clean[2]}${clean[2]}`
+      : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) {
+    return [0, 0, 0];
+  }
+  const num = parseInt(full, 16);
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
 }
 
@@ -134,7 +141,7 @@ export function drawDoodlStroke(
   }
 
   ctx.save();
-  ctx.globalAlpha = stroke.opacity ?? 1;
+  ctx.globalAlpha = stroke.tool === 'eraser' ? 1 : (stroke.opacity ?? 1);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const strokeColor = stroke.tool === 'eraser' ? '#FFFFFF' : stroke.color;

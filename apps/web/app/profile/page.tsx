@@ -28,7 +28,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { AVATAR_PRESETS, type RoomInvitePayload } from '@chaos/shared';
+import { AVATAR_PRESETS, GAME_CATALOG, type RoomInvitePayload } from '@chaos/shared';
 import { apiFetch } from '@/lib/api';
 import { getActiveBackendKind, probeAndResolveBackend } from '@/lib/backendResolver';
 import { enablePushNotifications, isPushSupported } from '@/lib/push';
@@ -82,8 +82,10 @@ export default function ProfilePage() {
   const [pushState, setPushState] = useState<'default' | 'granted' | 'denied' | 'unsupported'>('unsupported');
   const [backendLabel, setBackendLabel] = useState<'Render' | 'Cloudflare Edge'>('Render');
   const [checkingServer, setCheckingServer] = useState(false);
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [compactCards, setCompactCards] = useState(false);
+  const soundEnabled = useChaosStore((s) => s.soundEnabled);
+  const setSoundEnabled = useChaosStore((s) => s.setSoundEnabled);
+  const compactCards = useChaosStore((s) => s.compactUi);
+  const setCompactCards = useChaosStore((s) => s.setCompactUi);
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -91,11 +93,19 @@ export default function ProfilePage() {
       setPushState(Notification.permission);
     }
     setBackendLabel(getActiveBackendKind() === 'cloudflare' ? 'Cloudflare Edge' : 'Render');
-    if (typeof window !== 'undefined') {
-      setSoundEnabled(localStorage.getItem('chaos_sound_muted') !== '1');
-      setCompactCards(localStorage.getItem('chaos_compact_ui') === '1');
-    }
   }, []);
+
+  useEffect(() => {
+    if (!editOpen && !settingsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setEditOpen(false);
+        setSettingsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editOpen, settingsOpen]);
 
   useEffect(() => {
     if (!user || user.isGuest) return;
@@ -185,10 +195,14 @@ export default function ProfilePage() {
       },
     });
     googleBtnRef.current.innerHTML = '';
+    const btnWidth = Math.max(
+      240,
+      Math.min(340, (googleBtnRef.current.clientWidth || 320) - 4)
+    );
     window.google.accounts.id.renderButton(googleBtnRef.current, {
       theme: 'outline',
       size: 'large',
-      width: 340,
+      width: btnWidth,
       text: 'continue_with',
     });
   }, [user, handleGoogleCredential]);
@@ -230,25 +244,21 @@ export default function ProfilePage() {
 
   const copyUsername = async () => {
     if (!user?.username) return;
-    await navigator.clipboard.writeText(`@${user.username}`);
-    setCopiedHandle(true);
-    setTimeout(() => setCopiedHandle(false), 1600);
+    try {
+      await navigator.clipboard.writeText(`@${user.username}`);
+      setCopiedHandle(true);
+      setTimeout(() => setCopiedHandle(false), 1600);
+    } catch {
+      // ignore clipboard errors in restricted contexts
+    }
   };
 
   const toggleSoundPref = () => {
-    setSoundEnabled((prev) => {
-      const next = !prev;
-      localStorage.setItem('chaos_sound_muted', next ? '0' : '1');
-      return next;
-    });
+    setSoundEnabled(!soundEnabled);
   };
 
   const toggleCompactPref = () => {
-    setCompactCards((prev) => {
-      const next = !prev;
-      localStorage.setItem('chaos_compact_ui', next ? '1' : '0');
-      return next;
-    });
+    setCompactCards(!compactCards);
   };
 
   const recheckServer = async () => {
@@ -449,9 +459,16 @@ export default function ProfilePage() {
 
         {/* Edit Profile Modal */}
         {editOpen && (
-          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Edit Profile"
+            onClick={() => setEditOpen(false)}
+          >
             <form
               onSubmit={handleSaveProfile}
+              onClick={(e) => e.stopPropagation()}
               className="arcade-card p-6 w-full max-w-md space-y-5 rounded-3xl"
             >
               <div className="flex items-center justify-between">
@@ -459,6 +476,7 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => setEditOpen(false)}
+                  aria-label="Close edit profile"
                   className="text-arcade-text-muted hover:text-arcade-text"
                 >
                   <X className="w-5 h-5" />
@@ -525,13 +543,23 @@ export default function ProfilePage() {
 
         {/* Expanded Settings Modal */}
         {settingsOpen && (
-          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="arcade-card p-6 w-full max-w-md space-y-4 rounded-3xl max-h-[88vh] overflow-y-auto">
+          <div
+            className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Settings"
+            onClick={() => setSettingsOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="arcade-card p-6 w-full max-w-md space-y-4 rounded-3xl max-h-[88vh] overflow-y-auto"
+            >
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-xl font-bold text-arcade-text">Settings</h2>
                 <button
                   type="button"
                   onClick={() => setSettingsOpen(false)}
+                  aria-label="Close settings"
                   className="text-arcade-text-muted hover:text-arcade-text"
                 >
                   <X className="w-5 h-5" />
@@ -699,7 +727,7 @@ export default function ProfilePage() {
                     <BookOpen className="w-5 h-5 text-arcade-orange shrink-0" />
                     <div>
                       <p className="text-sm font-bold text-arcade-text">How to Play</p>
-                      <p className="text-xs text-arcade-text-muted">Rules for all 15 party games</p>
+                      <p className="text-xs text-arcade-text-muted">Rules for all {GAME_CATALOG.length} party games</p>
                     </div>
                   </div>
                   <ExternalLink className="w-4 h-4 text-arcade-text-muted" />
@@ -811,6 +839,7 @@ export default function ProfilePage() {
           <input
             type="email"
             required
+            aria-label="Email address"
             placeholder="Email address"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -822,6 +851,7 @@ export default function ProfilePage() {
               <input
                 type="text"
                 required
+                aria-label="Username"
                 placeholder="Username (e.g. chaos_legend)"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -830,6 +860,7 @@ export default function ProfilePage() {
               <input
                 type="text"
                 required
+                aria-label="Display name"
                 placeholder="Display name"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
@@ -842,6 +873,7 @@ export default function ProfilePage() {
             type="password"
             required
             minLength={6}
+            aria-label="Password"
             placeholder="Password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}

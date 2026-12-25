@@ -4,7 +4,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import type { GameResultSummary } from '@chaos/shared';
 import { AvatarBadge } from './AvatarBadge';
 import { ArcadeButton, ArcadeCard } from './arcade/ArcadeUI';
-import { ConfettiBurst } from './arcade/ConfettiBurst';
 import { ChaosReceiptModal } from './room/ChaosReceiptModal';
 import { colors } from '../theme/colors';
 import { getChaosSocket } from '../lib/socket';
@@ -21,7 +20,10 @@ export function ResultsView({ results, isHost, myPlayerId }: ResultsViewProps) {
   const [receiptOpen, setReceiptOpen] = useState(false);
 
   useEffect(() => {
-    chaosSound.crown();
+    const timer = setTimeout(() => {
+      chaosSound.clap();
+    }, 220);
+    return () => clearTimeout(timer);
   }, []);
 
   const first = results.rankings[0];
@@ -43,8 +45,6 @@ export function ResultsView({ results, isHost, myPlayerId }: ResultsViewProps) {
 
   return (
     <View style={{ flex: 1 }}>
-      <ConfettiBurst trigger />
-
       <ScrollView contentContainerStyle={styles.container}>
         <ArcadeCard accentBorder="rgba(197,243,106,0.35)" style={styles.heroCard}>
           <View style={styles.trophyCircle}>

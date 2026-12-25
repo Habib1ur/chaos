@@ -27,16 +27,29 @@ export function QrInviteModal({
       .catch(() => {});
   }, [open, code]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Room QR Code Invite"
+      onClick={onClose}
     >
-      <div className="arcade-card p-6 w-full sm:max-w-xs rounded-t-container sm:rounded-card text-center space-y-4 relative">
+      <div
+        className="arcade-card p-6 w-full sm:max-w-xs rounded-t-container sm:rounded-card text-center space-y-4 relative"
+        onClick={(e) => e.stopPropagation()}
+      >
         <button
           type="button"
           onClick={onClose}

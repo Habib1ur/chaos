@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { GAME_CATALOG } from '@chaos/shared';
 
 const FAQS = [
   {
@@ -14,7 +15,7 @@ const FAQS = [
   },
   {
     q: 'Can we switch games without leaving our room?',
-    a: 'Yes. From the lobby or results screen, the host can switch to any of the 11 CHAOS games and keep the same group together.',
+    a: `Yes. From the lobby or results screen, the host can switch to any of the ${GAME_CATALOG.length} CHAOS games and keep the same group together.`,
   },
   {
     q: 'Is CHAOS safe for different friend groups?',

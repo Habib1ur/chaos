@@ -103,6 +103,9 @@ export function ArcadeButton({
   return (
     <Pressable
       disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label || undefined}
+      accessibilityState={{ disabled }}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       onPress={() => {

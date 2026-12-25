@@ -33,6 +33,12 @@ export function WhoSaidThatView({ room, state, playerId, isHost }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (state.phase === 'submitting') {
+      setMySentCount(0);
+    }
+  }, [state.phase]);
+
+  useEffect(() => {
     setSelectedSuspect(null);
     setReported(false);
   }, [state.currentStatementIndex]);

@@ -50,6 +50,7 @@ import { useRoomWakeLock } from '@/lib/wakeLock';
 import { useVoiceStore } from '@/stores/useVoiceStore';
 import { useToastStore } from '@/components/shared/Toast';
 import { ConfirmationDialog } from '@/components/shared/ConfirmationDialog';
+import { AppDeepLinkLauncher } from '@/components/shared/AppDeepLinkLauncher';
 import { GameArtwork } from '@/components/shared/GameArtwork';
 import { VoiceAvatarBadge } from '@/components/shared/AvatarBadge';
 import { RoomChat } from '@/components/room/RoomChat';
@@ -252,6 +253,7 @@ export default function RoomPage() {
   const [sidebarTab, setSidebarTab] = useState<'chat' | 'players'>('chat');
   const [unreadChat, setUnreadChat] = useState(0);
   const [launchSplash, setLaunchSplash] = useState(false);
+  const [gameFilter, setGameFilter] = useState('');
   const [avatarBubbles, setAvatarBubbles] = useState<Record<string, { id: string; text: string }>>({});
   const mobileTabRef = useRef(mobileTab);
   mobileTabRef.current = mobileTab;
@@ -272,7 +274,8 @@ export default function RoomPage() {
   useEffect(() => {
     let prevChatLen = useChaosStore.getState().chatMessages.length;
     let prevRxLen = useChaosStore.getState().reactions.length;
-    return useChaosStore.subscribe((state) => {
+    const bubbleTimers: number[] = [];
+    const unsubscribe = useChaosStore.subscribe((state) => {
       if (state.chatMessages.length > prevChatLen) {
         const delta = state.chatMessages.length - prevChatLen;
         if (mobileTabRef.current !== 'chat') {
@@ -285,7 +288,7 @@ export default function RoomPage() {
             ...prev,
             [sid]: { id: latest.id, text: latest.content },
           }));
-          setTimeout(() => {
+          const t = window.setTimeout(() => {
             setAvatarBubbles((prev) => {
               if (prev[sid]?.id !== latest.id) return prev;
               const copy = { ...prev };
@@ -293,6 +296,7 @@ export default function RoomPage() {
               return copy;
             });
           }, 4200);
+          bubbleTimers.push(t);
         }
       }
       prevChatLen = state.chatMessages.length;
@@ -305,7 +309,7 @@ export default function RoomPage() {
             ...prev,
             [pid]: { id: latest.id, text: latest.emoji },
           }));
-          setTimeout(() => {
+          const t = window.setTimeout(() => {
             setAvatarBubbles((prev) => {
               if (prev[pid]?.id !== latest.id) return prev;
               const copy = { ...prev };
@@ -313,10 +317,15 @@ export default function RoomPage() {
               return copy;
             });
           }, 3200);
+          bubbleTimers.push(t);
         }
       }
       prevRxLen = state.reactions.length;
     });
+    return () => {
+      unsubscribe();
+      for (const t of bubbleTimers) window.clearTimeout(t);
+    };
   }, []);
 
   useEffect(() => {
@@ -365,7 +374,15 @@ export default function RoomPage() {
 
     const onDisconnect = () => setSocketConnected(false);
     const onRoomUpdated = (updated: typeof room) => {
-      if (updated) setRoom(updated);
+      if (updated) {
+        setRoom(updated);
+        if (updated.status === 'lobby') {
+          setGameState(null);
+          setResults(null);
+          setDoodlPrivate(null);
+          setUnoPrivate(null);
+        }
+      }
     };
     const onPlayerJoined = (p: { nickname: string }) => {
       toast(`${p.nickname} joined the room`, 'success');
@@ -447,10 +464,14 @@ export default function RoomPage() {
 
   const copyInviteLink = async () => {
     const url = `${window.location.origin}/room/join?code=${code}`;
-    await navigator.clipboard.writeText(url);
-    setCopied(true);
-    toast('Invite link copied!', 'success');
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      toast('Invite link copied!', 'success');
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast('Could not copy link automatically.', 'error');
+    }
   };
 
   const leaveRoom = () => {
@@ -479,6 +500,7 @@ export default function RoomPage() {
   if (!room || !playerId) {
     return (
       <div className="max-w-lg mx-auto px-4 py-12 text-center">
+        <AppDeepLinkLauncher code={code} />
         <div className="arcade-card p-8 sm:p-10 space-y-5">
           <span className="font-mono text-xs font-bold text-arcade-purple uppercase tracking-wider">
             Room {code}
@@ -518,7 +540,7 @@ export default function RoomPage() {
       <div
         className={
           isLudoPlaying
-            ? `w-full max-w-none px-2.5 sm:px-4 py-2 lg:h-[calc(100dvh-64px)] lg:overflow-hidden flex flex-col gap-2 ${voiceActive ? 'pb-24 lg:pb-2' : ''
+            ? `w-full max-w-none px-2.5 sm:px-4 py-2 lg:h-[100dvh] lg:overflow-hidden flex flex-col gap-2 ${voiceActive ? 'pb-24 lg:pb-2' : ''
             }`
             : `max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6 ${voiceActive ? 'pb-28' : ''
             }`
@@ -1008,11 +1030,24 @@ export default function RoomPage() {
 
                     {/* Square Visual Arcade Cartridge Picker */}
                     <div className="space-y-3">
-                      <span className="block font-mono text-xs font-bold uppercase tracking-wider text-arcade-text-secondary">
-                        Pick a Game Cartridge
-                      </span>
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <span className="block font-mono text-xs font-bold uppercase tracking-wider text-arcade-text-secondary">
+                          Pick a Game Cartridge ({GAME_CATALOG.length})
+                        </span>
+                        <input
+                          type="search"
+                          aria-label="Filter games in lobby"
+                          value={gameFilter}
+                          onChange={(e) => setGameFilter(e.target.value)}
+                          placeholder="Filter games..."
+                          className="arcade-input py-1.5 px-3 text-xs sm:w-48"
+                        />
+                      </div>
                       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                        {GAME_CATALOG.map((g) => {
+                        {GAME_CATALOG.filter((g) => {
+                          const q = gameFilter.trim().toLowerCase();
+                          return !q || g.name.toLowerCase().includes(q) || g.tagline.toLowerCase().includes(q);
+                        }).map((g) => {
                           const active = room.selectedGame === g.id;
                           return (
                             <button
