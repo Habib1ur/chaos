@@ -28,6 +28,7 @@ import { chaosSound } from '@/lib/sound';
 import { useChaosStore } from '@/stores/useChaosStore';
 import { useToastStore } from '@/components/shared/Toast';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
+import { NativeModalDialog } from '@/components/shared/NativeModalDialog';
 import { CardBackFan, UnoCardBack, UnoCardFace } from './UnoCard';
 import { UNO_COLOR_THEME, computeOpponentLayout } from './unoConstants';
 
@@ -126,7 +127,7 @@ function SeatBadge({
         <div
           className={`min-w-[26px] h-7 px-1.5 rounded-lg font-mono text-xs font-black flex items-center justify-center border shadow-md ${
             cardCount <= 1
-              ? 'bg-[#E12D39] border-white text-white animate-pulse'
+              ? 'bg-[#E12D39] border-white text-white motion-safe:animate-pulse'
               : 'bg-[#19191F] border-white/20 text-arcade-text'
           }`}
         >
@@ -141,7 +142,7 @@ function SeatBadge({
           <button
             type="button"
             onClick={onCatch}
-            className="px-2 py-1 rounded-md bg-[#E12D39] border border-white text-white font-display text-[10px] font-black shadow-lg animate-bounce inline-flex items-center gap-0.5 cursor-pointer"
+            className="px-2 py-1 rounded-md bg-[#E12D39] border border-white text-white font-display text-[0.6875rem] font-black shadow-lg motion-safe:animate-bounce inline-flex items-center gap-0.5 cursor-pointer"
           >
             <AlertTriangle className="w-3 h-3" />
             <span>CATCH!</span>
@@ -482,7 +483,7 @@ export function UnoView({
   return (
     <div
       ref={tableRef}
-      className="relative rounded-container overflow-hidden border-2 border-white/10 shadow-[0_14px_44px_rgba(0,0,0,0.65)] p-3 sm:p-5 flex flex-col justify-between min-h-[560px] sm:min-h-[630px] select-none"
+      className="relative rounded-container overflow-hidden border-2 border-white/10 shadow-[0_14px_44px_rgba(0,0,0,0.65)] p-3 sm:p-5 flex flex-col justify-between min-h-[560px] sm:min-h-[630px] touch-manipulation"
       style={{
         backgroundColor: '#101014',
         backgroundImage: `radial-gradient(circle at 50% 44%, ${activeTheme.ambient} 0%, rgba(25, 25, 31, 0.92) 48%, #101014 100%), radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px)`,
@@ -565,7 +566,7 @@ export function UnoView({
               <button
                 type="button"
                 onClick={() => setSettingsOpen(false)}
-                className="p-1 rounded-lg hover:bg-white/10 text-arcade-text-muted"
+                className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg hover:bg-white/10 text-arcade-text-muted"
                 aria-label="Close settings"
               >
                 <X className="w-4 h-4" />
@@ -650,7 +651,7 @@ export function UnoView({
                 title={isMyTurn ? 'Draw card' : 'Draw pile'}
                 className={`relative rounded-xl sm:rounded-2xl transition-all ${
                   mustDrawOnly
-                    ? 'ring-4 ring-[#FFE066] shadow-[0_0_24px_rgba(255,224,102,0.55)] animate-pulse cursor-pointer'
+                    ? 'ring-4 ring-[#FFE066] shadow-[0_0_24px_rgba(255,224,102,0.55)] motion-safe:animate-pulse cursor-pointer'
                     : isMyTurn && !state.hasDrawnThisTurn
                       ? 'cursor-pointer ring-2 ring-white/40 hover:ring-arcade-lime'
                       : 'opacity-90 cursor-default'
@@ -659,7 +660,7 @@ export function UnoView({
                 <UnoCardBack size="md" />
 
                 {state.pendingDrawCount > 0 && (
-                  <span className="absolute -top-2.5 -right-2.5 px-2 py-0.5 rounded-full bg-[#E12D39] border-2 border-white text-white font-mono text-xs font-black shadow-lg animate-bounce">
+                  <span className="absolute -top-2.5 -right-2.5 px-2 py-0.5 rounded-full bg-[#E12D39] border-2 border-white text-white font-mono text-xs font-black shadow-lg motion-safe:animate-bounce">
                     +{state.pendingDrawCount}
                   </span>
                 )}
@@ -898,7 +899,7 @@ export function UnoView({
                 className={`px-3.5 py-1.5 rounded-full font-display font-black text-xs uppercase tracking-wider inline-flex items-center gap-1 shadow-lg border-2 ${
                   iCalledUno
                     ? 'bg-emerald-500 border-white text-white'
-                    : 'bg-[#FFE066] border-white text-[#101014] animate-bounce cursor-pointer'
+                    : 'bg-[#FFE066] border-white text-[#101014] motion-safe:animate-bounce cursor-pointer'
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
@@ -1072,58 +1073,51 @@ export function UnoView({
       </AnimatePresence>
 
       {/* 7-0 Hand Swap Target Modal */}
-      {pendingSwapCard && (
-        <div
-          className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Swap Hands With Whom?"
-          onClick={() => setPendingSwapCard(null)}
-        >
-          <div
-            className="arcade-card p-6 max-w-sm w-full space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="font-display text-lg font-bold text-arcade-text text-center">
-              Swap Hands With Whom?
-            </h3>
-            <div className="space-y-2">
-              {opponents.map((pid) => {
-                const p = room.players.find((pl) => pl.id === pid);
-                return (
-                  <button
-                    key={pid}
-                    type="button"
-                    onClick={() => {
-                      const { card, chosenColor } = pendingSwapCard;
-                      setPendingSwapCard(null);
-                      submitPlay(card, chosenColor, pid);
-                    }}
-                    className="w-full p-3 rounded-btn bg-arcade-bg-secondary border border-arcade-border hover:border-arcade-orange flex items-center justify-between"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <AvatarBadge avatarId={p?.avatarId ?? 'fox'} size="sm" />
-                      <span className="text-sm font-bold text-arcade-text">
-                        {p?.nickname ?? 'Player'}
-                      </span>
-                    </div>
-                    <span className="font-mono text-xs text-arcade-text-muted">
-                      {state.cardCounts[pid] ?? 0} cards
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <button
-              type="button"
-              onClick={() => setPendingSwapCard(null)}
-              className="arcade-btn-secondary w-full text-sm"
-            >
-              Cancel
-            </button>
-          </div>
+      <NativeModalDialog
+        open={Boolean(pendingSwapCard)}
+        onClose={() => setPendingSwapCard(null)}
+        ariaLabelledBy="uno-swap-title"
+        contentClassName="arcade-card p-6 max-w-sm w-full space-y-4"
+      >
+        <h3 id="uno-swap-title" className="font-display text-lg font-bold text-arcade-text text-center">
+          Swap Hands With Whom?
+        </h3>
+        <div className="space-y-2">
+          {opponents.map((pid) => {
+            const p = room.players.find((pl) => pl.id === pid);
+            return (
+              <button
+                key={pid}
+                type="button"
+                onClick={() => {
+                  if (!pendingSwapCard) return;
+                  const { card, chosenColor } = pendingSwapCard;
+                  setPendingSwapCard(null);
+                  submitPlay(card, chosenColor, pid);
+                }}
+                className="w-full p-3 rounded-btn bg-arcade-bg-secondary border border-arcade-border hover:border-arcade-orange flex items-center justify-between"
+              >
+                <div className="flex items-center gap-2.5">
+                  <AvatarBadge avatarId={p?.avatarId ?? 'fox'} size="sm" />
+                  <span className="text-sm font-bold text-arcade-text">
+                    {p?.nickname ?? 'Player'}
+                  </span>
+                </div>
+                <span className="font-mono text-xs tabular-nums text-arcade-text-muted">
+                  {state.cardCounts[pid] ?? 0} cards
+                </span>
+              </button>
+            );
+          })}
         </div>
-      )}
+        <button
+          type="button"
+          onClick={() => setPendingSwapCard(null)}
+          className="arcade-btn-secondary w-full text-sm"
+        >
+          Cancel
+        </button>
+      </NativeModalDialog>
     </div>
   );
 }

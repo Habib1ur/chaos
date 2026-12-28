@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -33,7 +34,9 @@ export default function JoinRoomScreen() {
   );
   const [avatarId, setAvatarId] = useState<string>(user?.avatarId || 'ghost');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [autoJoining, setAutoJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const autoJoinedRef = useRef(false);
 
@@ -53,6 +56,7 @@ export default function JoinRoomScreen() {
     if (inviteCode.length >= 4 && profileName.length >= 2 && !autoJoinedRef.current) {
       autoJoinedRef.current = true;
       setLoading(true);
+      setAutoJoining(true);
       let cancelled = false;
       let settled = false;
       let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -65,6 +69,7 @@ export default function JoinRoomScreen() {
           if (settled || cancelled) return;
           settled = true;
           setLoading(false);
+          setAutoJoining(false);
           setError('Server is taking too long to respond. Please check your connection and tap Join.');
         }, 12_000);
         socket.emit(
@@ -80,6 +85,7 @@ export default function JoinRoomScreen() {
             if (timeoutId) clearTimeout(timeoutId);
             setLoading(false);
             if (!res.ok || !res.data) {
+              setAutoJoining(false);
               setError(res.error || "Couldn't auto-join. Check code or enter password.");
               return;
             }
@@ -153,6 +159,23 @@ export default function JoinRoomScreen() {
     })();
   };
 
+  if (autoJoining) {
+    return (
+      <View style={[styles.screen, { justifyContent: 'center', padding: 20 }]}>
+        <ArcadeCard
+          accentBorder="rgba(155, 114, 255, 0.45)"
+          style={{ alignItems: 'center', gap: 12, paddingVertical: 30 }}
+        >
+          <ActivityIndicator size="large" color={colors.orange} />
+          <Text style={styles.title}>Joining Room {inviteCode}…</Text>
+          <Text style={[styles.sub, { textAlign: 'center' }]}>
+            Taking you straight into the lobby.
+          </Text>
+        </ArcadeCard>
+      </View>
+    );
+  }
+
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: colors.bg }}
@@ -175,6 +198,7 @@ export default function JoinRoomScreen() {
           value={code}
           onChangeText={(txt) => setCode(txt.toUpperCase())}
           autoCapitalize="characters"
+          returnKeyType="go"
           placeholder="X7K9P2"
           placeholderTextColor={colors.textMuted}
           maxLength={10}
@@ -200,14 +224,25 @@ export default function JoinRoomScreen() {
         </View>
 
         <Text style={styles.label}>ROOM PASSWORD (IF LOCKED)</Text>
-        <TextInput
-          value={password}
-          onChangeText={setPassword}
-          placeholder="Optional"
-          placeholderTextColor={colors.textMuted}
-          secureTextEntry
-          style={styles.input}
-        />
+        <View style={{ position: 'relative' }}>
+          <TextInput
+            value={password}
+            onChangeText={setPassword}
+            placeholder="Optional"
+            placeholderTextColor={colors.textMuted}
+            secureTextEntry={!showPassword}
+            returnKeyType="done"
+            style={[styles.input, { paddingRight: 48 }]}
+          />
+          <Pressable
+            onPress={() => setShowPassword((v) => !v)}
+            accessibilityRole="button"
+            accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+            style={{ position: 'absolute', right: 4, top: 4, bottom: 4, width: 40, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.textMuted} />
+          </Pressable>
+        </View>
 
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
@@ -216,6 +251,7 @@ export default function JoinRoomScreen() {
           variant="purple"
           size="lg"
           fullWidth
+          loading={loading}
           onPress={handleJoin}
         />
       </ArcadeCard>

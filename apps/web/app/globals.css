@@ -2,12 +2,64 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --arcade-bg: #101014;
+  --arcade-surface: #19191F;
+  --arcade-surface-2: #22212A;
+  --arcade-orange: #FF6548;
+  --arcade-purple: #9B72FF;
+  --arcade-lime: #C5F36A;
+  --arcade-text: #F5F0E8;
+  --arcade-text-secondary: #A4A1AA;
+  --arcade-text-muted: #94919F;
+  --arcade-input-border: #625F70;
+  --scrollbar-thumb: #787488;
+  --scrollbar-track: #14141A;
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --arcade-text-muted: #B6B3BF;
+    --arcade-input-border: #8B879B;
+    --scrollbar-thumb: #9B97AC;
+  }
+}
+
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+::selection {
+  background-color: rgba(255, 101, 72, 0.35);
+  color: var(--arcade-text);
+}
+
+@supports (color: color-mix(in oklab, white, black)) {
+  ::selection {
+    background-color: color-mix(in oklab, var(--arcade-orange) 38%, transparent);
+  }
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
     color-scheme: dark;
     overflow-x: clip;
+    accent-color: var(--arcade-orange);
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    scroll-padding-top: calc(4.75rem + env(safe-area-inset-top, 0px));
+    scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
   }
 
   body {
@@ -19,6 +71,8 @@
     background-size: 100% 100%, 100% 100%, 26px 26px;
     color: #F5F0E8;
     overflow-x: clip;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
     padding-bottom: env(safe-area-inset-bottom);
   }
 
@@ -35,6 +89,14 @@
   textarea,
   select {
     font-size: 16px;
+  }
+
+  @media (pointer: coarse) {
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+    textarea,
+    select {
+      font-size: max(1rem, 1em) !important;
+    }
   }
 
   :where(a:any-link, button, input, select, textarea, summary):focus-visible {
@@ -74,17 +136,23 @@
 
 /* Tactile Arcade Card (chunky bottom lip instead of flat SaaS border) */
 .arcade-card {
-  background-color: #19191F;
-  border: 2px solid rgba(255, 255, 255, 0.1);
+  background-color: var(--arcade-surface);
+  border: 2px solid rgba(255, 255, 255, 0.14);
   border-radius: 18px;
-  box-shadow: 0 6px 0 #09090C, 0 16px 32px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 6px 0 #09090C,
+    0 16px 32px rgba(0, 0, 0, 0.45);
   transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .arcade-card-interactive:hover {
   transform: translateY(-3px);
   border-color: rgba(255, 101, 72, 0.55);
-  box-shadow: 0 9px 0 #09090C, 0 20px 38px rgba(0, 0, 0, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 9px 0 #09090C,
+    0 20px 38px rgba(0, 0, 0, 0.55);
 }
 
 /* Tactile 3D Arcade Push-Button */
@@ -156,10 +224,16 @@
   pointer-events: none;
 }
 
+.arcade-btn-primary > span,
+.arcade-btn-secondary > span,
+.arcade-pill {
+  text-box: trim-both cap alphabetic;
+}
+
 .arcade-input {
   background-color: #131318;
-  color: #F5F0E8;
-  border: 2px solid rgba(255, 255, 255, 0.12);
+  color: var(--arcade-text);
+  border: 2px solid var(--arcade-input-border);
   border-radius: 12px;
   padding: 0.65rem 0.9rem;
   min-height: 46px;
@@ -167,20 +241,20 @@
 }
 
 .arcade-input::placeholder {
-  color: #77747E;
+  color: var(--arcade-text-muted);
 }
 
 .arcade-input:focus-visible {
-  border-color: #FF6548;
+  border-color: var(--arcade-orange);
   box-shadow: 0 0 0 3px rgba(255, 101, 72, 0.2);
 }
 
-.arcade-input:user-invalid {
+.arcade-input:not([type='range']):user-invalid {
   border-color: #FF626A;
   box-shadow: 0 0 0 3px rgba(255, 98, 106, 0.18);
 }
 
-.arcade-input:user-valid:not([placeholder='Optional']) {
+.arcade-input:not([type='range']):user-valid:not([placeholder='Optional']) {
   border-color: rgba(197, 243, 106, 0.5);
 }
 
@@ -305,6 +379,18 @@ details.arcade-faq:not([open])::details-content {
   -webkit-text-fill-color: transparent;
 }
 
+@supports (background: linear-gradient(in oklch, white, black)) {
+  .chaos-gradient {
+    background: linear-gradient(120deg in oklch, #FF6548 0%, #9B72FF 100%);
+  }
+
+  .chaos-gradient-text {
+    background: linear-gradient(120deg in oklch, #FF6548 0%, #F4BD68 55%, #C5F36A 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+}
+
 .chaos-card {
   @apply arcade-card;
 }
@@ -331,6 +417,14 @@ details.arcade-faq:not([open])::details-content {
   letter-spacing: -0.025em;
 }
 
+/* Subtle right-edge fade + snap cue for horizontally scrolling strips */
+.scroll-strip-fade {
+  scroll-snap-type: x proximity;
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 20px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 20px), transparent 100%);
+  padding-inline-end: 1.25rem;
+}
+
 /* Subtle Arcade CRT Scanline Texture for Game Stages */
 .arcade-scanlines {
   background-image: repeating-linear-gradient(
@@ -342,10 +436,282 @@ details.arcade-faq:not([open])::details-content {
   );
 }
 
+@property --arc-start {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --arc-end {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+/* Native indeterminate <progress> spinner */
+progress.arcade-spinner:indeterminate::-webkit-progress-bar {
+  display: none;
+  background: none;
+}
+
+progress.arcade-spinner:indeterminate::-webkit-progress-value {
+  display: none;
+  background: none;
+}
+
+progress.arcade-spinner:indeterminate::-moz-progress-bar {
+  display: none;
+  background: none;
+}
+
+progress.arcade-spinner:indeterminate {
+  --_from: calc(90deg + var(--arc-start, 0deg));
+  --_to: calc(90deg + var(--arc-end, 158deg));
+  --size: 28px;
+  --thickness: 3px;
+  --spinner-color: var(--arcade-orange);
+  --track-color: rgba(255, 255, 255, 0.14);
+  --spinner-duration: 1.2s;
+  --_used-spinner-duration: var(--spinner-duration);
+
+  display: inline-block;
+  flex-shrink: 0;
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  appearance: none;
+  border: 0;
+  background: conic-gradient(
+      from var(--_from),
+      var(--spinner-color) calc(var(--_to) - var(--_from)),
+      transparent 0
+    )
+    var(--track-color);
+  animation:
+    arcade-spinner-spin var(--_used-spinner-duration) linear infinite,
+    arcade-spinner-dash 2.4s ease-in-out infinite;
+}
+
+@supports (background-clip: border-area) {
+  progress.arcade-spinner:indeterminate {
+    background-clip: border-area;
+    border: var(--thickness) solid transparent;
+    background-origin: border-box;
+  }
+}
+
+@supports not (background-clip: border-area) {
+  progress.arcade-spinner:indeterminate {
+    --clip-boundary: calc(100% - var(--thickness));
+    mask-image: radial-gradient(
+      farthest-side,
+      transparent var(--clip-boundary),
+      black var(--clip-boundary)
+    );
+    border: 0;
+  }
+}
+
+progress.arcade-spinner-sm:indeterminate {
+  --size: 16px;
+  --thickness: 2px;
+}
+
+progress.arcade-spinner-md:indeterminate {
+  --size: 28px;
+  --thickness: 3px;
+}
+
+progress.arcade-spinner-lg:indeterminate {
+  --size: 44px;
+  --thickness: 4px;
+}
+
+progress.arcade-spinner-current:indeterminate {
+  --spinner-color: currentColor;
+  --track-color: rgba(255, 255, 255, 0.22);
+}
+
+@keyframes arcade-spinner-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes arcade-spinner-dash {
+  from {
+    --arc-start: 0deg;
+    --arc-end: 8deg;
+  }
+  50% {
+    --arc-start: 100deg;
+    --arc-end: 350deg;
+  }
+  to {
+    --arc-start: 360deg;
+    --arc-end: 368deg;
+  }
+}
+
+/* Native top navigation indeterminate <progress> bar */
+progress.arcade-nav-progress {
+  display: block;
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  container-type: inline-size;
+  height: 3px;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.08);
+  --progress-bar-indeterminate-size: 32%;
+  --progress-bar-indeterminate-animation-duration: 1.3s;
+}
+
+progress.arcade-nav-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.arcade-nav-progress::-webkit-progress-value {
+  background: linear-gradient(90deg, var(--arcade-orange), var(--arcade-purple), var(--arcade-lime));
+  animation: arcade-nav-indeterminate var(--progress-bar-indeterminate-animation-duration) infinite linear;
+}
+
+progress.arcade-nav-progress::-moz-progress-bar {
+  background: linear-gradient(90deg, var(--arcade-orange), var(--arcade-purple), var(--arcade-lime));
+  animation: arcade-nav-indeterminate var(--progress-bar-indeterminate-animation-duration) infinite linear;
+}
+
+@supports (background: linear-gradient(in oklch, white, black)) {
+  progress.arcade-nav-progress::-webkit-progress-value {
+    background: linear-gradient(90deg in oklch, var(--arcade-orange), var(--arcade-purple), var(--arcade-lime));
+  }
+
+  progress.arcade-nav-progress::-moz-progress-bar {
+    background: linear-gradient(90deg in oklch, var(--arcade-orange), var(--arcade-purple), var(--arcade-lime));
+  }
+}
+
+@keyframes arcade-nav-indeterminate {
+  from, to {
+    inline-size: var(--progress-bar-indeterminate-size);
+    margin-right: auto;
+  }
+  from {
+    translate: -100%;
+  }
+  to {
+    translate: 100cqi;
+  }
+}
+
+/* Surface-derived shimmer skeletons */
+.arcade-skeleton {
+  --skeleton-tone: #26252F;
+  --skeleton-highlight: #353442;
+}
+
+@supports (color: color-mix(in oklab, white, black)) {
+  .arcade-skeleton {
+    --skeleton-tone: color-mix(in oklab, var(--arcade-surface) 84%, var(--arcade-text));
+    --skeleton-highlight: color-mix(in oklab, var(--arcade-surface) 70%, var(--arcade-text));
+  }
+}
+
+.arcade-skeleton-block {
+  background-color: var(--skeleton-tone);
+  border-radius: 10px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .arcade-skeleton-block {
+    background-image: linear-gradient(
+      110deg,
+      transparent 30%,
+      var(--skeleton-highlight) 50%,
+      transparent 70%
+    );
+    background-attachment: fixed;
+    background-size: 200vw 100%;
+    animation: arcade-shimmer 1.8s linear infinite;
+  }
+
+  .arcade-stage-enter {
+    animation: arcade-stage-in 0.18s ease-out both;
+  }
+}
+
+@keyframes arcade-shimmer {
+  from {
+    background-position: 100vw 0;
+  }
+  to {
+    background-position: -100vw 0;
+  }
+}
+
+@keyframes arcade-stage-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .arcade-card,
+  .arcade-input {
+    border: 2px solid CanvasText;
+  }
+
+  .arcade-btn-primary,
+  .arcade-btn-secondary {
+    border: 2px solid ButtonText;
+  }
+
+  [aria-current='page'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  progress.arcade-spinner:indeterminate {
+    forced-color-adjust: none;
+    --spinner-color: CanvasText;
+    --track-color: Canvas;
+  }
+
+  progress.arcade-nav-progress {
+    forced-color-adjust: none;
+    background: Canvas;
+    border-bottom: 1px solid CanvasText;
+  }
+
+  .arcade-skeleton {
+    --skeleton-tone: GrayText;
+    --skeleton-highlight: GrayText;
+  }
+
+  .arcade-skeleton-block {
+    forced-color-adjust: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  progress.arcade-spinner:indeterminate {
+    --_used-spinner-duration: 6s;
+    --arc-start: 0deg;
+    --arc-end: 158deg;
+    animation: arcade-spinner-spin var(--_used-spinner-duration) linear infinite;
+  }
+
+  progress.arcade-nav-progress {
+    --progress-bar-indeterminate-animation-duration: 10s;
+  }
+
+  html {
+    scroll-behavior: auto;
   }
 }

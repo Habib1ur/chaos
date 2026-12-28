@@ -52,7 +52,7 @@ export function BattleshipView({
       </div>
 
       <div className="arcade-card p-3 sm:p-4 bg-[#0B1520] border-sky-400/20">
-        <div className="grid grid-cols-8 gap-1.5 aspect-square max-w-[380px] mx-auto">
+        <div className="grid grid-cols-8 gap-1.5 aspect-square max-w-[380px] mx-auto touch-manipulation">
           {Array.from({ length: state.size * state.size }, (_, cell) => {
             const status = myShots[cell];
             const canFire = isParticipant && isMyTurn && !status;

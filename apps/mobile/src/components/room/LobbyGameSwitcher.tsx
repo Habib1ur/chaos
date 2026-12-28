@@ -151,7 +151,11 @@ export function LobbyGameSwitcher({
           <View style={styles.headerLeft}>
             <Text style={styles.kicker}>SWITCH GAME</Text>
             <View style={styles.activeTitleRow}>
-              <Text style={styles.activeEmoji}>{selectedArt?.emoji ?? '🎮'}</Text>
+              <Ionicons
+                name={selectedArt?.icon ?? 'game-controller'}
+                size={20}
+                color={selectedArt?.accent ?? colors.orange}
+              />
               <Text style={styles.activeTitle} numberOfLines={1}>
                 {selectedMeta.name}
               </Text>

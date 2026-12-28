@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors } from '../../theme/colors';
 
 export function HeroArtwork() {
@@ -7,45 +8,56 @@ export function HeroArtwork() {
   const floatB = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    const loopA = Animated.loop(
-      Animated.sequence([
-        Animated.timing(floatA, {
-          toValue: -7,
-          duration: 2100,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-        Animated.timing(floatA, {
-          toValue: 0,
-          duration: 2100,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-      ])
-    );
+    let active = true;
+    let loopA: Animated.CompositeAnimation | null = null;
+    let loopB: Animated.CompositeAnimation | null = null;
 
-    const loopB = Animated.loop(
-      Animated.sequence([
-        Animated.timing(floatB, {
-          toValue: 6,
-          duration: 1850,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-        Animated.timing(floatB, {
-          toValue: -3,
-          duration: 1850,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-      ])
-    );
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((reduced) => {
+        if (!active || reduced) return;
+        loopA = Animated.loop(
+          Animated.sequence([
+            Animated.timing(floatA, {
+              toValue: -7,
+              duration: 2100,
+              easing: Easing.inOut(Easing.sin),
+              useNativeDriver: true,
+            }),
+            Animated.timing(floatA, {
+              toValue: 0,
+              duration: 2100,
+              easing: Easing.inOut(Easing.sin),
+              useNativeDriver: true,
+            }),
+          ])
+        );
 
-    loopA.start();
-    loopB.start();
+        loopB = Animated.loop(
+          Animated.sequence([
+            Animated.timing(floatB, {
+              toValue: 6,
+              duration: 1850,
+              easing: Easing.inOut(Easing.sin),
+              useNativeDriver: true,
+            }),
+            Animated.timing(floatB, {
+              toValue: -3,
+              duration: 1850,
+              easing: Easing.inOut(Easing.sin),
+              useNativeDriver: true,
+            }),
+          ])
+        );
+
+        loopA.start();
+        loopB.start();
+      })
+      .catch(() => {});
+
     return () => {
-      loopA.stop();
-      loopB.stop();
+      active = false;
+      loopA?.stop();
+      loopB?.stop();
     };
   }, [floatA, floatB]);
 
@@ -61,7 +73,7 @@ export function HeroArtwork() {
           { transform: [{ translateY: floatB }, { rotate: '8deg' }] },
         ]}
       >
-        <Text style={{ fontSize: 22 }}>🎲</Text>
+        <Ionicons name="dice" size={22} color="#101014" />
       </Animated.View>
 
       {/* Left Secret King Card */}
@@ -72,8 +84,9 @@ export function HeroArtwork() {
         ]}
       >
         <View style={styles.cardTopRow}>
-          <View style={styles.kingPill}>
-            <Text style={styles.kingPillText}>👑 SECRET KING</Text>
+          <View style={[styles.kingPill, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
+            <Ionicons name="trophy" size={10} color={colors.purple} />
+            <Text style={styles.kingPillText}>SECRET KING</Text>
           </View>
           <Text style={styles.numTag}>#04</Text>
         </View>
@@ -81,9 +94,16 @@ export function HeroArtwork() {
           Subject #2 &amp; #5 must swap accents for 2 rounds!
         </Text>
         <View style={styles.avatarsRow}>
-          {['🦊', '👻', '😈', '🦄'].map((em, i) => (
+          {(
+            [
+              { icon: 'flame', color: colors.orange },
+              { icon: 'sparkles', color: colors.purple },
+              { icon: 'flash', color: colors.lime },
+              { icon: 'star', color: colors.warning },
+            ] as const
+          ).map((item, i) => (
             <View key={i} style={styles.miniAvatar}>
-              <Text style={{ fontSize: 13 }}>{em}</Text>
+              <Ionicons name={item.icon} size={12} color={item.color} />
             </View>
           ))}
         </View>
@@ -97,13 +117,19 @@ export function HeroArtwork() {
         ]}
       >
         <View style={styles.cardTopRow}>
-          <Text style={styles.anonTag}>🎭 ANONYMOUS</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Ionicons name="sparkles" size={10} color={colors.lime} />
+            <Text style={styles.anonTag}>ANONYMOUS</Text>
+          </View>
           <Text style={styles.timerTag}>00:18</Text>
         </View>
         <Text style={styles.anonQuote}>
           “Someone in this room still stalks their ex&apos;s Spotify.”
         </Text>
-        <Text style={styles.votesMeta}>🔥 5 votes cast • 2x speed bonus</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <Ionicons name="flame" size={11} color={colors.orange} />
+          <Text style={styles.votesMeta}>5 votes cast • 2x speed bonus</Text>
+        </View>
       </Animated.View>
 
       {/* Bottom Live Room Pill */}

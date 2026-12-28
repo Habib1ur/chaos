@@ -558,7 +558,7 @@ export function DoodlCanvas({
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-arcade-divider">
             {/* Draw Group */}
             <div className="flex flex-wrap items-center gap-1 bg-arcade-surface/80 p-1 rounded-xl border border-arcade-border">
-              <span className="hidden xl:inline px-1.5 font-mono text-[9px] font-bold uppercase tracking-wider text-arcade-text-muted">
+              <span className="hidden xl:inline px-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-arcade-text-muted">
                 Draw
               </span>
               {DRAW_TOOLS.map((t) => {
@@ -571,7 +571,7 @@ export function DoodlCanvas({
                     onClick={() => selectTool(t.id)}
                     title={`${t.label} (${t.shortcut})`}
                     aria-label={t.label}
-                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition-all ${
+                    className={`min-h-[36px] min-w-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all touch-manipulation ${
                       active
                         ? 'bg-arcade-orange text-arcade-bg shadow-sm font-bold'
                         : 'text-arcade-text-secondary hover:text-arcade-text hover:bg-arcade-bg-secondary'
@@ -586,7 +586,7 @@ export function DoodlCanvas({
 
             {/* Shapes Group */}
             <div className="flex flex-wrap items-center gap-1 bg-arcade-surface/80 p-1 rounded-xl border border-arcade-border">
-              <span className="hidden xl:inline px-1.5 font-mono text-[9px] font-bold uppercase tracking-wider text-arcade-text-muted">
+              <span className="hidden xl:inline px-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-arcade-text-muted">
                 Shapes
               </span>
               {SHAPE_TOOL_BUTTONS.map((t) => {
@@ -599,7 +599,7 @@ export function DoodlCanvas({
                     onClick={() => selectTool(t.id)}
                     title={`${t.label} (${t.shortcut})`}
                     aria-label={t.label}
-                    className={`p-1.5 sm:px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition-all ${
+                    className={`min-h-[36px] min-w-[36px] p-1.5 sm:px-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all touch-manipulation ${
                       active
                         ? 'bg-arcade-purple text-white shadow-sm font-bold'
                         : 'text-arcade-text-secondary hover:text-arcade-text hover:bg-arcade-bg-secondary'
@@ -614,7 +614,7 @@ export function DoodlCanvas({
                 <button
                   type="button"
                   onClick={() => setShapeFilled((v) => !v)}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold border transition-colors ${
+                  className={`min-h-[36px] px-2.5 py-1 rounded-lg text-[0.6875rem] font-mono font-bold border transition-colors touch-manipulation ${
                     shapeFilled
                       ? 'bg-arcade-lime text-arcade-bg border-arcade-lime'
                       : 'bg-arcade-bg-secondary border-arcade-border text-arcade-text-secondary hover:text-arcade-text'
@@ -632,7 +632,7 @@ export function DoodlCanvas({
                 onClick={() => setMirrorMode((v) => !v)}
                 title="Mirror Symmetry (M)"
                 aria-label="Toggle Mirror Symmetry"
-                className={`p-1.5 px-2 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-colors ${
+                className={`min-h-[36px] p-1.5 px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 transition-colors touch-manipulation ${
                   mirrorMode
                     ? 'bg-arcade-purple text-white'
                     : 'text-arcade-text-secondary hover:text-arcade-text hover:bg-arcade-bg-secondary'
@@ -709,8 +709,8 @@ export function DoodlCanvas({
               </div>
 
               <div className="flex-1 min-w-[140px] space-y-1.5">
-                <div className="flex items-center justify-between text-[10px] font-mono font-bold text-arcade-text-secondary">
-                  <span>BRUSH · {brushSize}px</span>
+                <div className="flex items-center justify-between text-[0.6875rem] font-mono font-bold text-arcade-text-secondary">
+                  <span className="tabular-nums">BRUSH · {brushSize}px</span>
                   <div className="flex items-center gap-1">
                     {PRESET_SIZES.map((sz) => (
                       <button
@@ -718,7 +718,7 @@ export function DoodlCanvas({
                         type="button"
                         onClick={() => setBrushSize(sz)}
                         aria-label={`Brush size ${sz}px`}
-                        className={`w-5 h-5 rounded flex items-center justify-center border ${
+                        className={`w-7 h-7 rounded-md flex items-center justify-center border touch-manipulation ${
                           brushSize === sz
                             ? 'bg-arcade-orange/25 border-arcade-orange'
                             : 'bg-arcade-bg-secondary border-arcade-border hover:border-white/30'
@@ -791,7 +791,7 @@ export function DoodlCanvas({
 
                 {/* Recent Colors */}
                 <div className="flex items-center gap-1">
-                  <span className="font-mono text-[9px] font-bold uppercase text-arcade-text-muted mr-1">
+                  <span className="font-mono text-[0.6875rem] font-bold uppercase text-arcade-text-muted mr-1">
                     Recent
                   </span>
                   {recentColors.map((rc) => (
@@ -804,7 +804,7 @@ export function DoodlCanvas({
                       }}
                       title={rc}
                       aria-label={`Recent color ${rc}`}
-                      className={`w-5 h-5 rounded-md border transition-transform ${
+                      className={`w-7 h-7 rounded-md border transition-transform touch-manipulation ${
                         color.toUpperCase() === rc.toUpperCase() && tool !== 'eraser'
                           ? 'scale-110 ring-2 ring-arcade-lime border-slate-900'
                           : 'border-white/25 hover:scale-110'
@@ -816,7 +816,7 @@ export function DoodlCanvas({
               </div>
 
               {/* Organized 24-color palette */}
-              <div className="grid grid-cols-12 gap-1">
+              <div className="grid grid-cols-6 sm:grid-cols-8 lg:grid-cols-12 gap-1.5">
                 {DOODL_PALETTE.map((c) => {
                   const active = color.toUpperCase() === c.hex.toUpperCase() && tool !== 'eraser';
                   return (
@@ -829,7 +829,7 @@ export function DoodlCanvas({
                       }}
                       title={c.name}
                       aria-label={`Color ${c.name}`}
-                      className={`aspect-square w-full max-w-[26px] mx-auto rounded-md border transition-transform ${
+                      className={`min-h-[34px] sm:min-h-[28px] w-full rounded-md border transition-transform touch-manipulation ${
                         active
                           ? 'scale-110 ring-2 ring-white border-slate-900 z-10'
                           : 'border-white/20 hover:scale-110'

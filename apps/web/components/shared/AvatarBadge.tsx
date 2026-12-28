@@ -38,7 +38,7 @@ export const AvatarBadge = memo(function AvatarBadge({
       {isSpeaking && (
         <span
           aria-hidden="true"
-          className="absolute -inset-1 rounded-full border-2 border-arcade-lime animate-ping opacity-55 pointer-events-none"
+          className="absolute -inset-1 rounded-full border-2 border-arcade-lime motion-safe:animate-ping opacity-55 pointer-events-none"
         />
       )}
       <div

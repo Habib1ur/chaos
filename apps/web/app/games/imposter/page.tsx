@@ -1,7 +1,12 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, EyeOff, Flame, MessageSquare, ShieldAlert, Users, Vote } from 'lucide-react';
 import { IMPOSTER_CATEGORIES } from '@chaos/shared';
 import { GameArtwork } from '@/components/shared/GameArtwork';
+
+export const metadata: Metadata = {
+  title: 'Imposter — Social Deduction Game',
+};
 
 export default function ImposterLandingPage() {
   return (

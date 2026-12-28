@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { GAME_CATALOG } from '@chaos/shared';
 import { ChaosHeader } from '../../components/arcade/ChaosHeader';
-import { ArcadeButton, ArcadeCard } from '../../components/arcade/ArcadeUI';
+import { ArcadeButton, ArcadeCard, ArcadeCardSkeleton } from '../../components/arcade/ArcadeUI';
 import { useChaosStore } from '../../stores/useChaosStore';
 import { apiFetch } from '../../lib/api';
 import { colors } from '../../theme/colors';
@@ -20,34 +20,45 @@ interface PublicRoomSummary {
   hasPassword?: boolean;
 }
 
-const ACHIEVEMENT_LIST = [
+const ACHIEVEMENT_LIST: Array<{
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  color: string;
+  name: string;
+  desc: string;
+}> = [
   {
-    icon: '👑',
+    icon: 'trophy',
+    color: colors.warning,
     name: 'King of Chaos',
     desc: 'Be crowned the King in King’s Truth or Dare.',
   },
   {
-    icon: '💬',
+    icon: 'chatbubble-ellipses',
+    color: colors.purple,
     name: 'Truth Machine',
     desc: 'Complete 10 Truth prompts without skipping.',
   },
   {
-    icon: '🔥',
+    icon: 'flame',
+    color: colors.orange,
     name: 'Daredevil',
     desc: 'Complete 10 Dare challenges.',
   },
   {
-    icon: '🕵️',
+    icon: 'search',
+    color: colors.lime,
     name: 'Master Detective',
     desc: 'Guess the author or imposter 5 times across matches.',
   },
   {
-    icon: '🎭',
+    icon: 'sparkles',
+    color: colors.purple,
     name: 'Anonymous Legend',
     desc: 'Fool the entire room with an anonymous statement.',
   },
   {
-    icon: '🎉',
+    icon: 'rocket',
+    color: colors.orange,
     name: 'Party Starter',
     desc: 'Host your first multiplayer CHAOS room.',
   },
@@ -151,9 +162,7 @@ export default function LeaderboardScreen() {
         </View>
 
         {loading ? (
-          <ArcadeCard>
-            <Text style={styles.sub}>Scanning for open rooms…</Text>
-          </ArcadeCard>
+          <ArcadeCardSkeleton count={2} />
         ) : roomsError ? (
           <ArcadeCard style={styles.emptyBox} accentBorder="rgba(255,98,106,0.5)">
             <Text style={[styles.emptyTitle, { color: colors.error }]}>{roomsError}</Text>
@@ -215,7 +224,7 @@ export default function LeaderboardScreen() {
           {ACHIEVEMENT_LIST.map((a) => (
             <ArcadeCard key={a.name} style={styles.achCard}>
               <View style={styles.achIconBox}>
-                <Text style={{ fontSize: 23 }}>{a.icon}</Text>
+                <Ionicons name={a.icon} size={22} color={a.color} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.achName}>{a.name}</Text>

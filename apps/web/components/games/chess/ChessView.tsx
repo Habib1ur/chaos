@@ -218,7 +218,7 @@ export function ChessView({ room, state, playerId, isHost }: Props) {
         </div>
         {topClockMs !== null && (
           <span
-            className={`font-mono text-xs font-black px-2 py-0.5 rounded-lg border ${
+            className={`font-mono tabular-nums text-xs font-black px-2 py-0.5 rounded-lg border ${
               topClockMs < 15000
                 ? 'bg-red-500/20 border-red-400/50 text-red-300'
                 : 'bg-white/5 border-white/15 text-white'
@@ -227,12 +227,12 @@ export function ChessView({ room, state, playerId, isHost }: Props) {
             {formatClock(topClockMs)}
           </span>
         )}
-        <span className="font-mono text-xs font-black text-arcade-lime">{topWins}W</span>
+        <span className="font-mono tabular-nums text-xs font-black text-arcade-lime">{topWins}W</span>
       </div>
 
       {/* 8x8 Interactive Chessboard */}
       <div className="arcade-card p-2 sm:p-3 bg-[#0F0F14] border-white/10 relative">
-        <div className="grid grid-cols-8 aspect-square w-full rounded-xl overflow-hidden border border-white/15 select-none">
+        <div className="grid grid-cols-8 aspect-square w-full rounded-xl overflow-hidden border border-white/15 select-none touch-manipulation">
           {displayIndices.map((sq) => {
             const row = Math.floor(sq / 8);
             const col = sq % 8;

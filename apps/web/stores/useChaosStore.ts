@@ -37,6 +37,7 @@ interface ChaosStoreState {
   soundEnabled: boolean;
   compactUi: boolean;
   user: AuthUser | null;
+  authHydrated: boolean;
 
   setSession: (payload: {
     room: RoomState;
@@ -54,6 +55,7 @@ interface ChaosStoreState {
   setSoundEnabled: (enabled: boolean) => void;
   setCompactUi: (compact: boolean) => void;
   setUser: (user: AuthUser | null) => void;
+  setAuthHydrated: (hydrated: boolean) => void;
   clearRoom: () => void;
 }
 
@@ -70,6 +72,7 @@ export const useChaosStore = create<ChaosStoreState>((set) => ({
   soundEnabled: true,
   compactUi: false,
   user: null,
+  authHydrated: false,
 
   setSession: ({ room, playerId, sessionToken }) => {
     if (typeof window !== 'undefined') {
@@ -142,6 +145,8 @@ export const useChaosStore = create<ChaosStoreState>((set) => ({
   },
 
   setUser: (user) => set({ user }),
+
+  setAuthHydrated: (authHydrated) => set({ authHydrated }),
 
   clearRoom: () =>
     set({

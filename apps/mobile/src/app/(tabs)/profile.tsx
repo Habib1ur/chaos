@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -20,7 +21,7 @@ import * as WebBrowser from 'expo-web-browser';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { AVATAR_PRESETS, type RoomInvitePayload } from '@chaos/shared';
 import { ChaosHeader } from '../../components/arcade/ChaosHeader';
-import { ArcadeButton, ArcadeCard } from '../../components/arcade/ArcadeUI';
+import { ArcadeButton, ArcadeCard, ArcadeListSkeleton } from '../../components/arcade/ArcadeUI';
 import { useToastStore } from '../../components/arcade/ToastHost';
 import { showArcadeAlert } from '../../components/arcade/ArcadeAlertHost';
 import { AvatarBadge } from '../../components/AvatarBadge';
@@ -105,6 +106,7 @@ export default function ProfileHubScreen() {
     user?.displayName || user?.nickname || ''
   );
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [avatarId, setAvatarId] = useState<string>(user?.avatarId || 'fox');
   const [customUrl, setCustomUrl] = useState(serverUrl);
   const [pingStatus, setPingStatus] = useState<string | null>(null);
@@ -118,6 +120,8 @@ export default function ProfileHubScreen() {
   const [outgoing, setOutgoing] = useState<FriendSummary[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [searchingFriends, setSearchingFriends] = useState(false);
+  const [socialLoading, setSocialLoading] = useState(true);
   const [invites, setInvites] = useState<RoomInvitePayload[]>([]);
   const [joiningInviteId, setJoiningInviteId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -135,7 +139,10 @@ export default function ProfileHubScreen() {
   }, [user]);
 
   const loadSocial = useCallback(async () => {
-    if (!user || user.isGuest) return;
+    if (!user || user.isGuest) {
+      setSocialLoading(false);
+      return;
+    }
     try {
       const [frRes, invRes] = await Promise.all([
         apiFetch<{
@@ -159,6 +166,8 @@ export default function ProfileHubScreen() {
       void refreshPendingAlerts();
     } catch {
       // ignore
+    } finally {
+      setSocialLoading(false);
     }
   }, [user, refreshPendingAlerts]);
 
@@ -180,19 +189,27 @@ export default function ProfileHubScreen() {
     const trimmed = searchQuery.trim();
     if (trimmed.length < 2) {
       setSearchResults([]);
+      setSearchingFriends(false);
       return;
     }
+    let cancelled = false;
+    setSearchingFriends(true);
     const timer = setTimeout(async () => {
       try {
         const res = await apiFetch<{ ok: boolean; results: SearchResult[] }>(
           `/api/friends/search?q=${encodeURIComponent(trimmed)}`
         );
-        if (res.ok) setSearchResults(res.results ?? []);
+        if (!cancelled && res.ok) setSearchResults(res.results ?? []);
       } catch {
         // ignore search error
+      } finally {
+        if (!cancelled) setSearchingFriends(false);
       }
     }, 250);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [searchQuery, user]);
 
   const handleAuthSubmit = async () => {
@@ -683,11 +700,13 @@ export default function ProfileHubScreen() {
                           autoCapitalize="none"
                           style={styles.searchInput}
                         />
-                        {searchQuery.length > 0 && (
+                        {searchingFriends ? (
+                          <ActivityIndicator size="small" color={colors.orange} />
+                        ) : searchQuery.length > 0 ? (
                           <Pressable onPress={() => setSearchQuery('')}>
                             <Ionicons name="close-circle" size={16} color={colors.textMuted} />
                           </Pressable>
-                        )}
+                        ) : null}
                       </View>
                       <ArcadeButton
                         label="Add"
@@ -766,7 +785,9 @@ export default function ProfileHubScreen() {
                       <Text style={styles.sectionLabel}>
                         YOUR FRIENDS ({friends.length})
                       </Text>
-                      {friends.length === 0 ? (
+                      {socialLoading && friends.length === 0 ? (
+                        <ArcadeListSkeleton count={2} />
+                      ) : friends.length === 0 ? (
                         <Text style={styles.emptyText}>
                           No friends added yet. Search a friend&apos;s @username above to team up!
                         </Text>
@@ -840,7 +861,9 @@ export default function ProfileHubScreen() {
                       </Pressable>
                     </View>
 
-                    {invites.length === 0 ? (
+                    {socialLoading && invites.length === 0 ? (
+                      <ArcadeListSkeleton count={2} />
+                    ) : invites.length === 0 ? (
                       <Text style={styles.emptyText}>
                         No active room invites right now. When a friend invites you, it will pop up here!
                       </Text>
@@ -857,8 +880,9 @@ export default function ProfileHubScreen() {
                             </Text>
                           </View>
                           <ArcadeButton
-                            label={joiningInviteId === inv.id ? '…' : 'Join'}
+                            label={joiningInviteId === inv.id ? 'Joining…' : 'Join'}
                             size="sm"
+                            loading={joiningInviteId === inv.id}
                             onPress={() => joinInvitedRoom(inv)}
                           />
                           <Pressable
@@ -971,14 +995,25 @@ export default function ProfileHubScreen() {
             )}
 
             {authMode !== 'guest' && (
-              <TextInput
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-                placeholder="Password"
-                placeholderTextColor={colors.textMuted}
-                style={styles.input}
-              />
+              <View style={{ position: 'relative' }}>
+                <TextInput
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry={!showPassword}
+                  returnKeyType="done"
+                  placeholder="Password"
+                  placeholderTextColor={colors.textMuted}
+                  style={[styles.input, { paddingRight: 48 }]}
+                />
+                <Pressable
+                  onPress={() => setShowPassword((v) => !v)}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                  style={{ position: 'absolute', right: 4, top: 4, bottom: 4, width: 40, alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.textMuted} />
+                </Pressable>
+              </View>
             )}
 
             <ArcadeButton
@@ -993,6 +1028,7 @@ export default function ProfileHubScreen() {
               }
               size="lg"
               fullWidth
+              loading={busy}
               onPress={handleAuthSubmit}
             />
           </ArcadeCard>

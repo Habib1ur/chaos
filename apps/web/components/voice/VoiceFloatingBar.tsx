@@ -128,7 +128,7 @@ export function VoiceFloatingBar() {
                   <h4 className="font-display font-bold text-sm text-arcade-text">
                     Voice Channel ({participants.length})
                   </h4>
-                  <p className="font-mono text-[10px] uppercase text-arcade-lime">
+                  <p className="font-mono text-xs uppercase text-arcade-lime">
                     {status === 'connecting' ? 'Connecting...' : 'Encrypted P2P Audio'}
                   </p>
                 </div>
@@ -163,7 +163,7 @@ export function VoiceFloatingBar() {
                             <p className="text-xs font-bold text-arcade-text truncate">
                               {p.nickname} {isMe ? '(You)' : ''}
                             </p>
-                            <p className="font-mono text-[10px] text-arcade-text-muted">
+                            <p className="font-mono text-xs text-arcade-text-muted">
                               {p.isMuted
                                 ? 'Muted'
                                 : p.isSpeaking
@@ -173,7 +173,7 @@ export function VoiceFloatingBar() {
                           </div>
                         </div>
                         {!isMe && (
-                          <span className="font-mono text-[10px] text-arcade-text-secondary">
+                          <span className="font-mono text-xs tabular-nums text-arcade-text-secondary">
                             {vol}%
                           </span>
                         )}
@@ -221,11 +221,11 @@ export function VoiceFloatingBar() {
             {meSpeaking && (
               <span
                 aria-hidden="true"
-                className="absolute -inset-1.5 rounded-full border-2 border-arcade-lime animate-ping opacity-60 pointer-events-none"
+                className="absolute -inset-1.5 rounded-full border-2 border-arcade-lime motion-safe:animate-ping opacity-60 pointer-events-none"
               />
             )}
             {isMuted ? <MicOff className="w-6 h-6" /> : <Mic className="w-6 h-6" />}
-            <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-arcade-bg border border-arcade-border font-mono text-[10px] font-extrabold text-arcade-text flex items-center justify-center">
+            <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-arcade-bg border border-arcade-border font-mono text-xs tabular-nums font-extrabold text-arcade-text flex items-center justify-center">
               {participants.length}
             </span>
           </motion.button>
@@ -272,10 +272,10 @@ export function VoiceFloatingBar() {
             <div className="px-1 sm:px-2 flex items-center gap-1.5 sm:gap-2 shrink-0">
               <span
                 className={`w-2 h-2 rounded-full ${
-                  status === 'connected' ? 'bg-arcade-lime' : 'bg-arcade-warning animate-pulse'
+                  status === 'connected' ? 'bg-arcade-lime' : 'bg-arcade-warning motion-safe:animate-pulse'
                 }`}
               />
-              <span className="font-mono text-xs font-bold text-arcade-text whitespace-nowrap">
+              <span className="font-mono text-xs tabular-nums font-bold text-arcade-text whitespace-nowrap">
                 {status === 'connecting' ? (
                   <>
                     <span className="sm:hidden">...</span>

@@ -56,7 +56,7 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
 
   return (
     <div
-      className="arcade-card p-4 flex flex-col h-[460px] lg:h-auto lg:flex-1 lg:min-h-0 overflow-hidden transition-[margin] duration-150"
+      className="arcade-card p-4 flex flex-col h-[min(460px,62dvh)] lg:h-auto lg:flex-1 lg:min-h-0 overflow-hidden transition-[margin] duration-150"
       style={kbOffset > 0 ? { marginBottom: kbOffset } : undefined}
     >
       <div className="flex items-center justify-between pb-2.5 border-b border-arcade-divider shrink-0">
@@ -64,7 +64,7 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
         {reactions.length > 0 && (
           <div className="flex items-center gap-1 text-sm overflow-hidden">
             {reactions.slice(-4).map((r) => (
-              <span key={r.id} title={r.playerName} className="animate-bounce">
+              <span key={r.id} title={r.playerName} className="motion-safe:animate-bounce">
                 {r.emoji}
               </span>
             ))}
@@ -73,13 +73,17 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
       </div>
 
       {/* Reactions Bar */}
-      <div className="flex items-center justify-between gap-1 py-2 border-b border-arcade-divider overflow-x-auto shrink-0">
+      <div
+        role="region"
+        aria-label="Quick reactions"
+        className="flex items-center justify-between gap-1 py-2 border-b border-arcade-divider overflow-x-auto scroll-strip-fade shrink-0"
+      >
         {REACTION_EMOJIS.map((emoji) => (
           <button
             key={emoji}
             type="button"
             onClick={() => sendReaction(emoji)}
-            className="min-w-[36px] min-h-[36px] shrink-0 rounded-lg hover:bg-arcade-surface-hover text-lg flex items-center justify-center transition-transform active:scale-125"
+            className="min-w-[40px] min-h-[40px] shrink-0 rounded-lg hover:bg-arcade-surface-hover text-lg flex items-center justify-center transition-transform active:scale-125 touch-manipulation"
             aria-label={`React with ${emoji}`}
           >
             {emoji}
@@ -117,7 +121,7 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
       {/* Input */}
       <div className="pt-2 shrink-0 space-y-1">
         {sendError && (
-          <p className="text-[11px] font-medium text-arcade-error" role="alert">
+          <p className="text-xs font-medium text-arcade-error" role="alert">
             {sendError}
           </p>
         )}
@@ -145,8 +149,9 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
               if (sendError) setSendError(null);
             }}
             disabled={!enabled}
+            enterKeyHint="send"
             placeholder={enabled ? 'Send a message...' : 'Chat disabled by host'}
-            className="arcade-input flex-1 min-w-0 w-full text-sm"
+            className="arcade-input flex-1 min-w-0 w-full text-base sm:text-sm"
           />
           <button
             type="submit"

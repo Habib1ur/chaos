@@ -300,7 +300,7 @@ export function DoodlView({
                     </button>
                   ))
                 ) : (
-                  <p className="text-sm text-arcade-text-secondary animate-pulse py-3">
+                  <p className="text-sm text-arcade-text-secondary motion-safe:animate-pulse py-3">
                     Loading word options...
                   </p>
                 )}
@@ -319,11 +319,13 @@ export function DoodlView({
                 >
                   <input
                     type="text"
+                    aria-label="Custom word to draw"
+                    enterKeyHint="done"
                     value={ownWord}
                     onChange={(e) => setOwnWord(e.target.value)}
                     placeholder="Or type your own word (2–32 chars)..."
                     maxLength={32}
-                    className="flex-1 px-3 py-2 rounded-btn bg-arcade-bg-secondary border border-arcade-border text-sm text-arcade-text"
+                    className="flex-1 px-3 py-2 rounded-btn bg-arcade-bg-secondary border border-arcade-border text-base sm:text-sm text-arcade-text"
                   />
                   <button
                     type="submit"
@@ -337,7 +339,7 @@ export function DoodlView({
             </>
           ) : (
             <div className="py-6 space-y-2">
-              <Sparkles className="w-8 h-8 text-arcade-purple mx-auto animate-pulse" />
+              <Sparkles className="w-8 h-8 text-arcade-purple mx-auto motion-safe:animate-pulse" />
               <h3 className="text-lg font-display font-bold text-arcade-text">
                 {state.currentDrawerName ?? 'Drawer'} is choosing a word...
               </h3>
@@ -413,9 +415,10 @@ export function DoodlView({
                 }}
                 enterKeyHint="send"
                 autoComplete="off"
+                aria-label="Your guess"
                 placeholder="Type your guess here (or in Room Chat)..."
                 maxLength={64}
-                className="flex-1 px-3.5 py-2.5 rounded-btn bg-arcade-bg-secondary border-2 border-arcade-border focus:border-arcade-orange focus:ring-2 focus:ring-arcade-orange/40 outline-none text-sm text-arcade-text transition-all"
+                className="flex-1 px-3.5 py-2.5 rounded-btn bg-arcade-bg-secondary border-2 border-arcade-border focus:border-arcade-orange focus:ring-2 focus:ring-arcade-orange/40 outline-none text-base sm:text-sm text-arcade-text transition-all"
               />
               <button
                 type="submit"

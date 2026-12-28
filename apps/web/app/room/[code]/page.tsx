@@ -61,6 +61,12 @@ import { FloatingReactions } from '@/components/room/FloatingReactions';
 import { LobbyGameSwitcher } from '@/components/room/LobbyGameSwitcher';
 import { VoiceProvider, useVoice } from '@/components/voice/VoiceProvider';
 import { VoiceFloatingBar } from '@/components/voice/VoiceFloatingBar';
+import {
+  ArcadeSpinner,
+  GameStageSkeleton,
+  LobbySettingsSkeleton,
+  ModalLoadingSkeleton,
+} from '@/components/shared/ArcadeLoading';
 
 const LaunchCountdownOverlay = dynamic(
   () => import('@/components/room/LaunchCountdownOverlay').then((m) => m.LaunchCountdownOverlay),
@@ -72,108 +78,108 @@ const VictoryCelebration = dynamic(
 );
 const QrInviteModal = dynamic(
   () => import('@/components/room/QrInviteModal').then((m) => m.QrInviteModal),
-  { ssr: false }
+  { ssr: false, loading: () => <ModalLoadingSkeleton label="Loading QR code..." /> }
 );
 const InviteFriendsModal = dynamic(
   () => import('@/components/room/InviteFriendsModal').then((m) => m.InviteFriendsModal),
-  { ssr: false }
+  { ssr: false, loading: () => <ModalLoadingSkeleton label="Loading friends..." /> }
 );
 const ResultsView = dynamic(
   () => import('@/components/room/ResultsView').then((m) => m.ResultsView),
-  { ssr: false }
+  { ssr: false, loading: () => <GameStageSkeleton label="Loading results..." /> }
 );
 const TruthDareView = dynamic(
   () => import('@/components/games/TruthDareView').then((m) => m.TruthDareView),
-  { ssr: false }
+  { ssr: false, loading: () => <GameStageSkeleton label="Loading Truth or Dare..." /> }
 );
 const TicTacToeView = dynamic(
   () =>
     import('@/components/games/tic-tac-toe/TicTacToeView').then((m) => m.TicTacToeView),
-  { ssr: false }
+  { ssr: false, loading: () => <GameStageSkeleton label="Loading Tic Tac Toe..." /> }
 );
 const DotsAndBoxesView = dynamic(
   () =>
     import('@/components/games/dots-and-boxes/DotsAndBoxesView').then(
       (m) => m.DotsAndBoxesView
     ),
-  { ssr: false }
+  { ssr: false, loading: () => <GameStageSkeleton label="Loading Dots & Boxes..." /> }
 );
 const ChessView = dynamic(
   () => import('@/components/games/chess/ChessView').then((m) => m.ChessView),
-  { ssr: false }
+  { ssr: false, loading: () => <GameStageSkeleton label="Loading Chess..." /> }
 );
 const RpsView = dynamic(
   () => import('@/components/games/rock-paper-scissors/RpsView').then((m) => m.RpsView),
-  { ssr: false }
+  { ssr: false, loading: () => <GameStageSkeleton label="Loading Rock Paper Scissors..." /> }
 );
 const MemoryView = dynamic(
   () => import('@/components/games/memory-match/MemoryView').then((m) => m.MemoryView),
-  { ssr: false }
+  { ssr: false, loading: () => <GameStageSkeleton label="Loading Memory Match..." /> }
 );
 const Connect4View = dynamic(
   () => import('@/components/games/connect-4/Connect4View').then((m) => m.Connect4View),
-  { ssr: false }
+  { ssr: false, loading: () => <GameStageSkeleton label="Loading Connect 4..." /> }
 );
 const HangmanView = dynamic(
   () => import('@/components/games/hangman/HangmanView').then((m) => m.HangmanView),
-  { ssr: false }
+  { ssr: false, loading: () => <GameStageSkeleton label="Loading Hangman..." /> }
 );
 const BattleshipView = dynamic(
   () => import('@/components/games/battleship/BattleshipView').then((m) => m.BattleshipView),
-  { ssr: false }
+  { ssr: false, loading: () => <GameStageSkeleton label="Loading Battleship..." /> }
 );
 const CheckersView = dynamic(
   () => import('@/components/games/checkers/CheckersView').then((m) => m.CheckersView),
-  { ssr: false }
+  { ssr: false, loading: () => <GameStageSkeleton label="Loading Checkers..." /> }
 );
 const KingsGameView = dynamic(
   () => import('@/components/games/KingsGameView').then((m) => m.KingsGameView),
-  { ssr: false }
+  { ssr: false, loading: () => <GameStageSkeleton label="Loading King's Game..." /> }
 );
 const WhoSaidThatView = dynamic(
   () => import('@/components/games/WhoSaidThatView').then((m) => m.WhoSaidThatView),
-  { ssr: false }
+  { ssr: false, loading: () => <GameStageSkeleton label="Loading Who Said That?..." /> }
 );
 const PartyGameView = dynamic(
   () => import('@/components/games/PartyGameView').then((m) => m.PartyGameView),
-  { ssr: false }
+  { ssr: false, loading: () => <GameStageSkeleton label="Loading game arena..." /> }
 );
 const ImposterView = dynamic(
   () => import('@/components/games/imposter/ImposterView').then((m) => m.ImposterView),
-  { ssr: false }
+  { ssr: false, loading: () => <GameStageSkeleton label="Loading Imposter..." /> }
 );
 const LudoView = dynamic(
   () => import('@/components/games/ludo/LudoView').then((m) => m.LudoView),
-  { ssr: false }
+  { ssr: false, loading: () => <GameStageSkeleton label="Loading Ludo..." /> }
 );
 const DoodlView = dynamic(
   () => import('@/components/games/doodl/DoodlView').then((m) => m.DoodlView),
-  { ssr: false }
+  { ssr: false, loading: () => <GameStageSkeleton label="Loading Doodl..." /> }
 );
 const DoodlLobbySettings = dynamic(
   () =>
     import('@/components/games/doodl/DoodlLobbySettings').then(
       (m) => m.DoodlLobbySettings
     ),
-  { ssr: false }
+  { ssr: false, loading: () => <LobbySettingsSkeleton /> }
 );
 const UnoView = dynamic(
   () => import('@/components/games/uno/UnoView').then((m) => m.UnoView),
-  { ssr: false }
+  { ssr: false, loading: () => <GameStageSkeleton label="Loading UNO..." /> }
 );
 const UnoLobbySettings = dynamic(
   () =>
     import('@/components/games/uno/UnoLobbySettings').then(
       (m) => m.UnoLobbySettings
     ),
-  { ssr: false }
+  { ssr: false, loading: () => <LobbySettingsSkeleton /> }
 );
 const ImposterLobbySettings = dynamic(
   () =>
     import('@/components/games/imposter/ImposterLobbySettings').then(
       (m) => m.ImposterLobbySettings
     ),
-  { ssr: false }
+  { ssr: false, loading: () => <LobbySettingsSkeleton /> }
 );
 
 function RoomVoiceButton() {
@@ -201,7 +207,11 @@ function RoomVoiceButton() {
         </>
       ) : (
         <>
-          <Mic className="w-4 h-4 text-arcade-lime" />
+          {isConnecting ? (
+            <ArcadeSpinner size="sm" tone="current" decorative />
+          ) : (
+            <Mic className="w-4 h-4 text-arcade-lime" />
+          )}
           <span>
             {isConnecting
               ? 'Joining...'
@@ -210,7 +220,7 @@ function RoomVoiceButton() {
                 : 'Join Voice'}
           </span>
           {participants.length > 0 && !isConnecting && (
-            <span className="w-2 h-2 rounded-full bg-arcade-lime animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-arcade-lime motion-safe:animate-pulse" />
           )}
         </>
       )}
@@ -253,6 +263,10 @@ export default function RoomPage() {
   const [error, setError] = useState<string | null>(null);
   const [reconnecting, setReconnecting] = useState(false);
   const [socketConnected, setSocketConnected] = useState(true);
+  const [startingGame, setStartingGame] = useState(false);
+  const [leavingRoom, setLeavingRoom] = useState(false);
+  const [addingBot, setAddingBot] = useState(false);
+  const [togglingReady, setTogglingReady] = useState(false);
   const [mobileTab, setMobileTab] = useState<'stage' | 'chat' | 'players'>('stage');
   const [sidebarTab, setSidebarTab] = useState<'chat' | 'players'>('chat');
   const [unreadChat, setUnreadChat] = useState(0);
@@ -272,6 +286,18 @@ export default function RoomPage() {
       setUnreadChat(0);
     }
   }, [mobileTab]);
+
+  useEffect(() => {
+    const gameLabel = GAME_CATALOG.find((g) => g.id === room?.selectedGame)?.name;
+    if (room?.code) {
+      document.title = `Room ${room.code}${gameLabel ? ` · ${gameLabel}` : ''} | CHAOS`;
+    } else if (code) {
+      document.title = `Room ${code} | CHAOS`;
+    }
+    return () => {
+      document.title = 'Game Room | CHAOS';
+    };
+  }, [room?.code, room?.selectedGame, code]);
 
   // Subscribe to chat/reactions without re-rendering RoomPage on every state slice change
   useEffect(() => {
@@ -597,21 +623,43 @@ export default function RoomPage() {
     }
   };
 
+  useEffect(() => {
+    if (room?.status === 'playing') {
+      setStartingGame(false);
+    }
+  }, [room?.status]);
+
+  const currentPlayerReady = room?.players.find((p) => p.id === playerId)?.isReady;
+  useEffect(() => {
+    setTogglingReady(false);
+  }, [currentPlayerReady]);
+
   const leaveRoom = () => {
+    if (leavingRoom) return;
+    setLeavingRoom(true);
     const socket = getChaosSocket();
     if (code) {
       sessionStorage.removeItem(`chaos_room_${code}`);
     }
-    socket.emit('room:leave', () => {
+    let settled = false;
+    const finishLeave = () => {
+      if (settled) return;
+      settled = true;
       clearRoom();
       router.push('/');
+    };
+    const fallbackTimer = window.setTimeout(finishLeave, 1500);
+    socket.emit('room:leave', () => {
+      window.clearTimeout(fallbackTimer);
+      finishLeave();
     });
   };
 
   if (reconnecting) {
     return (
       <div className="max-w-md mx-auto p-10 text-center">
-        <div className="arcade-card p-8 space-y-2">
+        <div className="arcade-card p-8 flex flex-col items-center gap-3" role="status">
+          <ArcadeSpinner size="lg" decorative />
           <p className="font-display font-bold text-lg text-arcade-text">
             Chaos interrupted. Reconnecting...
           </p>
@@ -654,8 +702,20 @@ export default function RoomPage() {
   const socket = getChaosSocket();
 
   const startGame = () => {
+    if (startingGame) return;
     setError(null);
+    setStartingGame(true);
+    let settled = false;
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      setStartingGame(false);
+    }, 6000);
     socket.emit('game:start', (res) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      setStartingGame(false);
       if (!res?.ok) setError(res?.error || 'Unable to start game.');
     });
   };
@@ -696,11 +756,11 @@ export default function RoomPage() {
                 {selectedGameMeta?.name} · {room.players.length}/{room.settings.maxPlayers} players
               </span>
               <span
-                className={`inline-flex items-center gap-1.5 font-mono text-[11px] font-bold px-2.5 py-0.5 rounded bg-arcade-bg-secondary border border-arcade-border ${socketConnected ? 'text-arcade-lime' : 'text-arcade-warning'
+                className={`inline-flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold px-2.5 py-0.5 rounded bg-arcade-bg-secondary border border-arcade-border ${socketConnected ? 'text-arcade-lime' : 'text-arcade-warning'
                   }`}
               >
                 <span
-                  className={`w-2 h-2 rounded-full ${socketConnected ? 'bg-arcade-lime' : 'bg-arcade-warning animate-pulse'
+                  className={`w-2 h-2 rounded-full ${socketConnected ? 'bg-arcade-lime' : 'bg-arcade-warning motion-safe:animate-pulse'
                     }`}
                 />
                 {socketConnected ? 'LIVE' : 'RECONNECTING'}
@@ -775,11 +835,16 @@ export default function RoomPage() {
             <button
               type="button"
               onClick={leaveRoom}
+              disabled={leavingRoom}
               aria-label="Leave room"
               className="arcade-btn-secondary text-xs px-2.5 sm:px-3 py-2"
             >
-              <LogOut className="w-4 h-4" />
-              <span className="hidden sm:inline">Leave</span>
+              {leavingRoom ? (
+                <ArcadeSpinner size="sm" tone="current" decorative />
+              ) : (
+                <LogOut className="w-4 h-4" />
+              )}
+              <span className="hidden sm:inline">{leavingRoom ? 'Leaving...' : 'Leave'}</span>
             </button>
           </div>
         </div>
@@ -791,9 +856,15 @@ export default function RoomPage() {
         )}
 
         {/* Mobile In-Room Tab Switcher */}
-        <div className="lg:hidden grid grid-cols-3 gap-1.5 p-1.5 rounded-card bg-arcade-bg-secondary border border-arcade-border">
+        <div
+          role="tablist"
+          aria-label="Room views"
+          className="lg:hidden grid grid-cols-3 gap-1.5 p-1.5 rounded-card bg-arcade-bg-secondary border border-arcade-border"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={mobileTab === 'stage'}
             onClick={() => setMobileTab('stage')}
             className={`min-h-[42px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${mobileTab === 'stage'
               ? 'bg-arcade-orange text-arcade-bg shadow-sm'
@@ -805,6 +876,8 @@ export default function RoomPage() {
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={mobileTab === 'chat'}
             onClick={() => setMobileTab('chat')}
             className={`min-h-[42px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all relative ${mobileTab === 'chat'
               ? 'bg-arcade-orange text-arcade-bg shadow-sm'
@@ -814,15 +887,17 @@ export default function RoomPage() {
             <MessageSquare className="w-4 h-4" />
             <span>Chat</span>
             {unreadChat > 0 && mobileTab !== 'chat' && (
-              <span className="px-1.5 py-0.5 rounded-full bg-arcade-lime text-arcade-bg font-mono text-[10px] font-extrabold leading-none">
+              <span className="px-1.5 py-0.5 rounded-full bg-arcade-lime text-arcade-bg font-mono text-[0.6875rem] tabular-nums font-extrabold leading-none">
                 {unreadChat > 9 ? '9+' : unreadChat}
               </span>
             )}
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={mobileTab === 'players'}
             onClick={() => setMobileTab('players')}
-            className={`min-h-[42px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${mobileTab === 'players'
+            className={`min-h-[42px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all tabular-nums ${mobileTab === 'players'
               ? 'bg-arcade-orange text-arcade-bg shadow-sm'
               : 'text-arcade-text-secondary hover:text-arcade-text'
               }`}
@@ -848,8 +923,12 @@ export default function RoomPage() {
               } ${mobileTab === 'stage' ? 'flex' : 'hidden lg:flex'}`}
           >
             {/* Mobile Quick Reactions Strip */}
-            <div className="lg:hidden flex items-center justify-between gap-1 px-3 py-2 rounded-card bg-arcade-surface border border-arcade-border overflow-x-auto">
-              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-arcade-text-muted shrink-0 mr-1">
+            <div
+              role="region"
+              aria-label="Quick reactions"
+              className="lg:hidden flex items-center justify-between gap-1 px-3 py-2 rounded-card bg-arcade-surface border border-arcade-border overflow-x-auto scroll-strip-fade"
+            >
+              <span className="font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-arcade-text-muted shrink-0 mr-1">
                 React
               </span>
               <div className="flex items-center gap-1">
@@ -858,7 +937,7 @@ export default function RoomPage() {
                     key={emoji}
                     type="button"
                     onClick={() => socket.emit('reaction:send', { emoji })}
-                    className="min-w-[36px] min-h-[36px] shrink-0 rounded-lg hover:bg-arcade-surface-hover text-lg flex items-center justify-center active:scale-125 transition-transform"
+                    className="min-w-[40px] min-h-[40px] shrink-0 rounded-lg hover:bg-arcade-surface-hover text-lg flex items-center justify-center active:scale-125 transition-transform touch-manipulation"
                     aria-label={`React with ${emoji}`}
                   >
                     {emoji}
@@ -866,6 +945,10 @@ export default function RoomPage() {
                 ))}
               </div>
             </div>
+            <div
+              key={`${room.status}-${gameState?.gameId ?? 'lobby'}`}
+              className={`arcade-stage-enter ${isLudoPlaying ? 'flex-1 min-h-0 flex flex-col' : ''}`}
+            >
             {room.status === 'results' && results ? (
               <ResultsView results={results} isHost={isHost} />
             ) : room.status === 'playing' && gameState ? (
@@ -1009,14 +1092,29 @@ export default function RoomPage() {
                   {!isHost && (
                     <button
                       type="button"
-                      onClick={() => socket.emit('room:ready', { isReady: !me?.isReady })}
+                      disabled={togglingReady}
+                      onClick={() => {
+                        setTogglingReady(true);
+                        const timer = window.setTimeout(() => setTogglingReady(false), 1500);
+                        socket.emit('room:ready', { isReady: !me?.isReady }, () => {
+                          window.clearTimeout(timer);
+                          setTogglingReady(false);
+                        });
+                      }}
                       className={
                         me?.isReady
                           ? 'arcade-btn-secondary border-arcade-lime/60 text-arcade-lime shrink-0'
-                          : 'arcade-btn-primary shrink-0 animate-pulse'
+                          : 'arcade-btn-primary shrink-0 motion-safe:animate-pulse'
                       }
                     >
-                      {me?.isReady ? 'READY ✓' : 'SLAP TO READY!'}
+                      {togglingReady && <ArcadeSpinner size="sm" tone="current" decorative />}
+                      <span>
+                        {togglingReady
+                          ? 'Updating...'
+                          : me?.isReady
+                            ? 'READY ✓'
+                            : 'SLAP TO READY!'}
+                      </span>
                     </button>
                   )}
                 </div>
@@ -1042,16 +1140,32 @@ export default function RoomPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
+                              if (addingBot) return;
+                              setAddingBot(true);
+                              let settled = false;
+                              const timer = window.setTimeout(() => {
+                                if (settled) return;
+                                settled = true;
+                                setAddingBot(false);
+                              }, 6000);
                               socket.emit('room:bot:add', (res) => {
+                                if (settled) return;
+                                settled = true;
+                                window.clearTimeout(timer);
+                                setAddingBot(false);
                                 if (!res?.ok && res?.error) setError(res.error);
-                              })
-                            }
-                            disabled={!socketConnected}
+                              });
+                            }}
+                            disabled={!socketConnected || addingBot}
                             className="arcade-btn-secondary text-xs px-3 py-1.5 inline-flex items-center gap-1.5 border-arcade-purple/50 hover:border-arcade-purple text-arcade-text"
                           >
-                            <Bot className="w-3.5 h-3.5 text-arcade-purple" />
-                            <span>+ Add Bot</span>
+                            {addingBot ? (
+                              <ArcadeSpinner size="sm" tone="current" decorative />
+                            ) : (
+                              <Bot className="w-3.5 h-3.5 text-arcade-purple" />
+                            )}
+                            <span>{addingBot ? 'Adding...' : '+ Add Bot'}</span>
                           </button>
                         </>
                       )}
@@ -1093,7 +1207,7 @@ export default function RoomPage() {
                               onClick={() => socket.emit('room:bot:remove', { botId: p.id })}
                               title={`Remove ${p.nickname}`}
                               aria-label={`Remove ${p.nickname}`}
-                              className="absolute top-2 right-2 p-1 rounded-full bg-white/5 hover:bg-red-500/20 text-arcade-text-muted hover:text-red-300 transition-colors"
+                              className="absolute top-1.5 right-1.5 w-8 h-8 rounded-full bg-white/5 hover:bg-red-500/20 text-arcade-text-muted hover:text-red-300 flex items-center justify-center transition-colors touch-manipulation"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
@@ -1109,7 +1223,7 @@ export default function RoomPage() {
                               {p.nickname}
                             </p>
                             <span
-                              className={`inline-block font-mono text-[10px] font-bold uppercase tracking-wider mt-0.5 ${p.isHost
+                              className={`inline-flex items-center justify-center gap-1 font-mono text-[0.6875rem] font-bold uppercase tracking-wider mt-0.5 ${p.isHost
                                 ? 'text-arcade-orange'
                                 : p.isBot
                                   ? 'text-arcade-purple'
@@ -1118,7 +1232,24 @@ export default function RoomPage() {
                                     : 'text-arcade-text-muted'
                                 }`}
                             >
-                              {p.isHost ? '👑 HOST' : p.isBot ? '🤖 BOT' : p.isReady ? '✓ READY' : 'WAITING'}
+                              {p.isHost ? (
+                                <>
+                                  <Crown className="w-3 h-3" aria-hidden="true" />
+                                  HOST
+                                </>
+                              ) : p.isBot ? (
+                                <>
+                                  <Bot className="w-3 h-3" aria-hidden="true" />
+                                  BOT
+                                </>
+                              ) : p.isReady ? (
+                                <>
+                                  <Check className="w-3 h-3" aria-hidden="true" />
+                                  READY
+                                </>
+                              ) : (
+                                'WAITING'
+                              )}
                             </span>
                           </div>
                         </motion.div>
@@ -1132,14 +1263,20 @@ export default function RoomPage() {
                   <button
                     type="button"
                     onClick={startGame}
-                    disabled={!socketConnected}
+                    disabled={!socketConnected || startingGame}
                     className="arcade-btn-primary w-full py-4 text-base sm:text-lg"
                   >
-                    <Play className="w-5 h-5" />
+                    {startingGame ? (
+                      <ArcadeSpinner size="sm" tone="current" decorative />
+                    ) : (
+                      <Play className="w-5 h-5" />
+                    )}
                     <span>
-                      {room.players.length < (selectedGameMeta?.minPlayers ?? 2)
-                        ? `NEED ${selectedGameMeta?.minPlayers ?? 2}+ PLAYERS TO START`
-                        : `START ${selectedGameMeta?.name.toUpperCase()}`}
+                      {startingGame
+                        ? 'STARTING...'
+                        : room.players.length < (selectedGameMeta?.minPlayers ?? 2)
+                          ? `NEED ${selectedGameMeta?.minPlayers ?? 2}+ PLAYERS TO START`
+                          : `START ${selectedGameMeta?.name.toUpperCase()}`}
                     </span>
                   </button>
                 )}
@@ -1446,19 +1583,26 @@ export default function RoomPage() {
                 )}
               </div>
             )}
+            </div>
           </div>
 
           {/* Zone 3: Sticky Right Sidebar (Full-Height Chat with Players Tab) */}
           <div
             className={`${isLudoPlaying
               ? 'min-w-0 flex-col gap-2.5 lg:h-full lg:min-h-0 lg:border-l lg:border-white/10 lg:pl-3'
-              : 'lg:col-span-4 min-w-0 flex-col gap-3 lg:sticky lg:top-4 lg:h-[calc(100vh-2.5rem)]'
+              : 'lg:col-span-4 min-w-0 flex-col gap-3 lg:sticky lg:top-4 lg:h-[calc(100dvh-2.5rem)]'
               } ${mobileTab === 'stage' ? 'hidden lg:flex' : 'flex'}`}
           >
             {/* Desktop Sidebar Switcher (Chat gets full height by default) */}
-            <div className="hidden lg:grid grid-cols-2 gap-1.5 p-1.5 rounded-card bg-arcade-bg-secondary border border-arcade-border shrink-0">
+            <div
+              role="tablist"
+              aria-label="Room sidebar"
+              className="hidden lg:grid grid-cols-2 gap-1.5 p-1.5 rounded-card bg-arcade-bg-secondary border border-arcade-border shrink-0"
+            >
               <button
                 type="button"
+                role="tab"
+                aria-selected={sidebarTab === 'chat'}
                 onClick={() => setSidebarTab('chat')}
                 className={`min-h-[38px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${sidebarTab === 'chat'
                   ? 'bg-arcade-orange text-arcade-bg shadow-sm'
@@ -1470,8 +1614,10 @@ export default function RoomPage() {
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={sidebarTab === 'players'}
                 onClick={() => setSidebarTab('players')}
-                className={`min-h-[38px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${sidebarTab === 'players'
+                className={`min-h-[38px] rounded-btn font-display font-bold text-xs flex items-center justify-center gap-1.5 transition-all tabular-nums ${sidebarTab === 'players'
                   ? 'bg-arcade-orange text-arcade-bg shadow-sm'
                   : 'text-arcade-text-secondary hover:text-arcade-text'
                   }`}

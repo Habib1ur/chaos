@@ -360,7 +360,7 @@ export function KingsGameView({
       {/* PHASE 2A: Live Shuffle Animation */}
       {state.phase === 'shuffling' && (
         <div className="text-center py-8 space-y-6">
-          <p className="text-xs font-extrabold uppercase tracking-widest text-arcade-purple animate-pulse">
+          <p className="text-xs font-extrabold uppercase tracking-widest text-arcade-purple motion-safe:animate-pulse">
             The Crown Is Shuffling Candidates...
           </p>
 
@@ -372,7 +372,7 @@ export function KingsGameView({
               transition={{ duration: 0.15 }}
               className="max-w-xs mx-auto p-6 rounded-card chaos-gradient text-white shadow-glow space-y-3"
             >
-              <Crown className="w-9 h-9 mx-auto animate-bounce" />
+              <Crown className="w-9 h-9 mx-auto motion-safe:animate-bounce" />
               <div className="flex justify-center">
                 <AvatarBadge avatarId={candidate.avatarId} size="lg" />
               </div>
@@ -668,7 +668,7 @@ export function KingsGameView({
                   <AvatarBadge avatarId={kingPlayer.avatarId} size="lg" />
                 </div>
               )}
-              <Lock className="w-8 h-8 text-arcade-purple mx-auto animate-pulse" />
+              <Lock className="w-8 h-8 text-arcade-purple mx-auto motion-safe:animate-pulse" />
               <h3 className="text-xl font-bold">
                 King {state.kingPlayerName} is writing secret decrees...
               </h3>

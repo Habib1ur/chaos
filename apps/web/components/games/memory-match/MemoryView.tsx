@@ -95,7 +95,7 @@ export function MemoryView({ room, state, playerId }: Props) {
 
       {/* 4x4 Memory Card Grid */}
       <div className="arcade-card p-3.5 sm:p-5 bg-[#0F0F14] border-white/10">
-        <div className={`grid gap-2 sm:gap-2.5 aspect-square mx-auto ${isSix ? 'grid-cols-6 max-w-[440px]' : 'grid-cols-4 max-w-[380px]'}`}>
+        <div className={`grid gap-2 sm:gap-2.5 aspect-square mx-auto touch-manipulation ${isSix ? 'grid-cols-6 max-w-[440px]' : 'grid-cols-4 max-w-[380px]'}`}>
           {state.cards.map((card) => {
             const ownerColor = card.matchedBy
               ? state.playerColors[card.matchedBy] ?? '#C5F36A'

@@ -2,9 +2,10 @@
 
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { Award, Lock, Radio, RefreshCw, Users } from 'lucide-react';
+import { Award, Crown, Drama, Flame, Lock, MessageSquare, Radio, RefreshCw, Search, Sparkles, Users } from 'lucide-react';
 import { GAME_CATALOG } from '@chaos/shared';
 import { apiFetch } from '@/lib/api';
+import { CardGridSkeleton } from '@/components/shared/ArcadeLoading';
 
 interface PublicRoomSummary {
   code: string;
@@ -17,12 +18,12 @@ interface PublicRoomSummary {
 }
 
 const ACHIEVEMENT_LIST = [
-  { icon: '👑', name: 'King of Chaos', desc: 'Be crowned the King in King’s Truth or Dare.' },
-  { icon: '💬', name: 'Truth Machine', desc: 'Complete 10 Truth prompts without skipping.' },
-  { icon: '🔥', name: 'Daredevil', desc: 'Complete 10 Dare challenges.' },
-  { icon: '🕵️', name: 'Master Detective', desc: 'Guess the author 5 times in Who Said That?' },
-  { icon: '🎭', name: 'Anonymous Legend', desc: 'Fool the entire room with an anonymous statement.' },
-  { icon: '🎉', name: 'Party Starter', desc: 'Host your first multiplayer CHAOS room.' },
+  { Icon: Crown, color: 'text-arcade-warning', name: 'King of Chaos', desc: 'Be crowned the King in King’s Truth or Dare.' },
+  { Icon: MessageSquare, color: 'text-arcade-purple', name: 'Truth Machine', desc: 'Complete 10 Truth prompts without skipping.' },
+  { Icon: Flame, color: 'text-arcade-orange', name: 'Daredevil', desc: 'Complete 10 Dare challenges.' },
+  { Icon: Search, color: 'text-arcade-lime', name: 'Master Detective', desc: 'Guess the author 5 times in Who Said That?' },
+  { Icon: Drama, color: 'text-arcade-purple', name: 'Anonymous Legend', desc: 'Fool the entire room with an anonymous statement.' },
+  { Icon: Sparkles, color: 'text-arcade-orange', name: 'Party Starter', desc: 'Host your first multiplayer CHAOS room.' },
 ];
 
 export default function LeaderboardPage() {
@@ -59,8 +60,11 @@ export default function LeaderboardPage() {
         </div>
 
         {isLoading ? (
-          <div className="arcade-card p-6 text-sm text-arcade-text-secondary">
-            Scanning for open rooms...
+          <div className="space-y-2">
+            <p className="sr-only" role="status">
+              Scanning for open rooms...
+            </p>
+            <CardGridSkeleton count={3} />
           </div>
         ) : isError ? (
           <div className="arcade-card p-6 text-center space-y-3 border border-arcade-error/40 bg-arcade-error/10">
@@ -103,7 +107,7 @@ export default function LeaderboardPage() {
                     Code: <span className="font-mono font-bold text-arcade-orange">{r.code}</span> ·{' '}
                     {GAME_CATALOG.find((g) => g.id === r.selectedGame)?.name ?? r.selectedGame}
                   </p>
-                  <p className="font-mono text-xs text-arcade-text-muted mt-1 inline-flex items-center gap-1">
+                  <p className="font-mono tabular-nums text-xs text-arcade-text-muted mt-1 inline-flex items-center gap-1">
                     <Users className="w-3.5 h-3.5 text-arcade-lime" />
                     {r.playerCount} / {r.maxPlayers} players
                   </p>
@@ -124,14 +128,14 @@ export default function LeaderboardPage() {
           <span>CHAOS Achievements</span>
         </h2>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {ACHIEVEMENT_LIST.map((a) => (
-            <div key={a.name} className="arcade-card p-5 flex items-start gap-3.5">
-              <div className="w-11 h-11 rounded-btn bg-arcade-surface-secondary border border-arcade-border flex items-center justify-center text-2xl shrink-0">
-                {a.icon}
+          {ACHIEVEMENT_LIST.map(({ Icon, color, name, desc }) => (
+            <div key={name} className="arcade-card p-5 flex items-start gap-3.5">
+              <div className="w-11 h-11 rounded-btn bg-arcade-surface-secondary border border-arcade-border flex items-center justify-center shrink-0">
+                <Icon className={`w-5 h-5 ${color}`} aria-hidden="true" />
               </div>
               <div>
-                <h3 className="font-display font-bold text-base text-arcade-text">{a.name}</h3>
-                <p className="text-xs text-arcade-text-secondary mt-1">{a.desc}</p>
+                <h3 className="font-display font-bold text-base text-arcade-text">{name}</h3>
+                <p className="text-xs text-arcade-text-secondary mt-1">{desc}</p>
               </div>
             </div>
           ))}

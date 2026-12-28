@@ -297,10 +297,11 @@ export function TruthDareView({
             required
             minLength={5}
             maxLength={280}
+            aria-label={`Write a custom ${subType} for the room`}
             value={subText}
             onChange={(e) => setSubText(e.target.value)}
             placeholder={`Write a ${subType} for the room...`}
-            className="w-full px-3.5 py-2.5 rounded-btn border border-arcade-border  bg-transparent"
+            className="w-full px-3.5 py-2.5 rounded-btn border border-arcade-border bg-transparent text-base sm:text-sm"
           />
           {subFeedback && <p className="text-xs font-semibold text-arcade-lime">{subFeedback}</p>}
           <button type="submit" className="arcade-btn-primary text-sm">

@@ -18,6 +18,46 @@ interface ResultsViewProps {
 export function ResultsView({ results, isHost, myPlayerId }: ResultsViewProps) {
   const socket = getChaosSocket();
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [pendingAction, setPendingAction] = useState<'play-again' | 'lobby' | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const handlePlayAgain = () => {
+    if (pendingAction) return;
+    setActionError(null);
+    setPendingAction('play-again');
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      setPendingAction(null);
+    }, 6000);
+    socket.emit('game:start', (res) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      setPendingAction(null);
+      if (res && !res.ok && res.error) setActionError(res.error);
+    });
+  };
+
+  const handleReturnLobby = () => {
+    if (pendingAction) return;
+    setActionError(null);
+    setPendingAction('lobby');
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      setPendingAction(null);
+    }, 6000);
+    socket.emit('game:return-lobby', (res) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      setPendingAction(null);
+      if (res && !res.ok && res.error) setActionError(res.error);
+    });
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -48,7 +88,7 @@ export function ResultsView({ results, isHost, myPlayerId }: ResultsViewProps) {
       <View style={styles.container}>
         <ArcadeCard accentBorder="rgba(197,243,106,0.35)" style={styles.heroCard}>
           <View style={styles.trophyCircle}>
-            <Text style={{ fontSize: 28 }}>🏆</Text>
+            <Ionicons name="trophy" size={28} color={colors.orange} />
           </View>
           <Text style={styles.kicker}>MATCH COMPLETE</Text>
           <Text style={styles.title}>{results.gameName} Podium</Text>
@@ -69,16 +109,19 @@ export function ResultsView({ results, isHost, myPlayerId }: ResultsViewProps) {
 
           {first && (
             <View style={[styles.podiumCard, styles.podiumFirst]}>
-              <Text style={styles.crownIcon}>👑</Text>
+              <Ionicons name="ribbon" size={20} color={colors.warning} style={{ marginBottom: -2 }} />
               <Text style={[styles.podiumRank, { color: colors.orange }]}>#1</Text>
               <AvatarBadge avatarId={first.avatarId} size="lg" />
               <Text style={[styles.podiumName, { fontSize: 15 }]} numberOfLines={1}>
                 {first.nickname}
               </Text>
               {first.badge ? (
-                <Text style={styles.podiumBadge} numberOfLines={1}>
-                  🏅 {first.badge}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                  <Ionicons name="medal" size={11} color={colors.purple} />
+                  <Text style={styles.podiumBadge} numberOfLines={1}>
+                    {first.badge}
+                  </Text>
+                </View>
               ) : null}
               <Text style={[styles.podiumPts, { color: colors.lime }]}>
                 {first.score} pts
@@ -113,7 +156,10 @@ export function ResultsView({ results, isHost, myPlayerId }: ResultsViewProps) {
                       {entry.nickname} {isMe ? '(You)' : ''}
                     </Text>
                     {entry.badge ? (
-                      <Text style={styles.badgeText}>🏅 {entry.badge}</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 }}>
+                        <Ionicons name="medal" size={11} color={colors.purple} />
+                        <Text style={[styles.badgeText, { marginTop: 0 }]}>{entry.badge}</Text>
+                      </View>
                     ) : null}
                   </View>
                   <Text style={styles.score}>{entry.score} pts</Text>
@@ -156,19 +202,27 @@ export function ResultsView({ results, isHost, myPlayerId }: ResultsViewProps) {
           />
         </View>
 
+        {actionError ? (
+          <Text style={styles.actionErrorText}>{actionError}</Text>
+        ) : null}
+
         {/* Host Next Match Controls */}
         {isHost ? (
           <View style={styles.btnRow}>
             <ArcadeButton
-              label="Play Again"
+              label={pendingAction === 'play-again' ? 'Starting…' : 'Play Again'}
+              loading={pendingAction === 'play-again'}
+              disabled={pendingAction !== null}
               style={{ flex: 1 }}
-              onPress={() => socket.emit('game:start')}
+              onPress={handlePlayAgain}
             />
             <ArcadeButton
-              label="Switch Game / Lobby"
+              label={pendingAction === 'lobby' ? 'Returning…' : 'Switch Game / Lobby'}
               variant="secondary"
+              loading={pendingAction === 'lobby'}
+              disabled={pendingAction !== null}
               style={{ flex: 1 }}
-              onPress={() => socket.emit('game:return-lobby')}
+              onPress={handleReturnLobby}
             />
           </View>
         ) : (
@@ -265,5 +319,6 @@ const styles = StyleSheet.create({
   highlightTitle: { color: colors.orange, fontWeight: '900', fontSize: 13 },
   highlightDesc: { color: colors.text, fontSize: 13, marginTop: 2 },
   btnRow: { flexDirection: 'row', gap: 10 },
+  actionErrorText: { color: colors.error, fontSize: 12.5, fontWeight: '800', textAlign: 'center' },
   waitNote: { color: colors.textSecondary, textAlign: 'center', fontSize: 13 },
 });

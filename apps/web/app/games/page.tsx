@@ -81,34 +81,43 @@ export default function GamesPage() {
         </div>
 
         <button type="button" onClick={surpriseMe} className="arcade-btn-secondary shrink-0">
-          <Dices className={`w-4 h-4 text-arcade-orange ${rolling ? 'animate-spin' : ''}`} />
+          <Dices className={`w-4 h-4 text-arcade-orange ${rolling ? 'motion-safe:animate-spin' : ''}`} />
           <span>{rolling ? 'Rolling...' : 'Surprise Me'}</span>
         </button>
       </div>
 
       {/* Search & Category Tabs */}
       <div className="space-y-3">
-        <div className="relative">
-          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-arcade-text-muted" />
+        <search className="block relative">
+          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-arcade-text-muted pointer-events-none" />
           <label htmlFor="game-search" className="sr-only">
             Search games
           </label>
           <input
             id="game-search"
             name="gameSearch"
-            type="text"
+            type="search"
+            enterKeyHint="search"
+            autoCorrect="off"
+            spellCheck={false}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search games by title or vibe..."
-            className="arcade-input w-full pl-10"
+            className="arcade-input w-full pl-10 text-base sm:text-sm"
           />
-        </div>
+        </search>
 
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <div
+          role="tablist"
+          aria-label="Game categories"
+          className="flex items-center gap-2 overflow-x-auto scroll-strip-fade pb-1"
+        >
           {CATEGORY_TABS.map((tab) => (
             <button
               key={tab.id}
               type="button"
+              role="tab"
+              aria-selected={category === tab.id}
               onClick={() => setCategory(tab.id)}
               className={`px-3.5 py-2 min-h-[40px] rounded-btn font-mono text-xs font-bold tracking-wider whitespace-nowrap transition-colors ${
                 category === tab.id
@@ -137,16 +146,16 @@ export default function GamesPage() {
             return (
               <div
                 key={game.id}
-                className="arcade-card arcade-card-interactive [container-type:inline-size] aspect-[4/4.35] sm:aspect-square flex flex-col justify-between text-left overflow-hidden relative group"
+                className="arcade-card arcade-card-interactive [container-type:inline-size] flex flex-col justify-between text-left overflow-hidden relative group"
               >
-                <div className="relative h-[52%] w-full overflow-hidden shrink-0">
+                <div className="relative aspect-[16/10] w-full overflow-hidden shrink-0">
                   <button
                     type="button"
                     onClick={() => setSelectedGame(game)}
                     aria-label={`Preview ${game.name}`}
                     className="block w-full h-full cursor-pointer text-left"
                   >
-                    <GameArtwork gameId={game.id} />
+                    <GameArtwork gameId={game.id} compact />
                   </button>
                   <button
                     type="button"
@@ -157,7 +166,7 @@ export default function GamesPage() {
                         ? `Remove ${game.name} from favorites`
                         : `Add ${game.name} to favorites`
                     }
-                    className="absolute top-2 right-2 w-9 h-9 rounded-full bg-black/55 backdrop-blur-sm border border-white/15 flex items-center justify-center hover:bg-black/80 transition-colors"
+                    className="absolute top-2 right-2 w-10 h-10 rounded-full bg-black/55 backdrop-blur-sm border border-white/15 flex items-center justify-center hover:bg-black/80 transition-colors touch-manipulation"
                   >
                     <Heart
                       className={`w-3.5 h-3.5 ${
@@ -167,7 +176,7 @@ export default function GamesPage() {
                   </button>
                 </div>
 
-                <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between gap-1 min-h-0">
+                <div className="p-3 flex-1 flex flex-col justify-between gap-2 min-h-0">
                   <button
                     type="button"
                     onClick={() => setSelectedGame(game)}
@@ -176,14 +185,14 @@ export default function GamesPage() {
                     <h2 className="font-display font-bold text-sm sm:text-[15px] text-arcade-text truncate group-hover:text-arcade-orange transition-colors leading-tight">
                       {game.name}
                     </h2>
-                    <p className="text-[11px] text-arcade-text-secondary truncate mt-0.5 leading-tight">
+                    <p className="text-xs text-arcade-text-secondary truncate mt-0.5 leading-tight">
                       {game.tagline}
                     </p>
                   </button>
 
-                  <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-arcade-divider shrink-0">
-                    <div className="flex items-center gap-1 font-mono text-[10px] text-arcade-text-muted shrink-0">
-                      <Users className="w-3 h-3" />
+                  <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-arcade-divider shrink-0">
+                    <div className="flex items-center gap-1 font-mono text-xs tabular-nums text-arcade-text-muted shrink-0">
+                      <Users className="w-3.5 h-3.5" />
                       <span>
                         {game.minPlayers}–{game.maxPlayers}
                       </span>
@@ -218,7 +227,7 @@ export default function GamesPage() {
                 type="button"
                 onClick={() => setSelectedGame(null)}
                 aria-label="Close game details"
-                className="absolute top-3 right-3 w-9 h-9 rounded-btn bg-black/60 text-arcade-text flex items-center justify-center hover:bg-black/80"
+                className="absolute top-3 right-3 w-10 h-10 rounded-btn bg-black/60 text-arcade-text flex items-center justify-center hover:bg-black/80 touch-manipulation"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -229,7 +238,7 @@ export default function GamesPage() {
                 <span className="font-mono text-xs font-bold uppercase px-2.5 py-1 rounded bg-arcade-purple/15 text-arcade-purple">
                   {selectedGame.badge ?? 'Party Game'}
                 </span>
-                <span className="font-mono text-xs text-arcade-text-secondary">
+                <span className="font-mono text-xs tabular-nums text-arcade-text-secondary">
                   {selectedGame.minPlayers}–{selectedGame.maxPlayers} players ·{' '}
                   {selectedGame.estimatedMinutes}
                 </span>

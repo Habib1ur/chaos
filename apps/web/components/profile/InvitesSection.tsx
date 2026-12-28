@@ -8,6 +8,7 @@ import { apiFetch } from '@/lib/api';
 import { getChaosSocket } from '@/lib/socket';
 import { useChaosStore } from '@/stores/useChaosStore';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
+import { ArcadeSpinner, ListRowsSkeleton } from '@/components/shared/ArcadeLoading';
 
 export function InvitesSection({ onCountChange }: { onCountChange?: (count: number) => void }) {
   const router = useRouter();
@@ -134,7 +135,7 @@ export function InvitesSection({ onCountChange }: { onCountChange?: (count: numb
           }}
           className="arcade-btn-secondary text-xs px-3 py-1.5 inline-flex items-center gap-1.5"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`} />
           <span>Refresh</span>
         </button>
       </div>
@@ -146,7 +147,9 @@ export function InvitesSection({ onCountChange }: { onCountChange?: (count: numb
       )}
 
       {loading && invites.length === 0 ? (
-        <p className="text-sm text-arcade-text-muted text-center py-6">Checking invites...</p>
+        <div role="status" aria-label="Checking invites">
+          <ListRowsSkeleton count={2} />
+        </div>
       ) : invites.length === 0 ? (
         <p className="text-sm text-arcade-text-secondary text-center py-6">
           No active room invites right now. When a friend invites you to a room, it will appear here!
@@ -177,7 +180,11 @@ export function InvitesSection({ onCountChange }: { onCountChange?: (count: numb
                   disabled={joiningId === inv.id}
                   className="arcade-btn-primary text-xs px-3.5 py-2 inline-flex items-center gap-1.5"
                 >
-                  <Gamepad2 className="w-3.5 h-3.5" />
+                  {joiningId === inv.id ? (
+                    <ArcadeSpinner size="sm" tone="current" decorative />
+                  ) : (
+                    <Gamepad2 className="w-3.5 h-3.5" />
+                  )}
                   <span>{joiningId === inv.id ? 'Joining...' : 'Join Room'}</span>
                 </button>
                 <button

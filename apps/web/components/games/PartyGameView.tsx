@@ -99,10 +99,11 @@ export function PartyGameView({
                     type="text"
                     required
                     minLength={3}
+                    aria-label={`Statement ${item.idx + 1} ${lieIdx === item.idx ? '(lie)' : '(truth)'}`}
                     value={item.val}
                     onChange={(e) => item.set(e.target.value)}
                     placeholder={`Statement #${item.idx + 1} ${lieIdx === item.idx ? '(LIE)' : '(TRUTH)'}`}
-                    className="flex-1 px-3.5 py-2.5 rounded-btn border border-arcade-border  bg-transparent"
+                    className="flex-1 px-3.5 py-2.5 rounded-btn border border-arcade-border bg-transparent text-base sm:text-sm"
                   />
                 </div>
               ))}
@@ -154,10 +155,11 @@ export function PartyGameView({
               <input
                 type="text"
                 required
+                aria-label="Poll question"
                 value={pollQ}
                 onChange={(e) => setPollQ(e.target.value)}
                 placeholder="Ask a question..."
-                className="w-full px-3.5 py-2.5 rounded-btn border border-arcade-border  bg-transparent"
+                className="w-full px-3.5 py-2.5 rounded-btn border border-arcade-border bg-transparent text-base sm:text-sm"
               />
               <textarea
                 rows={3}

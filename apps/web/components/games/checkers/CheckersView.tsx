@@ -72,7 +72,7 @@ export function CheckersView({
       </div>
 
       <div className="arcade-card p-2 sm:p-3 bg-[#0F0F14]">
-        <div className="grid grid-cols-8 aspect-square w-full rounded-xl overflow-hidden border border-white/15">
+        <div className="grid grid-cols-8 aspect-square w-full rounded-xl overflow-hidden border border-white/15 touch-manipulation">
           {indices.map((sq) => {
             const r = Math.floor(sq / 8);
             const c = sq % 8;

@@ -49,6 +49,7 @@ export default function CreateRoomScreen() {
   const [anonymousMode, setAnonymousMode] = useState<'classic' | 'spotlight'>('classic');
   const [anonymousMessagesPerPlayer, setAnonymousMessagesPerPlayer] = useState(2);
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,6 +88,13 @@ export default function CreateRoomScreen() {
 
     setLoading(true);
     const socket = getChaosSocket();
+    let settled = false;
+    const timeoutId = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      setLoading(false);
+      setError('Server is taking too long to respond. Please check your connection and try again.');
+    }, 12_000);
     socket.emit(
       'room:create',
       {
@@ -104,6 +112,9 @@ export default function CreateRoomScreen() {
         categories: ['funny', 'lighthearted', 'friendship', 'creative'],
       },
       (res) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeoutId);
         setLoading(false);
         if (!res.ok || !res.data) {
           triggerHaptic('error');
@@ -349,14 +360,25 @@ export default function CreateRoomScreen() {
                   </View>
 
                   <Text style={styles.label}>ROOM PASSWORD (OPTIONAL)</Text>
-                  <TextInput
-                    value={password}
-                    onChangeText={setPassword}
-                    placeholder="Leave blank for no password"
-                    placeholderTextColor={colors.textMuted}
-                    secureTextEntry
-                    style={styles.input}
-                  />
+                  <View style={{ position: 'relative' }}>
+                    <TextInput
+                      value={password}
+                      onChangeText={setPassword}
+                      placeholder="Leave blank for no password"
+                      placeholderTextColor={colors.textMuted}
+                      secureTextEntry={!showPassword}
+                      returnKeyType="done"
+                      style={[styles.input, { paddingRight: 48 }]}
+                    />
+                    <Pressable
+                      onPress={() => setShowPassword((v) => !v)}
+                      accessibilityRole="button"
+                      accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                      style={{ position: 'absolute', right: 4, top: 4, bottom: 4, width: 40, alignItems: 'center', justifyContent: 'center' }}
+                    >
+                      <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.textMuted} />
+                    </Pressable>
+                  </View>
                 </View>
               )}
             </View>
@@ -367,6 +389,7 @@ export default function CreateRoomScreen() {
               label={loading ? 'Creating Room…' : 'CREATE CHAOS ROOM'}
               size="lg"
               fullWidth
+              loading={loading}
               icon={<Ionicons name="sparkles" size={18} color="#101014" />}
               onPress={handleCreate}
             />

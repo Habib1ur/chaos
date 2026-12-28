@@ -1,0 +1,13 @@
+import { CardGridSkeleton } from '@/components/shared/ArcadeLoading';
+
+export default function Loading() {
+  return (
+    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-10 space-y-6">
+      <div className="space-y-2 arcade-skeleton">
+        <div className="arcade-skeleton-block h-3 w-28 rounded-full" />
+        <div className="arcade-skeleton-block h-9 w-72 max-w-full" />
+      </div>
+      <CardGridSkeleton count={6} />
+    </div>
+  );
+}

@@ -36,9 +36,9 @@ export function CountdownTimer({
     <div className="space-y-1.5 w-full">
       <div className="flex items-center justify-between text-xs font-mono font-bold">
         <span
-          className={`inline-flex items-center gap-1.5 ${
+          className={`inline-flex items-center gap-1.5 tabular-nums ${
             isCritical
-              ? 'text-arcade-error animate-pulse'
+              ? 'text-arcade-error motion-safe:animate-pulse'
               : isUrgent
                 ? 'text-arcade-warning'
                 : 'text-arcade-text-secondary'

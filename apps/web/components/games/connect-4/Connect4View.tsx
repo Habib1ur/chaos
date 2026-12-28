@@ -75,7 +75,7 @@ export function Connect4View({
       </div>
 
       <div className="arcade-card p-3 sm:p-4 bg-[#101320] border-white/10">
-        <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+        <div className="grid grid-cols-7 gap-1.5 sm:gap-2 touch-manipulation">
           {state.board.map((cell, idx) => {
             const col = idx % state.cols;
             const isWin = winSet.has(idx);
@@ -96,7 +96,7 @@ export function Connect4View({
                   <motion.span
                     initial={{ scale: 0.4, y: -24 }}
                     animate={{ scale: 1, y: 0 }}
-                    className={`w-[84%] h-[84%] rounded-full shadow-inner ${isWin ? 'ring-2 ring-white animate-pulse' : ''}`}
+                    className={`w-[84%] h-[84%] rounded-full shadow-inner ${isWin ? 'ring-2 ring-white motion-safe:animate-pulse' : ''}`}
                     style={{
                       backgroundColor: cell === 1 ? '#FF6548' : '#C5F36A',
                       boxShadow: `0 0 14px ${cell === 1 ? 'rgba(255,101,72,0.6)' : 'rgba(197,243,106,0.6)'}`,

@@ -1,9 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Gamepad2, Ticket } from 'lucide-react';
+import { ArrowRight, Ticket } from 'lucide-react';
+import { ArcadeSpinner } from '@/components/shared/ArcadeLoading';
 
 export function QuickRoomAccess() {
   const router = useRouter();
@@ -31,7 +31,7 @@ export function QuickRoomAccess() {
             <Ticket className="w-6 h-6" />
           </div>
           <div>
-            <p className="font-mono text-[11px] font-bold uppercase tracking-widest text-arcade-lime">
+            <p className="font-mono text-xs font-bold uppercase tracking-widest text-arcade-lime">
               Arcade Ticket Booth
             </p>
             <h2 className="font-display font-bold text-lg sm:text-xl text-arcade-text">
@@ -53,6 +53,7 @@ export function QuickRoomAccess() {
               autoCapitalize="characters"
               autoCorrect="off"
               spellCheck={false}
+              enterKeyHint="go"
               value={code}
               onChange={(e) => {
                 setError(null);
@@ -63,13 +64,10 @@ export function QuickRoomAccess() {
             />
           </div>
           <button type="submit" disabled={loading} className="arcade-btn-secondary shrink-0">
+            {loading && <ArcadeSpinner size="sm" tone="current" decorative />}
             <span>{loading ? 'Entering...' : 'Join Game'}</span>
-            <ArrowRight className="w-4 h-4 text-arcade-lime" />
+            {!loading && <ArrowRight className="w-4 h-4 text-arcade-lime" />}
           </button>
-          <Link href="/room/create" className="arcade-btn-primary shrink-0">
-            <Gamepad2 className="w-4 h-4" />
-            <span>Host New</span>
-          </Link>
         </form>
       </div>
       {error && (

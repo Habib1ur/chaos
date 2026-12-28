@@ -2,12 +2,13 @@
 
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { DoorOpen, Shuffle } from 'lucide-react';
+import { DoorOpen, Eye, EyeOff, Shuffle } from 'lucide-react';
 import { AVATAR_PRESETS } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
 import { useChaosStore } from '@/stores/useChaosStore';
 import { AvatarPickerButton } from '@/components/shared/AvatarPickerButton';
 import { AppDeepLinkLauncher } from '@/components/shared/AppDeepLinkLauncher';
+import { ArcadeSpinner, FormCardSkeleton } from '@/components/shared/ArcadeLoading';
 
 function JoinRoomForm() {
   const router = useRouter();
@@ -20,8 +21,10 @@ function JoinRoomForm() {
   const [nickname, setNickname] = useState('');
   const [avatarId, setAvatarId] = useState<string>('ghost');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [autoJoining, setAutoJoining] = useState(false);
   const autoJoinedRef = useRef(false);
 
   useEffect(() => {
@@ -42,6 +45,7 @@ function JoinRoomForm() {
     if (inviteCode.length >= 4 && profileName.length >= 2 && !autoJoinedRef.current) {
       autoJoinedRef.current = true;
       setLoading(true);
+      setAutoJoining(true);
       const socket = getChaosSocket();
       socket.emit(
         'room:join',
@@ -53,6 +57,7 @@ function JoinRoomForm() {
         (res) => {
           setLoading(false);
           if (!res.ok || !res.data) {
+            setAutoJoining(false);
             setError(res.error || "Couldn't auto-join. Check code or enter password.");
             return;
           }
@@ -104,6 +109,23 @@ function JoinRoomForm() {
       }
     );
   };
+
+  if (autoJoining) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-16 text-center">
+        {inviteCode.length >= 4 && <AppDeepLinkLauncher code={inviteCode} />}
+        <div className="arcade-card p-8 flex flex-col items-center gap-3" role="status">
+          <ArcadeSpinner size="lg" decorative />
+          <h1 className="font-display text-xl font-bold text-arcade-text">
+            Joining Room {inviteCode}...
+          </h1>
+          <p className="text-sm text-arcade-text-secondary">
+            Taking you straight into the lobby.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
@@ -165,6 +187,7 @@ function JoinRoomForm() {
               autoCapitalize="characters"
               autoCorrect="off"
               spellCheck={false}
+              enterKeyHint="go"
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
               placeholder="X7K9P2"
@@ -176,16 +199,28 @@ function JoinRoomForm() {
             <label htmlFor="join-password" className="block text-sm font-semibold mb-1.5">
               Password <span className="text-arcade-text-muted font-normal">(if required)</span>
             </label>
-            <input
-              id="join-password"
-              name="roomPassword"
-              type="password"
-              autoComplete="off"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Optional"
-              className="arcade-input w-full"
-            />
+            <div className="relative">
+              <input
+                id="join-password"
+                name="roomPassword"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="off"
+                enterKeyHint="done"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Optional"
+                className="arcade-input w-full pr-11"
+              />
+              <button
+                type="button"
+                aria-pressed={showPassword}
+                aria-label={showPassword ? 'Hide room password' : 'Show room password'}
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-arcade-text-muted hover:text-arcade-text"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
 
           {error && (
@@ -195,7 +230,11 @@ function JoinRoomForm() {
           )}
 
           <button type="submit" disabled={loading} className="arcade-btn-primary w-full py-3.5">
-            <DoorOpen className="w-5 h-5" />
+            {loading ? (
+              <ArcadeSpinner size="sm" tone="current" decorative />
+            ) : (
+              <DoorOpen className="w-5 h-5" />
+            )}
             <span>{loading ? 'Joining...' : 'Join Room'}</span>
           </button>
         </form>
@@ -206,7 +245,7 @@ function JoinRoomForm() {
 
 export default function JoinRoomPage() {
   return (
-    <Suspense fallback={<div className="max-w-md mx-auto p-8 text-arcade-text-secondary">Loading...</div>}>
+    <Suspense fallback={<FormCardSkeleton fields={3} />}>
       <JoinRoomForm />
     </Suspense>
   );

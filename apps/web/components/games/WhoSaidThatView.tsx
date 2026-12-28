@@ -139,7 +139,7 @@ export function WhoSaidThatView({
       {/* PHASE 0: Spotlight Random Assignment Animation */}
       {state.phase === 'selecting-spotlight' && (
         <div className="text-center py-8 space-y-6">
-          <p className="text-xs font-extrabold uppercase tracking-widest text-arcade-lime animate-pulse">
+          <p className="text-xs font-extrabold uppercase tracking-widest text-arcade-lime motion-safe:animate-pulse">
             Randomly Selecting the Spotlight Player...
           </p>
 
@@ -151,7 +151,7 @@ export function WhoSaidThatView({
               transition={{ duration: 0.15 }}
               className="max-w-xs mx-auto p-6 rounded-card chaos-gradient text-white shadow-glow space-y-3"
             >
-              <Sparkles className="w-8 h-8 mx-auto animate-spin" />
+              <Sparkles className="w-8 h-8 mx-auto motion-safe:animate-spin" />
               <div className="flex justify-center">
                 <AvatarBadge avatarId={candidate.avatarId} size="lg" />
               </div>
@@ -208,7 +208,7 @@ export function WhoSaidThatView({
 
           {isSpotlightPlayer ? (
             <div className="text-center py-8 space-y-2 bg-arcade-bg-secondary  rounded-card p-6">
-              <Sparkles className="w-8 h-8 text-arcade-lime mx-auto animate-pulse" />
+              <Sparkles className="w-8 h-8 text-arcade-lime mx-auto motion-safe:animate-pulse" />
               <h3 className="text-lg font-bold">You are in the Spotlight!</h3>
               <p className="text-sm text-arcade-text-secondary max-w-md mx-auto">
                 Other players are writing anonymous messages for you. Once they finish, you&apos;ll

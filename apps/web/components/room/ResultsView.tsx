@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, Crown, Receipt, RotateCcw, Share2, Trophy } from 'lucide-react';
+import { Award, Check, Crown, Receipt, RotateCcw, Share2, Trophy } from 'lucide-react';
 import type { GameResultSummary } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
 import { chaosSound } from '@/lib/sound';
 import { AvatarBadge } from '../shared/AvatarBadge';
+import { ArcadeSpinner } from '../shared/ArcadeLoading';
 import { ChaosReceiptModal } from './ChaosReceiptModal';
 
 export function ResultsView({
@@ -18,6 +19,50 @@ export function ResultsView({
   const socket = getChaosSocket();
   const [shared, setShared] = useState(false);
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [pendingAction, setPendingAction] = useState<'play-again' | 'lobby' | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const handlePlayAgain = () => {
+    if (pendingAction) return;
+    setActionError(null);
+    setPendingAction('play-again');
+    let settled = false;
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      setPendingAction(null);
+    }, 6000);
+    socket.emit('game:start', (res) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      setPendingAction(null);
+      if (!res?.ok && res?.error) {
+        setActionError(res.error);
+      }
+    });
+  };
+
+  const handleReturnLobby = () => {
+    if (pendingAction) return;
+    setActionError(null);
+    setPendingAction('lobby');
+    let settled = false;
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      setPendingAction(null);
+    }, 6000);
+    socket.emit('game:return-lobby', (res) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      setPendingAction(null);
+      if (!res?.ok && res?.error) {
+        setActionError(res.error);
+      }
+    });
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -57,7 +102,7 @@ export function ResultsView({
         <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-arcade-orange to-arcade-purple text-arcade-bg mx-auto flex items-center justify-center shadow-glow">
           <Trophy className="w-7 h-7" />
         </div>
-        <span className="inline-block font-mono text-[11px] font-bold uppercase tracking-widest text-arcade-lime">
+        <span className="inline-block font-mono text-xs font-bold uppercase tracking-widest text-arcade-lime">
           Match Complete
         </span>
         <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-arcade-text">
@@ -92,7 +137,7 @@ export function ResultsView({
                 }`}
               >
                 <span
-                  className={`font-mono text-xs font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-btn inline-flex items-center gap-1 ${
+                  className={`arcade-pill font-mono text-xs tabular-nums font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-btn inline-flex items-center gap-1 ${
                     isFirst
                       ? 'bg-arcade-orange text-arcade-bg'
                       : isSecond
@@ -111,13 +156,14 @@ export function ResultsView({
                     {r.nickname}
                   </p>
                   {r.badge && (
-                    <p className="text-[11px] font-semibold text-arcade-lime truncate">
-                      🏅 {r.badge}
+                    <p className="text-xs font-semibold text-arcade-lime inline-flex items-center justify-center gap-1 max-w-full">
+                      <Award className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{r.badge}</span>
                     </p>
                   )}
                 </div>
 
-                <span className="font-mono font-extrabold text-lg text-arcade-text">
+                <span className="font-mono tabular-nums font-extrabold text-lg text-arcade-text">
                   {r.score} <span className="text-xs text-arcade-text-muted">pts</span>
                 </span>
               </div>
@@ -135,25 +181,32 @@ export function ResultsView({
               className="p-3 rounded-btn border border-arcade-border bg-arcade-bg-secondary flex items-center justify-between gap-3"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <span className="font-mono font-extrabold text-sm w-6 text-center text-arcade-text-muted">
+                <span className="font-mono tabular-nums font-extrabold text-sm w-6 text-center text-arcade-text-muted">
                   #{r.rank}
                 </span>
                 <AvatarBadge avatarId={r.avatarId} size="sm" />
                 <div className="min-w-0">
                   <p className="font-bold text-sm text-arcade-text truncate">{r.nickname}</p>
                   {r.badge && (
-                    <span className="text-xs font-semibold text-arcade-purple">
-                      🏅 {r.badge}
+                    <span className="text-xs font-semibold text-arcade-purple inline-flex items-center gap-1">
+                      <Award className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>{r.badge}</span>
                     </span>
                   )}
                 </div>
               </div>
-              <span className="font-mono font-extrabold text-sm text-arcade-text-secondary shrink-0">
+              <span className="font-mono tabular-nums font-extrabold text-sm text-arcade-text-secondary shrink-0">
                 {r.score} pts
               </span>
             </div>
           ))}
         </div>
+      )}
+
+      {actionError && (
+        <p className="text-xs font-semibold text-arcade-error bg-arcade-error/15 border border-arcade-error/35 px-3 py-2 rounded-btn" role="alert">
+          {actionError}
+        </p>
       )}
 
       <div className="flex flex-col sm:flex-row flex-wrap gap-3 pt-2 border-t border-arcade-divider">
@@ -175,18 +228,27 @@ export function ResultsView({
           <>
             <button
               type="button"
-              onClick={() => socket.emit('game:start')}
+              disabled={pendingAction !== null}
+              onClick={handlePlayAgain}
               className="arcade-btn-primary flex-1"
             >
-              <RotateCcw className="w-4 h-4" />
-              <span>Play Again</span>
+              {pendingAction === 'play-again' ? (
+                <ArcadeSpinner size="sm" tone="current" decorative />
+              ) : (
+                <RotateCcw className="w-4 h-4" />
+              )}
+              <span>{pendingAction === 'play-again' ? 'Starting...' : 'Play Again'}</span>
             </button>
             <button
               type="button"
-              onClick={() => socket.emit('game:return-lobby')}
+              disabled={pendingAction !== null}
+              onClick={handleReturnLobby}
               className="arcade-btn-secondary flex-1"
             >
-              <span>Switch Game / Lobby</span>
+              {pendingAction === 'lobby' && (
+                <ArcadeSpinner size="sm" tone="current" decorative />
+              )}
+              <span>{pendingAction === 'lobby' ? 'Returning...' : 'Switch Game / Lobby'}</span>
             </button>
           </>
         ) : (

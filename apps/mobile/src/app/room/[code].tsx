@@ -130,6 +130,10 @@ export default function RoomScreen() {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [launchSplash, setLaunchSplash] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
+  const [startingGame, setStartingGame] = useState(false);
+  const [addingBot, setAddingBot] = useState(false);
+  const [togglingReady, setTogglingReady] = useState(false);
+  const [leavingRoom, setLeavingRoom] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [avatarBubbles, setAvatarBubbles] = useState<
     Record<string, { id: string; text: string }>
@@ -468,19 +472,23 @@ export default function RoomScreen() {
           style: 'destructive',
           onPress: () => {
             triggerHaptic('light');
+            setLeavingRoom(true);
             if (code) {
               void removeStoredItem(roomSessionKey(code));
             }
-            socket.emit('room:leave', () => {
+            let finished = false;
+            const done = () => {
+              if (finished) return;
+              finished = true;
+              setLeavingRoom(false);
               clearRoom();
               router.replace('/(tabs)');
+            };
+            const timer = setTimeout(done, 1500);
+            socket.emit('room:leave', () => {
+              clearTimeout(timer);
+              done();
             });
-            setTimeout(() => {
-              if (useChaosStore.getState().room) {
-                clearRoom();
-                router.replace('/(tabs)');
-              }
-            }, 550);
           },
         },
       ],
@@ -496,9 +504,32 @@ export default function RoomScreen() {
     return () => sub.remove();
   }, [handleLeaveRoom]);
 
+  useEffect(() => {
+    if (room?.status === 'playing') {
+      setStartingGame(false);
+    }
+  }, [room?.status]);
+
+  const currentPlayerReady = room?.players.find((p) => p.id === playerId)?.isReady;
+  useEffect(() => {
+    setTogglingReady(false);
+  }, [currentPlayerReady]);
+
   const handleStartGame = () => {
+    if (startingGame) return;
     setBannerError(null);
+    setStartingGame(true);
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      setStartingGame(false);
+    }, 6000);
     socket.emit('game:start', (res) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      setStartingGame(false);
       if (res && !res.ok && res.error) {
         triggerHaptic('error');
         setBannerError(res.error);
@@ -788,8 +819,12 @@ export default function RoomScreen() {
           </Pressable>
         )}
 
-        <Pressable style={styles.leaveBtn} onPress={handleLeaveRoom}>
-          <Ionicons name="exit-outline" size={18} color={colors.error} />
+        <Pressable style={styles.leaveBtn} disabled={leavingRoom} onPress={handleLeaveRoom}>
+          {leavingRoom ? (
+            <ActivityIndicator size="small" color={colors.error} />
+          ) : (
+            <Ionicons name="exit-outline" size={18} color={colors.error} />
+          )}
         </Pressable>
       </View>
 
@@ -909,22 +944,48 @@ export default function RoomScreen() {
 
                     <View style={styles.lobbyActions}>
                       <ArcadeButton
-                        label={me?.isReady ? '✓ Ready!' : 'Tap When Ready'}
+                        label={
+                          togglingReady
+                            ? 'Updating…'
+                            : me?.isReady
+                              ? '✓ Ready!'
+                              : 'Tap When Ready'
+                        }
                         variant={me?.isReady ? 'lime' : 'secondary'}
                         size="sm"
+                        loading={togglingReady}
                         style={{ flex: 1 }}
-                        onPress={() =>
-                          socket.emit('room:ready', { isReady: !me?.isReady })
-                        }
+                        onPress={() => {
+                          setTogglingReady(true);
+                          const timer = setTimeout(() => setTogglingReady(false), 1500);
+                          socket.emit('room:ready', { isReady: !me?.isReady }, () => {
+                            clearTimeout(timer);
+                            setTogglingReady(false);
+                          });
+                        }}
                       />
 
                       {isHost && (
                         <ArcadeButton
-                          label="🤖 + AI Bot"
+                          label={addingBot ? 'Adding…' : '+ AI Bot'}
                           variant="purple"
                           size="sm"
+                          loading={addingBot}
+                          icon={<Ionicons name="hardware-chip-outline" size={15} color="#101014" />}
                           onPress={() => {
+                            if (addingBot) return;
+                            setAddingBot(true);
+                            let settled = false;
+                            const timer = setTimeout(() => {
+                              if (settled) return;
+                              settled = true;
+                              setAddingBot(false);
+                            }, 6000);
                             socket.emit('room:bot:add', (res) => {
+                              if (settled) return;
+                              settled = true;
+                              clearTimeout(timer);
+                              setAddingBot(false);
                               if (res && !res.ok && res.error) {
                                 setBannerError(res.error);
                               }
@@ -940,10 +1001,18 @@ export default function RoomScreen() {
                         const needMore = room.players.length < minP;
                         return (
                           <ArcadeButton
-                            label={needMore ? `NEED ${minP}+ PLAYERS TO START` : '▶ START MATCH'}
+                            label={
+                              startingGame
+                                ? 'STARTING…'
+                                : needMore
+                                  ? `NEED ${minP}+ PLAYERS TO START`
+                                  : 'START MATCH'
+                            }
                             size="lg"
                             fullWidth
+                            loading={startingGame}
                             disabled={needMore}
+                            icon={needMore ? undefined : <Ionicons name="play" size={18} color="#101014" />}
                             onPress={handleStartGame}
                           />
                         );

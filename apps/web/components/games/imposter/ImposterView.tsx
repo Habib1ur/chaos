@@ -243,20 +243,13 @@ export function ImposterView({
             </div>
 
             {privateState ? (
-              <motion.div
+              <motion.button
+                type="button"
                 initial={{ opacity: 0, rotateX: -18, scale: 0.94 }}
                 animate={{ opacity: 1, rotateX: 0, scale: 1 }}
                 transition={{ type: 'spring', stiffness: 250, damping: 20 }}
                 onClick={() => setRoleRevealed((v) => !v)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setRoleRevealed((v) => !v);
-                  }
-                }}
-                className={`max-w-md mx-auto p-6 sm:p-8 rounded-card border-2 cursor-pointer select-none transition-all space-y-3 ${
+                className={`w-full max-w-md mx-auto block text-center p-6 sm:p-8 rounded-card border-2 cursor-pointer transition-all space-y-3 touch-manipulation ${
                   !roleRevealed
                     ? 'border-arcade-purple/60 bg-arcade-bg-secondary hover:border-arcade-purple'
                     : privateState.role === 'imposter'
@@ -303,7 +296,7 @@ export function ImposterView({
                     </p>
                   </>
                 )}
-              </motion.div>
+              </motion.button>
             ) : (
               <p className="text-sm text-arcade-text-muted">Loading your secret assignment...</p>
             )}
@@ -378,7 +371,7 @@ export function ImposterView({
                 <div className="p-4 sm:p-5 rounded-card bg-arcade-lime/15 border-2 border-arcade-lime space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-display font-bold text-base sm:text-lg text-arcade-text flex items-center gap-2">
-                      <Mic className="w-5 h-5 text-arcade-lime animate-pulse" />
+                      <Mic className="w-5 h-5 text-arcade-lime motion-safe:animate-pulse" />
                       <span>Your Turn! Speak Your Clue Out Loud</span>
                     </span>
                     <span className="font-mono text-[11px] font-bold text-arcade-lime uppercase">
@@ -458,6 +451,8 @@ export function ImposterView({
                   <input
                     type="text"
                     maxLength={48}
+                    aria-label="Your clue"
+                    enterKeyHint="send"
                     value={clueText}
                     onChange={(e) => setClueText(e.target.value)}
                     placeholder="One word or short phrase..."
@@ -671,6 +666,8 @@ export function ImposterView({
                   <input
                     type="text"
                     maxLength={40}
+                    aria-label="Final secret word guess"
+                    enterKeyHint="send"
                     value={finalGuessText}
                     onChange={(e) => setFinalGuessText(e.target.value)}
                     placeholder="Type the secret word..."

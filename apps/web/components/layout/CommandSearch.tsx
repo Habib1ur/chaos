@@ -81,7 +81,7 @@ export function CommandSearch() {
       >
         <Search className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
         <span className="hidden lg:inline">Search games...</span>
-        <kbd className="hidden lg:inline px-1.5 py-0.5 rounded bg-arcade-bg border border-arcade-border text-[10px] font-mono text-arcade-text-muted">
+        <kbd className="hidden lg:inline px-1.5 py-0.5 rounded bg-arcade-bg border border-arcade-border text-[0.6875rem] font-mono text-arcade-text-muted">
           ⌘K
         </kbd>
       </button>
@@ -93,17 +93,20 @@ export function CommandSearch() {
         align="top"
         contentClassName="arcade-card max-w-lg w-full overflow-hidden"
       >
-        <div className="flex items-center gap-2.5 px-4 py-3 border-b border-arcade-border">
+        <search className="flex items-center gap-2.5 px-4 py-3 border-b border-arcade-border">
           <Search className="w-4 h-4 text-arcade-text-muted shrink-0" />
           <input
             autoFocus
             type="search"
+            enterKeyHint="search"
+            autoCorrect="off"
+            spellCheck={false}
             aria-label="Search games, rooms, or pages"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleInputKeyDown}
             placeholder="Search games, rooms, or pages..."
-            className="flex-1 bg-transparent text-arcade-text placeholder:text-arcade-text-muted focus:outline-none text-sm"
+            className="flex-1 bg-transparent text-arcade-text placeholder:text-arcade-text-muted focus:outline-none text-base sm:text-sm"
           />
           <button
             type="button"
@@ -113,7 +116,7 @@ export function CommandSearch() {
           >
             <X className="w-4 h-4" />
           </button>
-        </div>
+        </search>
 
         <div className="max-h-80 overflow-y-auto p-2 space-y-1">
           {results.length === 0 ? (
@@ -138,7 +141,7 @@ export function CommandSearch() {
                     <p className="text-xs text-arcade-text-secondary truncate">{item.subtitle}</p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-arcade-bg text-arcade-text-secondary border border-arcade-border">
+                    <span className="arcade-pill text-xs font-mono font-bold px-2 py-1 rounded bg-arcade-bg text-arcade-text-secondary border border-arcade-border">
                       {item.badge}
                     </span>
                     <ArrowRight className="w-3.5 h-3.5 text-arcade-orange" />

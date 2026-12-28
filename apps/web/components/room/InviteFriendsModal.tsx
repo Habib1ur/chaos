@@ -5,6 +5,7 @@ import { Check, Copy, RefreshCw, Send, Users, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getChaosSocket } from '@/lib/socket';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
+import { ArcadeSpinner, ListRowsSkeleton } from '@/components/shared/ArcadeLoading';
 import { NativeModalDialog } from '@/components/shared/NativeModalDialog';
 
 interface FriendSummary {
@@ -119,7 +120,7 @@ export function InviteFriendsModal({
               title="Refresh friends"
               aria-label="Refresh friends"
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-4 h-4 ${loading ? 'motion-safe:animate-spin' : ''}`} />
             </button>
             <button
               type="button"
@@ -144,9 +145,7 @@ export function InviteFriendsModal({
         )}
 
         {loading ? (
-          <p className="text-sm text-arcade-text-secondary text-center py-6">
-            Loading friends...
-          </p>
+          <ListRowsSkeleton count={3} />
         ) : friends.length === 0 ? (
           <div className="text-center py-4 space-y-3">
             <p className="text-sm text-arcade-text-secondary">
@@ -204,7 +203,10 @@ export function InviteFriendsModal({
                     }`}
                   >
                     {sendingId === f.id ? (
-                      <span>Sending...</span>
+                      <>
+                        <ArcadeSpinner size="sm" tone="current" decorative />
+                        <span>Sending...</span>
+                      </>
                     ) : sent ? (
                       <>
                         <Check className="w-3.5 h-3.5" />

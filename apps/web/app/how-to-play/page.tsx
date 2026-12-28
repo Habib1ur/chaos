@@ -1,6 +1,11 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Crown, Dices, EyeOff, Flame, Palette, Shield } from 'lucide-react';
 import { FaqAccordion } from '@/components/shared/FaqAccordion';
+
+export const metadata: Metadata = {
+  title: 'How to Play & FAQ',
+};
 
 export default function HowToPlayPage() {
   const guides = [

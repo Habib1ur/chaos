@@ -10,6 +10,8 @@ import {
   Check,
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
   Gamepad2,
   Layers,
   LogOut,
@@ -36,6 +38,8 @@ import { useChaosStore, type AuthUser } from '@/stores/useChaosStore';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
 import { FriendsSection } from '@/components/profile/FriendsSection';
 import { InvitesSection } from '@/components/profile/InvitesSection';
+import { ArcadeSpinner, ProfilePageSkeleton } from '@/components/shared/ArcadeLoading';
+import { NativeModalDialog } from '@/components/shared/NativeModalDialog';
 import { getChaosSocket } from '@/lib/socket';
 
 const GOOGLE_CLIENT_ID =
@@ -62,14 +66,16 @@ declare global {
 }
 
 export default function ProfilePage() {
-  const { user, setUser } = useChaosStore();
+  const { user, authHydrated, setUser } = useChaosStore();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [googleReady, setGoogleReady] = useState(false);
 
   const [editOpen, setEditOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -94,18 +100,6 @@ export default function ProfilePage() {
     }
     setBackendLabel(getActiveBackendKind() === 'cloudflare' ? 'Cloudflare Edge' : 'Render');
   }, []);
-
-  useEffect(() => {
-    if (!editOpen && !settingsOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setEditOpen(false);
-        setSettingsOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [editOpen, settingsOpen]);
 
   useEffect(() => {
     if (!user || user.isGuest) return;
@@ -205,7 +199,14 @@ export default function ProfilePage() {
       width: btnWidth,
       text: 'continue_with',
     });
+    setGoogleReady(true);
   }, [user, handleGoogleCredential]);
+
+  useEffect(() => {
+    if (user || googleReady) return;
+    const timer = window.setTimeout(() => setGoogleReady(true), 3000);
+    return () => window.clearTimeout(timer);
+  }, [user, googleReady]);
 
   useEffect(() => {
     initGoogleButton();
@@ -271,6 +272,10 @@ export default function ProfilePage() {
     }
   };
 
+  if (!authHydrated) {
+    return <ProfilePageSkeleton />;
+  }
+
   if (user) {
     return (
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-5">
@@ -297,7 +302,7 @@ export default function ProfilePage() {
                   <h1 className="font-display text-2xl sm:text-3xl font-black text-arcade-text truncate">
                     {user.displayName || user.nickname}
                   </h1>
-                  <span className="px-2 py-0.5 rounded-full bg-arcade-lime/15 border border-arcade-lime/35 text-[9px] font-mono font-bold uppercase text-arcade-lime shrink-0">
+                  <span className="arcade-pill px-2 py-1 rounded-full bg-arcade-lime/15 border border-arcade-lime/35 text-[0.6875rem] font-mono font-bold uppercase text-arcade-lime shrink-0">
                     Live
                   </span>
                 </div>
@@ -346,7 +351,7 @@ export default function ProfilePage() {
                   setSettingsOpen(true);
                 }}
                 aria-label="Settings"
-                className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 border border-white/15 flex items-center justify-center text-white/90 hover:text-white transition-colors"
+                className="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 border border-white/15 flex items-center justify-center text-white/90 hover:text-white transition-colors"
               >
                 <Settings className="w-4 h-4" />
               </button>
@@ -361,10 +366,10 @@ export default function ProfilePage() {
                   <Gamepad2 className="w-4 h-4 text-arcade-lime" />
                 </div>
                 <div className="min-w-0">
-                  <p className="font-mono text-lg sm:text-xl font-black text-arcade-lime leading-none">
+                  <p className="font-mono tabular-nums text-lg sm:text-xl font-black text-arcade-lime leading-none">
                     {user.gamesPlayed ?? 0}
                   </p>
-                  <p className="text-[10px] font-mono uppercase tracking-wider text-arcade-text-muted mt-1">
+                  <p className="text-[0.6875rem] font-mono uppercase tracking-wider text-arcade-text-muted mt-1">
                     Matches
                   </p>
                 </div>
@@ -375,10 +380,10 @@ export default function ProfilePage() {
                   <Trophy className="w-4 h-4 text-arcade-orange" />
                 </div>
                 <div className="min-w-0">
-                  <p className="font-mono text-lg sm:text-xl font-black text-arcade-orange leading-none">
+                  <p className="font-mono tabular-nums text-lg sm:text-xl font-black text-arcade-orange leading-none">
                     {user.gamesWon ?? 0}
                   </p>
-                  <p className="text-[10px] font-mono uppercase tracking-wider text-arcade-text-muted mt-1">
+                  <p className="text-[0.6875rem] font-mono uppercase tracking-wider text-arcade-text-muted mt-1">
                     Wins
                   </p>
                 </div>
@@ -389,10 +394,10 @@ export default function ProfilePage() {
                   <Zap className="w-4 h-4 text-arcade-purple" />
                 </div>
                 <div className="min-w-0">
-                  <p className="font-mono text-lg sm:text-xl font-black text-arcade-purple leading-none">
+                  <p className="font-mono tabular-nums text-lg sm:text-xl font-black text-arcade-purple leading-none">
                     {user.totalScore ?? 0}
                   </p>
-                  <p className="text-[10px] font-mono uppercase tracking-wider text-arcade-text-muted mt-1">
+                  <p className="text-[0.6875rem] font-mono uppercase tracking-wider text-arcade-text-muted mt-1">
                     Score
                   </p>
                 </div>
@@ -417,9 +422,15 @@ export default function ProfilePage() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-[#16161D] border border-white/10">
+            <div
+              role="tablist"
+              aria-label="Social sections"
+              className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-[#16161D] border border-white/10"
+            >
               <button
                 type="button"
+                role="tab"
+                aria-selected={socialTab === 'friends'}
                 onClick={() => setSocialTab('friends')}
                 className={`py-2.5 rounded-xl font-display font-bold text-sm flex items-center justify-center gap-2 transition-all ${
                   socialTab === 'friends'
@@ -432,6 +443,8 @@ export default function ProfilePage() {
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={socialTab === 'invites'}
                 onClick={() => setSocialTab('invites')}
                 className={`py-2.5 rounded-xl font-display font-bold text-sm flex items-center justify-center gap-2 transition-all ${
                   socialTab === 'invites'
@@ -442,7 +455,7 @@ export default function ProfilePage() {
                 <Mail className="w-4 h-4" />
                 <span>Invites</span>
                 {inviteCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-arcade-purple text-white">
+                  <span className="px-1.5 py-0.5 rounded-full text-[0.6875rem] tabular-nums font-mono bg-arcade-purple text-white">
                     {inviteCount}
                   </span>
                 )}
@@ -458,109 +471,103 @@ export default function ProfilePage() {
         )}
 
         {/* Edit Profile Modal */}
-        {editOpen && (
-          <div
-            className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Edit Profile"
-            onClick={() => setEditOpen(false)}
-          >
-            <form
-              onSubmit={handleSaveProfile}
-              onClick={(e) => e.stopPropagation()}
-              className="arcade-card p-6 w-full max-w-md space-y-5 rounded-3xl"
-            >
-              <div className="flex items-center justify-between">
-                <h2 className="font-display text-xl font-bold text-arcade-text">Edit Profile</h2>
-                <button
-                  type="button"
-                  onClick={() => setEditOpen(false)}
-                  aria-label="Close edit profile"
-                  className="text-arcade-text-muted hover:text-arcade-text"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="profile-display-name"
-                  className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-muted mb-1.5"
-                >
-                  Display Name
-                </label>
-                <input
-                  id="profile-display-name"
-                  type="text"
-                  required
-                  minLength={2}
-                  maxLength={24}
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  className="arcade-input w-full"
-                />
-              </div>
-
-              <div>
-                <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-arcade-text-muted mb-2">
-                  Avatar
-                </span>
-                <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
-                  {AVATAR_PRESETS.map((av) => {
-                    const selected = editAvatarId === av.id;
-                    return (
-                      <button
-                        key={av.id}
-                        type="button"
-                        onClick={() => setEditAvatarId(av.id)}
-                        title={av.label}
-                        className={`p-2 rounded-xl border flex items-center justify-center transition-all ${
-                          selected
-                            ? 'border-arcade-orange bg-arcade-orange/15 scale-105'
-                            : 'border-arcade-border bg-arcade-bg-secondary hover:border-white/25'
-                        }`}
-                      >
-                        <span className="text-2xl leading-none">{av.emoji}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {error && (
-                <p className="text-xs text-arcade-error bg-arcade-error/15 px-3 py-2 rounded-btn">
-                  {error}
-                </p>
-              )}
-
-              <button type="submit" disabled={profileSaving} className="arcade-btn-primary w-full">
-                {profileSaving ? 'Saving...' : 'Save Changes'}
+        <NativeModalDialog
+          open={editOpen}
+          onClose={() => setEditOpen(false)}
+          ariaLabelledBy="edit-profile-title"
+          contentClassName="arcade-card p-6 w-full max-w-md rounded-3xl"
+        >
+          <form onSubmit={handleSaveProfile} className="space-y-5">
+            <div className="flex items-center justify-between">
+              <h2 id="edit-profile-title" className="font-display text-xl font-bold text-arcade-text">
+                Edit Profile
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditOpen(false)}
+                aria-label="Close edit profile"
+                className="w-9 h-9 rounded-full flex items-center justify-center text-arcade-text-muted hover:text-arcade-text hover:bg-white/5"
+              >
+                <X className="w-5 h-5" />
               </button>
-            </form>
-          </div>
-        )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="profile-display-name"
+                className="block font-mono text-xs font-bold uppercase tracking-wider text-arcade-text-muted mb-1.5"
+              >
+                Display Name
+              </label>
+              <input
+                id="profile-display-name"
+                type="text"
+                required
+                minLength={2}
+                maxLength={24}
+                enterKeyHint="done"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                className="arcade-input w-full"
+              />
+            </div>
+
+            <div>
+              <span className="block font-mono text-xs font-bold uppercase tracking-wider text-arcade-text-muted mb-2">
+                Avatar
+              </span>
+              <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                {AVATAR_PRESETS.map((av) => {
+                  const selected = editAvatarId === av.id;
+                  return (
+                    <button
+                      key={av.id}
+                      type="button"
+                      onClick={() => setEditAvatarId(av.id)}
+                      title={av.label}
+                      aria-label={av.label}
+                      className={`p-2 rounded-xl border flex items-center justify-center transition-all touch-manipulation ${
+                        selected
+                          ? 'border-arcade-orange bg-arcade-orange/15 scale-105'
+                          : 'border-arcade-border bg-arcade-bg-secondary hover:border-white/25'
+                      }`}
+                    >
+                      <span className="text-2xl leading-none">{av.emoji}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {error && (
+              <p className="text-xs text-arcade-error bg-arcade-error/15 px-3 py-2 rounded-btn">
+                {error}
+              </p>
+            )}
+
+            <button type="submit" disabled={profileSaving} className="arcade-btn-primary w-full">
+              {profileSaving && <ArcadeSpinner size="sm" tone="current" decorative />}
+              <span>{profileSaving ? 'Saving...' : 'Save Changes'}</span>
+            </button>
+          </form>
+        </NativeModalDialog>
 
         {/* Expanded Settings Modal */}
-        {settingsOpen && (
-          <div
-            className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Settings"
-            onClick={() => setSettingsOpen(false)}
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="arcade-card p-6 w-full max-w-md space-y-4 rounded-3xl max-h-[88vh] overflow-y-auto"
-            >
+        <NativeModalDialog
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          ariaLabelledBy="profile-settings-title"
+          contentClassName="arcade-card p-6 w-full max-w-md space-y-4 rounded-3xl max-h-[88dvh] overflow-y-auto"
+        >
               <div className="flex items-center justify-between">
-                <h2 className="font-display text-xl font-bold text-arcade-text">Settings</h2>
+                <h2 id="profile-settings-title" className="font-display text-xl font-bold text-arcade-text">
+                  Settings
+                </h2>
                 <button
                   type="button"
                   onClick={() => setSettingsOpen(false)}
                   aria-label="Close settings"
-                  className="text-arcade-text-muted hover:text-arcade-text"
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-arcade-text-muted hover:text-arcade-text hover:bg-white/5"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -713,7 +720,7 @@ export default function ProfilePage() {
                     onClick={() => void recheckServer()}
                     className="arcade-btn-secondary text-xs px-2.5 py-1.5 inline-flex items-center gap-1"
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 ${checkingServer ? 'animate-spin' : ''}`} />
+                    <RefreshCw className={`w-3.5 h-3.5 ${checkingServer ? 'motion-safe:animate-spin' : ''}`} />
                     <span>Check</span>
                   </button>
                 </div>
@@ -770,9 +777,7 @@ export default function ProfilePage() {
                   <span>Clear Cached Session</span>
                 </button>
               </div>
-            </div>
-          </div>
-        )}
+        </NativeModalDialog>
       </div>
     );
   }
@@ -798,8 +803,14 @@ export default function ProfilePage() {
       </div>
 
       <div className="arcade-card p-6 sm:p-7 space-y-5 rounded-3xl">
-        <div className="flex justify-center min-h-[44px]">
-          <div ref={googleBtnRef} />
+        <div className="relative flex justify-center items-center min-h-[44px] arcade-skeleton">
+          {!googleReady && (
+            <div
+              className="arcade-skeleton-block h-[44px] w-full max-w-[320px] rounded-btn"
+              aria-hidden="true"
+            />
+          )}
+          <div ref={googleBtnRef} className={googleReady ? '' : 'sr-only'} />
         </div>
 
         <div className="flex items-center gap-3">
@@ -810,9 +821,15 @@ export default function ProfilePage() {
           <div className="flex-1 h-px bg-arcade-border" />
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-arcade-bg-secondary border border-arcade-border">
+        <div
+          role="tablist"
+          aria-label="Authentication mode"
+          className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-arcade-bg-secondary border border-arcade-border"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'login'}
             onClick={() => setMode('login')}
             className={`py-2 rounded-lg text-xs font-bold transition-all ${
               mode === 'login'
@@ -824,6 +841,8 @@ export default function ProfilePage() {
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'register'}
             onClick={() => setMode('register')}
             className={`py-2 rounded-lg text-xs font-bold transition-all ${
               mode === 'register'
@@ -902,19 +921,31 @@ export default function ProfilePage() {
                 At least 6 characters.
               </p>
             )}
-            <input
-              id="auth-password"
-              name="password"
-              type="password"
-              required
-              minLength={6}
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              aria-describedby={mode === 'register' ? 'auth-password-hint' : undefined}
-              placeholder="Enter password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="arcade-input w-full"
-            />
+            <div className="relative">
+              <input
+                id="auth-password"
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={6}
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                enterKeyHint="done"
+                aria-describedby={mode === 'register' ? 'auth-password-hint' : undefined}
+                placeholder="Enter password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="arcade-input w-full pr-11"
+              />
+              <button
+                type="button"
+                aria-pressed={showPassword}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-arcade-text-muted hover:text-arcade-text"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
 
           {error && (
@@ -924,7 +955,11 @@ export default function ProfilePage() {
           )}
 
           <button type="submit" disabled={loading} className="arcade-btn-primary w-full inline-flex items-center justify-center gap-2">
-            {mode === 'register' && <UserPlus className="w-4 h-4" />}
+            {loading ? (
+              <ArcadeSpinner size="sm" tone="current" decorative />
+            ) : (
+              mode === 'register' && <UserPlus className="w-4 h-4" />
+            )}
             <span>
               {loading
                 ? 'Please wait...'

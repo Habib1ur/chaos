@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Check, Copy, Search, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
+import { ArcadeSpinner, ListRowsSkeleton } from '@/components/shared/ArcadeLoading';
 
 interface FriendSummary {
   id: string;
@@ -25,6 +26,9 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [searching, setSearching] = useState(false);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const authHeaders = (): Record<string, string> => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('chaos_auth_token') : null;
@@ -44,11 +48,14 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
         setIncoming(Array.isArray(res.incomingRequests) ? res.incomingRequests : []);
         setOutgoing(Array.isArray(res.outgoingRequests) ? res.outgoingRequests : []);
       }
+      setInitialLoading(false);
     } catch {
       if (attempt < 2) {
         setTimeout(() => {
           void loadFriends(attempt + 1);
         }, 2000);
+      } else {
+        setInitialLoading(false);
       }
     }
   }, []);
@@ -64,25 +71,38 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
     const trimmed = query.trim();
     if (trimmed.length < 2) {
       setResults([]);
+      setSearching(false);
       return;
     }
+    let cancelled = false;
+    setSearching(true);
     const timer = setTimeout(async () => {
       try {
         const res = await apiFetch<{ ok: boolean; results: SearchResult[] }>(
           `/api/friends/search?q=${encodeURIComponent(trimmed)}`,
           { headers: authHeaders() }
         );
-        if (res.ok) setResults(Array.isArray(res.results) ? res.results : []);
+        if (!cancelled && res.ok) {
+          setResults(Array.isArray(res.results) ? res.results : []);
+        }
       } catch {
         // ignore search error
+      } finally {
+        if (!cancelled) setSearching(false);
       }
     }, 250);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [query]);
 
   const sendRequest = async (payload: { targetUserId?: string; query?: string }) => {
+    const key = payload.targetUserId ? `add:${payload.targetUserId}` : 'add:form';
+    if (busyKey) return;
     setErrorMsg(null);
     setStatusMsg(null);
+    setBusyKey(key);
     try {
       const res = await apiFetch<{ ok: boolean; status: 'sent' | 'accepted' }>(
         '/api/friends/request',
@@ -100,11 +120,15 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
       await loadFriends();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not send request.');
+    } finally {
+      setBusyKey(null);
     }
   };
 
   const handleAccept = async (fromUserId: string) => {
+    if (busyKey) return;
     setErrorMsg(null);
+    setBusyKey(`accept:${fromUserId}`);
     try {
       await apiFetch('/api/friends/accept', {
         method: 'POST',
@@ -114,11 +138,15 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
       await loadFriends();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not accept.');
+    } finally {
+      setBusyKey(null);
     }
   };
 
   const handleDecline = async (fromUserId: string) => {
+    if (busyKey) return;
     setErrorMsg(null);
+    setBusyKey(`decline:${fromUserId}`);
     try {
       await apiFetch('/api/friends/decline', {
         method: 'POST',
@@ -128,11 +156,15 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
       await loadFriends();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not decline.');
+    } finally {
+      setBusyKey(null);
     }
   };
 
   const handleRemove = async (friendId: string) => {
+    if (busyKey) return;
     setErrorMsg(null);
+    setBusyKey(`remove:${friendId}`);
     try {
       await apiFetch(`/api/friends/${encodeURIComponent(friendId)}`, {
         method: 'DELETE',
@@ -141,14 +173,20 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
       await loadFriends();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not remove friend.');
+    } finally {
+      setBusyKey(null);
     }
   };
 
   const copyUsername = async () => {
     if (!myUsername) return;
-    await navigator.clipboard.writeText(`@${myUsername}`);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    try {
+      await navigator.clipboard.writeText(`@${myUsername}`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setErrorMsg('Could not copy username automatically.');
+    }
   };
 
   return (
@@ -178,32 +216,48 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
       </div>
 
       {/* Add Friend Search */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (query.trim().length >= 2) void sendRequest({ query: query.trim() });
-        }}
-        className="flex gap-2"
-      >
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-arcade-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Find friend by @username, name, or email..."
-            className="arcade-input w-full pl-9 text-sm"
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={query.trim().length < 2}
-          className="arcade-btn-primary px-4 py-2 text-xs sm:text-sm inline-flex items-center gap-1.5 shrink-0"
+      <search>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (query.trim().length >= 2) void sendRequest({ query: query.trim() });
+          }}
+          className="flex gap-2"
         >
-          <UserPlus className="w-4 h-4" />
-          <span>Add</span>
-        </button>
-      </form>
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-arcade-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              aria-label="Find friend by username, name, or email"
+              enterKeyHint="search"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Find friend by @username, name, or email..."
+              className="arcade-input w-full pl-9 pr-9 text-base sm:text-sm"
+            />
+            {searching && (
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
+                <ArcadeSpinner size="sm" decorative />
+              </span>
+            )}
+          </div>
+          <button
+            type="submit"
+            disabled={query.trim().length < 2 || busyKey === 'add:form'}
+            className="arcade-btn-primary px-4 py-2 text-xs sm:text-sm inline-flex items-center gap-1.5 shrink-0"
+          >
+            {busyKey === 'add:form' ? (
+              <ArcadeSpinner size="sm" tone="current" decorative />
+            ) : (
+              <UserPlus className="w-4 h-4" />
+            )}
+            <span>{busyKey === 'add:form' ? 'Adding...' : 'Add'}</span>
+          </button>
+        </form>
+      </search>
 
       {statusMsg && (
         <p className="text-xs font-semibold text-arcade-lime bg-arcade-lime/10 px-3 py-2 rounded-btn">
@@ -219,7 +273,7 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
       {/* Search Results */}
       {results.length > 0 && (
         <div className="space-y-2">
-          <p className="font-mono text-[11px] uppercase tracking-wider text-arcade-text-muted">
+          <p className="font-mono text-xs uppercase tracking-wider text-arcade-text-muted">
             Search Results
           </p>
           <div className="space-y-2">
@@ -244,19 +298,28 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
                 ) : r.relation === 'incoming' ? (
                   <button
                     type="button"
+                    disabled={busyKey === `accept:${r.id}`}
                     onClick={() => handleAccept(r.id)}
-                    className="arcade-btn-primary text-xs px-3 py-1.5"
+                    className="arcade-btn-primary text-xs px-3 py-1.5 inline-flex items-center gap-1"
                   >
-                    Accept
+                    {busyKey === `accept:${r.id}` && (
+                      <ArcadeSpinner size="sm" tone="current" decorative />
+                    )}
+                    <span>{busyKey === `accept:${r.id}` ? 'Accepting...' : 'Accept'}</span>
                   </button>
                 ) : (
                   <button
                     type="button"
+                    disabled={busyKey === `add:${r.id}`}
                     onClick={() => sendRequest({ targetUserId: r.id })}
                     className="arcade-btn-secondary text-xs px-3 py-1.5 inline-flex items-center gap-1"
                   >
-                    <UserPlus className="w-3.5 h-3.5" />
-                    <span>Add</span>
+                    {busyKey === `add:${r.id}` ? (
+                      <ArcadeSpinner size="sm" tone="current" decorative />
+                    ) : (
+                      <UserPlus className="w-3.5 h-3.5" />
+                    )}
+                    <span>{busyKey === `add:${r.id}` ? 'Adding...' : 'Add'}</span>
                   </button>
                 )}
               </div>
@@ -268,7 +331,7 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
       {/* Incoming Friend Requests */}
       {incoming.length > 0 && (
         <div className="space-y-2">
-          <p className="font-mono text-[11px] uppercase tracking-wider text-arcade-orange">
+          <p className="font-mono text-xs tabular-nums uppercase tracking-wider text-arcade-orange">
             Incoming Requests ({incoming.length})
           </p>
           <div className="space-y-2">
@@ -289,19 +352,29 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
+                    disabled={busyKey === `accept:${req.id}`}
                     onClick={() => handleAccept(req.id)}
                     className="arcade-btn-primary text-xs px-3 py-1.5 inline-flex items-center gap-1"
                   >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Accept</span>
+                    {busyKey === `accept:${req.id}` ? (
+                      <ArcadeSpinner size="sm" tone="current" decorative />
+                    ) : (
+                      <Check className="w-3.5 h-3.5" />
+                    )}
+                    <span>{busyKey === `accept:${req.id}` ? 'Accepting...' : 'Accept'}</span>
                   </button>
                   <button
                     type="button"
+                    disabled={busyKey === `decline:${req.id}`}
                     onClick={() => handleDecline(req.id)}
                     className="arcade-btn-secondary text-xs p-1.5 text-arcade-text-muted hover:text-arcade-error"
                     title="Decline"
                   >
-                    <X className="w-4 h-4" />
+                    {busyKey === `decline:${req.id}` ? (
+                      <ArcadeSpinner size="sm" tone="current" decorative />
+                    ) : (
+                      <X className="w-4 h-4" />
+                    )}
                   </button>
                 </div>
               </div>
@@ -313,7 +386,7 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
       {/* Outgoing Requests */}
       {outgoing.length > 0 && (
         <div className="space-y-2">
-          <p className="font-mono text-[11px] uppercase tracking-wider text-arcade-text-muted">
+          <p className="font-mono text-xs tabular-nums uppercase tracking-wider text-arcade-text-muted">
             Sent Requests ({outgoing.length})
           </p>
           <div className="flex flex-wrap gap-2">
@@ -330,7 +403,9 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
       )}
 
       {/* Friends List */}
-      {friends.length === 0 ? (
+      {initialLoading && friends.length === 0 ? (
+        <ListRowsSkeleton count={2} />
+      ) : friends.length === 0 ? (
         <p className="text-sm text-arcade-text-secondary text-center py-4">
           No friends added yet. Search by <span className="font-mono">@username</span> or email above!
         </p>
@@ -350,11 +425,16 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
               </div>
               <button
                 type="button"
+                disabled={busyKey === `remove:${f.id}`}
                 onClick={() => handleRemove(f.id)}
                 title={`Remove ${f.displayName}`}
                 className="p-1.5 rounded-lg hover:bg-arcade-surface-hover text-arcade-text-muted hover:text-arcade-error transition-colors"
               >
-                <UserMinus className="w-4 h-4" />
+                {busyKey === `remove:${f.id}` ? (
+                  <ArcadeSpinner size="sm" tone="current" decorative />
+                ) : (
+                  <UserMinus className="w-4 h-4" />
+                )}
               </button>
             </div>
           ))}

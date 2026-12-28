@@ -1,5 +1,6 @@
 'use client';
 
+import { useCallback, useEffect } from 'react';
 import { RotateCcw, Trophy } from 'lucide-react';
 import type { HangmanState, RoomState } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
@@ -25,16 +26,42 @@ export function HangmanView({
   const activeName =
     room.players.find((p) => p.id === state.activePlayerId)?.nickname ?? 'Player';
 
-  const guess = (letter: string) => {
-    if (!isMyTurn || state.guessedLetters.includes(letter)) return;
-    chaosSound.click();
-    socket.emit('game:action', { action: 'guess', data: { letter } });
-  };
+  const guess = useCallback(
+    (letter: string) => {
+      if (!isMyTurn || state.guessedLetters.includes(letter)) return;
+      chaosSound.click();
+      socket.emit('game:action', { action: 'guess', data: { letter } });
+    },
+    [isMyTurn, socket, state.guessedLetters]
+  );
+
+  useEffect(() => {
+    if (!isMyTurn) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const key = e.key.toUpperCase();
+      if (/^[A-Z]$/.test(key)) {
+        guess(key);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isMyTurn, guess]);
 
   return (
     <div className="max-w-lg mx-auto space-y-4">
       <div className="arcade-card p-5 space-y-4 text-center">
-        <div className="flex justify-between text-[11px] font-mono font-bold text-arcade-text-muted">
+        <div className="flex justify-between gap-2 text-xs tabular-nums font-mono font-bold text-arcade-text-muted">
           <span>ROUND {state.round}</span>
           <span className="text-arcade-purple">{state.category.toUpperCase()}</span>
           <span className={state.wrongCount >= 4 ? 'text-arcade-error' : 'text-arcade-lime'}>
@@ -91,7 +118,7 @@ export function HangmanView({
       {/* Keyboard */}
       {state.phase === 'playing' && (
         <div className="arcade-card p-3 sm:p-4 bg-[#0F0F14]">
-          <div className="grid grid-cols-7 gap-1.5">
+          <div className="grid grid-cols-6 sm:grid-cols-7 gap-1.5">
             {ALPHA.map((ch) => {
               const used = state.guessedLetters.includes(ch);
               const wrong = state.wrongLetters.includes(ch);
@@ -101,7 +128,7 @@ export function HangmanView({
                   type="button"
                   disabled={!isMyTurn || used}
                   onClick={() => guess(ch)}
-                  className={`aspect-square rounded-xl font-display font-black text-sm border transition-all ${
+                  className={`aspect-square rounded-xl font-display font-black text-sm border transition-all touch-manipulation ${
                     wrong
                       ? 'bg-arcade-error/20 border-arcade-error/40 text-arcade-error/60'
                       : used

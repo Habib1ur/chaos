@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, Flame, Users } from 'lucide-react';
+import { ArrowRight, Crown, Drama, EyeOff, Flame, Gamepad2, Users } from 'lucide-react';
 import { GAME_CATALOG } from '@chaos/shared';
 import { HeroArtwork } from '@/components/shared/HeroArtwork';
 import { QuickRoomAccess } from '@/components/shared/QuickRoomAccess';
@@ -10,6 +10,10 @@ export default function HomePage() {
   const heroFeatured =
     featured.find((g) => g.id === 'kings-game') ?? featured[1] ?? featured[0];
   const otherFeatured = featured.filter((g) => g.id !== heroFeatured?.id).slice(0, 3);
+  const featuredIds = new Set(
+    [heroFeatured?.id, ...otherFeatured.map((g) => g.id)].filter(Boolean)
+  );
+  const cabinetGames = GAME_CATALOG.filter((g) => !featuredIds.has(g.id)).slice(0, 10);
 
   return (
     <div className="min-h-dvh overflow-x-clip">
@@ -76,10 +80,11 @@ export default function HomePage() {
                 <GameArtwork gameId={heroFeatured.id} />
                 <div className="p-6 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded bg-arcade-purple/20 text-arcade-purple">
-                      👑 Signature Mode
+                    <span className="arcade-pill font-mono text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded bg-arcade-purple/20 text-arcade-purple inline-flex items-center gap-1.5">
+                      <Crown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      Signature Mode
                     </span>
-                    <span className="font-mono text-xs text-arcade-text-muted inline-flex items-center gap-1.5">
+                    <span className="font-mono text-xs tabular-nums text-arcade-text-muted inline-flex items-center gap-1.5">
                       <Users className="w-3.5 h-3.5" />
                       {heroFeatured.minPlayers}–{heroFeatured.maxPlayers} players
                     </span>
@@ -112,30 +117,32 @@ export default function HomePage() {
               >
                 <div className="flex items-center gap-4 min-w-0">
                   <div
-                    className={`w-14 h-14 rounded-btn flex items-center justify-center text-2xl shrink-0 border border-white/10 ${
+                    className={`w-14 h-14 rounded-btn flex items-center justify-center shrink-0 border border-white/15 ${
                       idx === 0
-                        ? 'bg-arcade-orange/15'
+                        ? 'bg-arcade-orange/15 text-arcade-orange'
                         : idx === 1
-                          ? 'bg-arcade-purple/15'
-                          : 'bg-arcade-lime/15'
+                          ? 'bg-arcade-purple/15 text-arcade-purple'
+                          : 'bg-arcade-lime/15 text-arcade-lime'
                     }`}
                   >
-                    {game.id === 'truth-dare'
-                      ? '🔥'
-                      : game.id === 'who-said-that'
-                        ? '🎭'
-                        : game.id === 'imposter'
-                          ? '🕵️'
-                          : game.id === 'kings-game'
-                            ? '👑'
-                            : '🎮'}
+                    {game.id === 'truth-dare' ? (
+                      <Flame className="w-6 h-6" aria-hidden="true" />
+                    ) : game.id === 'who-said-that' ? (
+                      <Drama className="w-6 h-6" aria-hidden="true" />
+                    ) : game.id === 'imposter' ? (
+                      <EyeOff className="w-6 h-6" aria-hidden="true" />
+                    ) : game.id === 'kings-game' ? (
+                      <Crown className="w-6 h-6" aria-hidden="true" />
+                    ) : (
+                      <Gamepad2 className="w-6 h-6" aria-hidden="true" />
+                    )}
                   </div>
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-arcade-lime">
+                      <span className="arcade-pill font-mono text-xs font-bold uppercase tracking-wider text-arcade-lime">
                         {game.badge ?? 'Party'}
                       </span>
-                      <span className="font-mono text-xs text-arcade-text-muted">
+                      <span className="font-mono text-xs tabular-nums text-arcade-text-muted">
                         · {game.minPlayers}–{game.maxPlayers}p
                       </span>
                     </div>
@@ -179,24 +186,24 @@ export default function HomePage() {
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
-          {GAME_CATALOG.slice(0, 10).map((game) => (
+          {cabinetGames.map((game) => (
             <Link
               key={game.id}
               href={`/room/create?game=${game.id}`}
-              className="arcade-card arcade-card-interactive [container-type:inline-size] aspect-square overflow-hidden flex flex-col justify-between group"
+              className="arcade-card arcade-card-interactive [container-type:inline-size] overflow-hidden flex flex-col justify-between group"
             >
-              <div className="relative h-[58%] w-full overflow-hidden shrink-0">
-                <GameArtwork gameId={game.id} />
+              <div className="relative aspect-[16/10] w-full overflow-hidden shrink-0">
+                <GameArtwork gameId={game.id} compact />
               </div>
-              <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between min-h-0">
+              <div className="p-3 flex-1 flex flex-col justify-between gap-1.5 min-h-0">
                 <h3 className="font-display font-bold text-sm text-arcade-text group-hover:text-arcade-orange transition-colors truncate leading-tight">
                   {game.name}
                 </h3>
-                <div className="flex items-center justify-between gap-1">
-                  <p className="text-[10.5px] text-arcade-text-secondary truncate">
+                <div className="flex items-center justify-between gap-1.5">
+                  <p className="text-xs text-arcade-text-secondary truncate">
                     {game.tagline}
                   </p>
-                  <span className="font-mono text-[10px] text-arcade-text-muted shrink-0">
+                  <span className="font-mono text-xs tabular-nums text-arcade-text-muted shrink-0">
                     {game.minPlayers}–{game.maxPlayers}p
                   </span>
                 </div>

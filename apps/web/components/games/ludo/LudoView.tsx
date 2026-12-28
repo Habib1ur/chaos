@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Crown, Dices, Maximize2, Minimize2, SkipForward, Trophy } from 'lucide-react';
 import type { LudoColor, LudoPlayerState, LudoState, RoomState } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
@@ -33,31 +33,35 @@ function WhiteDice({
 }) {
   const shown = isActive ? value : null;
   const pips = shown ? (DICE_PIPS[shown] ?? []) : [];
+  const prefersReducedMotion = useReducedMotion();
 
   return (
     <motion.button
       type="button"
       disabled={!canRoll}
       onClick={onRoll}
+      aria-label={canRoll ? 'Roll dice' : shown ? `Dice showing ${shown}` : 'Dice'}
       animate={
         tumbling && isActive
-          ? {
-              rotate: [0, -24, 28, -20, 16, -8, 0],
-              y: [0, -10, 2, -8, 1, -4, 0],
-              scale: [1, 1.3, 0.92, 1.24, 0.96, 1.1, 1],
-            }
-          : canRoll
-          ? { scale: [1, 1.09, 1] }
-          : { rotate: 0, y: 0, scale: 1 }
+          ? prefersReducedMotion
+            ? { opacity: [1, 0.7, 1] }
+            : {
+                rotate: [0, -24, 28, -20, 16, -8, 0],
+                y: [0, -10, 2, -8, 1, -4, 0],
+                scale: [1, 1.3, 0.92, 1.24, 0.96, 1.1, 1],
+              }
+          : canRoll && !prefersReducedMotion
+            ? { scale: [1, 1.09, 1] }
+            : { rotate: 0, y: 0, scale: 1 }
       }
       transition={
         tumbling && isActive
           ? { duration: 1.35, ease: 'easeInOut' }
-          : canRoll
-          ? { repeat: Infinity, duration: 1.15, ease: 'easeInOut' }
-          : { duration: 0.25 }
+          : canRoll && !prefersReducedMotion
+            ? { repeat: Infinity, duration: 1.15, ease: 'easeInOut' }
+            : { duration: 0.25 }
       }
-      className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-white to-slate-200 border-2 border-slate-300 shadow-[0_6px_14px_rgba(0,0,0,0.45)] p-1.5 grid grid-cols-3 grid-rows-3 place-items-center shrink-0 transition-all ${
+      className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-white to-slate-200 border-2 border-slate-300 shadow-[0_6px_14px_rgba(0,0,0,0.45)] p-1.5 grid grid-cols-3 grid-rows-3 place-items-center shrink-0 transition-all touch-manipulation ${
         canRoll
           ? 'cursor-pointer ring-2 ring-[#FF6248] shadow-[0_0_18px_rgba(255,98,72,0.75)]'
           : isActive

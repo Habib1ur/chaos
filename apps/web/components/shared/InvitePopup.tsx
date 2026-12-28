@@ -10,6 +10,7 @@ import { getChaosSocket } from '@/lib/socket';
 import { chaosSound } from '@/lib/sound';
 import { useChaosStore } from '@/stores/useChaosStore';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
+import { ArcadeSpinner } from '@/components/shared/ArcadeLoading';
 
 export function InvitePopup() {
   const router = useRouter();
@@ -147,7 +148,7 @@ export function InvitePopup() {
               <div className="flex items-center gap-3 min-w-0">
                 <AvatarBadge avatarId={inv.hostAvatar} size="sm" presence="online" />
                 <div className="min-w-0">
-                  <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-arcade-orange">
+                  <p className="font-mono text-xs font-bold uppercase tracking-wider text-arcade-orange">
                     Room Invite · {inv.gameName}
                   </p>
                   <p className="text-sm font-bold text-arcade-text truncate">
@@ -175,7 +176,11 @@ export function InvitePopup() {
                 onClick={() => handleJoin(inv)}
                 className="arcade-btn-primary flex-1 py-2 text-xs inline-flex items-center justify-center gap-1.5"
               >
-                <Gamepad2 className="w-4 h-4" />
+                {joiningId === inv.id ? (
+                  <ArcadeSpinner size="sm" tone="current" decorative />
+                ) : (
+                  <Gamepad2 className="w-4 h-4" />
+                )}
                 <span>{joiningId === inv.id ? 'Joining...' : 'Join Now'}</span>
               </button>
               <button

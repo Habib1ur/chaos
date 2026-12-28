@@ -38,6 +38,10 @@ export default function HomeScreen() {
   const spotlightList = featured
     .filter((g) => g.id !== signatureGame?.id)
     .slice(0, 3);
+  const featuredIds = new Set(
+    [signatureGame?.id, ...spotlightList.map((g) => g.id)].filter(Boolean)
+  );
+  const cabinetGames = GAME_CATALOG.filter((g) => !featuredIds.has(g.id)).slice(0, 8);
 
   const handleQuickJoin = () => {
     const cleaned = quickCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -178,16 +182,26 @@ export default function HomeScreen() {
               <GameArtwork gameId={signatureGame.id} height={152} />
               <View style={styles.sigBody}>
                 <View style={styles.sigMetaRow}>
-                  <ArcadeBadge label="👑 Signature Mode" color={colors.purple} />
-                  <Text style={styles.playersMeta}>
-                    👥 {signatureGame.minPlayers}–{signatureGame.maxPlayers} players
-                  </Text>
+                  <ArcadeBadge
+                    label="Signature Mode"
+                    color={colors.purple}
+                    icon={<Ionicons name="ribbon" size={12} color={colors.purple} />}
+                  />
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Ionicons name="people" size={13} color={colors.textMuted} />
+                    <Text style={styles.playersMeta}>
+                      {signatureGame.minPlayers}–{signatureGame.maxPlayers} players
+                    </Text>
+                  </View>
                 </View>
                 <Text style={styles.sigTitle}>{signatureGame.name}</Text>
                 <Text style={styles.sigDesc}>{signatureGame.description}</Text>
 
                 <View style={styles.sigFooter}>
-                  <Text style={styles.playersMeta}>⏱ {signatureGame.estimatedMinutes}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Ionicons name="time-outline" size={13} color={colors.textMuted} />
+                    <Text style={styles.playersMeta}>{signatureGame.estimatedMinutes}</Text>
+                  </View>
                   <ArcadeButton
                     label="Play Now →"
                     size="sm"
@@ -228,15 +242,25 @@ export default function HomeScreen() {
                     },
                   ]}
                 >
-                  <Text style={{ fontSize: 24 }}>
-                    {g.id === 'imposter'
-                      ? '🕵️‍♂️'
-                      : g.id === 'truth-dare'
-                        ? '🔥'
-                        : g.id === 'who-said-that'
-                          ? '🎭'
-                          : '🎲'}
-                  </Text>
+                  <Ionicons
+                    name={
+                      g.id === 'imposter'
+                        ? 'eye-off'
+                        : g.id === 'truth-dare'
+                          ? 'flame'
+                          : g.id === 'who-said-that'
+                            ? 'sparkles'
+                            : 'dice'
+                    }
+                    size={22}
+                    color={
+                      idx === 0
+                        ? colors.orange
+                        : idx === 1
+                          ? colors.purple
+                          : colors.lime
+                    }
+                  />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.spotTag}>
@@ -275,7 +299,7 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.cabinetGrid}>
-          {GAME_CATALOG.slice(0, 8).map((game) => (
+          {cabinetGames.map((game) => (
             <Pressable
               key={game.id}
               style={styles.cabinetCol}

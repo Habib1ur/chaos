@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ChevronDown, Shuffle, Sparkles, Users } from 'lucide-react';
+import { ChevronDown, Eye, EyeOff, Shuffle, Sparkles, Users } from 'lucide-react';
 import {
   AVATAR_PRESETS,
   CONTENT_INTENSITIES,
@@ -15,6 +15,7 @@ import {
 import { getChaosSocket } from '@/lib/socket';
 import { useChaosStore } from '@/stores/useChaosStore';
 import { AvatarPickerButton } from '@/components/shared/AvatarPickerButton';
+import { ArcadeSpinner, FormCardSkeleton } from '@/components/shared/ArcadeLoading';
 
 function CreateRoomPanel() {
   const router = useRouter();
@@ -44,6 +45,7 @@ function CreateRoomPanel() {
   const [anonymousMode, setAnonymousMode] = useState<'classic' | 'spotlight'>('classic');
   const [anonymousMessagesPerPlayer, setAnonymousMessagesPerPlayer] = useState(2);
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -287,16 +289,28 @@ function CreateRoomPanel() {
                 <label htmlFor="create-password" className="block text-xs font-semibold mb-1.5">
                   Room Password <span className="text-arcade-text-muted">(optional)</span>
                 </label>
-                <input
-                  id="create-password"
-                  name="roomPassword"
-                  type="password"
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Leave blank for no password"
-                  className="arcade-input w-full text-sm"
-                />
+                <div className="relative">
+                  <input
+                    id="create-password"
+                    name="roomPassword"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    enterKeyHint="done"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Leave blank for no password"
+                    className="arcade-input w-full pr-11 text-base sm:text-sm"
+                  />
+                  <button
+                    type="button"
+                    aria-pressed={showPassword}
+                    aria-label={showPassword ? 'Hide room password' : 'Show room password'}
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-arcade-text-muted hover:text-arcade-text"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
 
               <div className="grid sm:grid-cols-2 gap-4">
@@ -348,7 +362,11 @@ function CreateRoomPanel() {
           disabled={loading}
           className="arcade-btn-primary w-full text-base"
         >
-          <Sparkles className="w-4 h-4" />
+          {loading ? (
+            <ArcadeSpinner size="sm" tone="current" decorative />
+          ) : (
+            <Sparkles className="w-4 h-4" />
+          )}
           <span>{loading ? 'Creating Room...' : 'CREATE CHAOS ROOM'}</span>
         </button>
       </form>
@@ -358,7 +376,7 @@ function CreateRoomPanel() {
 
 export default function CreateRoomPage() {
   return (
-    <Suspense fallback={<div className="max-w-2xl mx-auto p-8 text-arcade-text-secondary">Loading...</div>}>
+    <Suspense fallback={<FormCardSkeleton fields={4} />}>
       <CreateRoomPanel />
     </Suspense>
   );

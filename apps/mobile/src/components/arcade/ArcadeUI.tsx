@@ -1,9 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  Animated,
+  Easing,
   Pressable,
   StyleSheet,
   Text,
   View,
+  type DimensionValue,
   type StyleProp,
   type TextStyle,
   type ViewStyle,
@@ -20,6 +25,7 @@ interface ArcadeButtonProps {
   variant?: ButtonVariant;
   size?: 'sm' | 'md' | 'lg';
   disabled?: boolean;
+  loading?: boolean;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>;
@@ -82,6 +88,7 @@ export function ArcadeButton({
   variant = 'primary',
   size = 'md',
   disabled = false,
+  loading = false,
   onPress,
   style,
   textStyle,
@@ -90,6 +97,7 @@ export function ArcadeButton({
 }: ArcadeButtonProps) {
   const [pressed, setPressed] = useState(false);
   const pal = VARIANT_PALETTE[variant];
+  const isDisabled = disabled || loading;
 
   const sizeStyle =
     size === 'sm'
@@ -102,14 +110,14 @@ export function ArcadeButton({
 
   return (
     <Pressable
-      disabled={disabled}
+      disabled={isDisabled}
       accessibilityRole="button"
       accessibilityLabel={label || undefined}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       onPress={() => {
-        if (disabled) return;
+        if (isDisabled) return;
         triggerHaptic(haptic);
         onPress?.();
       }}
@@ -124,11 +132,11 @@ export function ArcadeButton({
           borderBottomWidth: pressed ? 2 : size === 'sm' ? 4 : 5,
           transform: [{ translateY: pressed ? 2.5 : 0 }],
         },
-        disabled && styles.btnDisabled,
+        isDisabled && styles.btnDisabled,
         style,
       ]}
     >
-      {icon}
+      {loading ? <ActivityIndicator size="small" color={pal.text} /> : icon}
       {label ? (
         <Text
           style={[
@@ -140,7 +148,7 @@ export function ArcadeButton({
           {label}
         </Text>
       ) : null}
-      {rightIcon}
+      {!loading ? rightIcon : null}
     </Pressable>
   );
 }
@@ -174,16 +182,114 @@ export function ArcadeCard({
 
 export function ArcadeBadge({
   label,
+  icon,
   color = colors.purple,
   bg = 'rgba(155, 114, 255, 0.16)',
 }: {
   label: string;
+  icon?: React.ReactNode;
   color?: string;
   bg?: string;
 }) {
   return (
     <View style={[styles.badge, { backgroundColor: bg, borderColor: `${color}44` }]}>
+      {icon}
       <Text style={[styles.badgeText, { color }]}>{label}</Text>
+    </View>
+  );
+}
+
+export function ArcadeSkeletonBlock({
+  width = '100%',
+  height = 14,
+  radius = 8,
+  style,
+}: {
+  width?: DimensionValue;
+  height?: number;
+  radius?: number;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const pulse = useRef(new Animated.Value(0.55)).current;
+
+  useEffect(() => {
+    let active = true;
+    let loop: Animated.CompositeAnimation | null = null;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((reduced) => {
+        if (!active || reduced) return;
+        loop = Animated.loop(
+          Animated.sequence([
+            Animated.timing(pulse, {
+              toValue: 1,
+              duration: 750,
+              easing: Easing.inOut(Easing.sin),
+              useNativeDriver: true,
+            }),
+            Animated.timing(pulse, {
+              toValue: 0.45,
+              duration: 750,
+              easing: Easing.inOut(Easing.sin),
+              useNativeDriver: true,
+            }),
+          ])
+        );
+        loop.start();
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      loop?.stop();
+    };
+  }, [pulse]);
+
+  return (
+    <Animated.View
+      style={[
+        {
+          width,
+          height,
+          borderRadius: radius,
+          backgroundColor: '#2B2A36',
+          opacity: pulse,
+        },
+        style,
+      ]}
+    />
+  );
+}
+
+export function ArcadeListSkeleton({ count = 3 }: { count?: number }) {
+  return (
+    <View style={{ gap: 9 }} accessibilityLabel="Loading list">
+      {Array.from({ length: count }).map((_, idx) => (
+        <View key={idx} style={styles.skelRow}>
+          <ArcadeSkeletonBlock width={38} height={38} radius={19} />
+          <View style={{ flex: 1, gap: 6 }}>
+            <ArcadeSkeletonBlock width="62%" height={13} />
+            <ArcadeSkeletonBlock width="40%" height={10} />
+          </View>
+          <ArcadeSkeletonBlock width={66} height={32} radius={10} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function ArcadeCardSkeleton({ count = 2 }: { count?: number }) {
+  return (
+    <View style={{ gap: 11 }} accessibilityLabel="Loading rooms">
+      {Array.from({ length: count }).map((_, idx) => (
+        <ArcadeCard key={idx} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ flex: 1, gap: 7 }}>
+            <ArcadeSkeletonBlock width="58%" height={16} />
+            <ArcadeSkeletonBlock width="82%" height={11} />
+            <ArcadeSkeletonBlock width="40%" height={11} />
+          </View>
+          <ArcadeSkeletonBlock width={64} height={36} radius={11} />
+        </ArcadeCard>
+      ))}
     </View>
   );
 }
@@ -207,22 +313,35 @@ const styles = StyleSheet.create({
     backgroundColor: '#19191F',
     borderRadius: 18,
     borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.10)',
+    borderColor: colors.border,
     borderBottomWidth: 6,
     borderBottomColor: '#09090C',
     overflow: 'hidden',
   },
   badge: {
     alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 8,
     borderWidth: 1,
   },
   badgeText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '900',
     letterSpacing: 1,
     textTransform: 'uppercase',
+  },
+  skelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 10,
+    borderRadius: 12,
+    backgroundColor: '#15151B',
+    borderWidth: 1,
+    borderColor: colors.border,
   },
 });

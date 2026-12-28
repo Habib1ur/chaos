@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { ArcadeButton } from '../arcade/ArcadeUI';
+import { ArcadeButton, ArcadeListSkeleton } from '../arcade/ArcadeUI';
 import { AvatarBadge } from '../AvatarBadge';
 import { useChaosStore } from '../../stores/useChaosStore';
 import { apiFetch } from '../../lib/api';
@@ -29,6 +29,7 @@ export function InviteFriendsModal({
 }) {
   const user = useChaosStore((s) => s.user);
   const [friends, setFriends] = useState<FriendSummary[]>([]);
+  const [loadingFriends, setLoadingFriends] = useState(false);
   const [sentIds, setSentIds] = useState<Record<string, boolean>>({});
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -36,6 +37,7 @@ export function InviteFriendsModal({
 
   const loadFriends = useCallback(async () => {
     if (!user || user.isGuest) return;
+    setLoadingFriends(true);
     try {
       const res = await apiFetch<{ ok: boolean; friends: FriendSummary[] }>(
         '/api/friends'
@@ -48,6 +50,8 @@ export function InviteFriendsModal({
       }
     } catch {
       // ignore
+    } finally {
+      setLoadingFriends(false);
     }
   }, [user]);
 
@@ -93,7 +97,9 @@ export function InviteFriendsModal({
           {statusMsg ? <Text style={styles.status}>{statusMsg}</Text> : null}
           {errorMsg ? <Text style={styles.error}>{errorMsg}</Text> : null}
 
-          {!user || user.isGuest || friends.length === 0 ? (
+          {loadingFriends && friends.length === 0 ? (
+            <ArcadeListSkeleton count={3} />
+          ) : !user || user.isGuest || friends.length === 0 ? (
             <View style={{ gap: 10, paddingVertical: 8 }}>
               <Text style={styles.sub}>
                 {!user || user.isGuest
@@ -139,6 +145,7 @@ export function InviteFriendsModal({
                       }
                       variant={alreadySent ? 'lime' : 'primary'}
                       size="sm"
+                      loading={sendingId === fr.id}
                       onPress={() => sendInvite(fr)}
                     />
                   </View>

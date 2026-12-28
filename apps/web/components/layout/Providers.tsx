@@ -8,6 +8,7 @@ import { getChaosSocket, warmUpChaosServer } from '@/lib/socket';
 import { useChaosStore, type AuthUser } from '@/stores/useChaosStore';
 import { syncPushSubscriptionIfGranted } from '@/lib/push';
 import { InvitePopup } from '@/components/shared/InvitePopup';
+import { RouteProgressBar } from './RouteProgressBar';
 
 type Theme = 'dark';
 
@@ -79,6 +80,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         localStorage.removeItem('chaos_auth_user');
       }
     }
+    useChaosStore.getState().setAuthHydrated(true);
 
     const token = localStorage.getItem('chaos_auth_token');
     if (token) {
@@ -101,6 +103,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <MotionConfig reducedMotion="user">
       <QueryClientProvider client={queryClient}>
         <ThemeContext.Provider value={{ theme: 'dark', toggleTheme: () => {} }}>
+          <RouteProgressBar />
           {children}
           <InvitePopup />
         </ThemeContext.Provider>

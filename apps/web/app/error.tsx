@@ -9,12 +9,12 @@ export default function GlobalAppError({
 }) {
   return (
     <div className="max-w-md mx-auto p-10 text-center space-y-4">
-      <div className="chaos-card p-8 space-y-4">
+      <div className="arcade-card p-8 space-y-4">
         <h2 className="text-2xl font-extrabold">Something went wrong</h2>
-        <p className="text-sm text-chaos-text-secondary">
+        <p className="text-sm text-arcade-text-secondary">
           {error.message || 'An unexpected error occurred.'}
         </p>
-        <button type="button" onClick={reset} className="chaos-btn-primary">
+        <button type="button" onClick={reset} className="arcade-btn-primary">
           Try Again
         </button>
       </div>

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Menu, Plus, User, X } from 'lucide-react';
+import { DoorOpen, Gamepad2, Home, Menu, Plus, Trophy, User, X } from 'lucide-react';
 import { ChaosLogo } from '../shared/ChaosLogo';
 import { CommandSearch } from './CommandSearch';
 import { useChaosStore } from '@/stores/useChaosStore';
@@ -27,7 +27,7 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-arcade-border bg-arcade-bg/90 backdrop-blur-md">
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 h-[68px] flex items-center justify-between gap-4">
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 min-h-[68px] py-2 flex items-center justify-between gap-4">
         <Link
           href="/"
           className="shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-arcade-orange rounded-lg"
@@ -134,11 +134,11 @@ export function MobileBottomNav() {
   }
 
   const items = [
-    { href: '/', label: 'Home', icon: '🏠' },
-    { href: '/games', label: 'Games', icon: '🎮' },
-    { href: '/room/join', label: 'Rooms', icon: '🚪' },
-    { href: '/leaderboard', label: 'Ranks', icon: '🏆' },
-    { href: '/profile', label: 'Profile', icon: '👤' },
+    { href: '/', label: 'Home', Icon: Home },
+    { href: '/games', label: 'Games', Icon: Gamepad2 },
+    { href: '/room/join', label: 'Rooms', Icon: DoorOpen },
+    { href: '/leaderboard', label: 'Ranks', Icon: Trophy },
+    { href: '/profile', label: 'Profile', Icon: User },
   ];
 
   return (
@@ -148,27 +148,31 @@ export function MobileBottomNav() {
         aria-label="Mobile"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-arcade-border bg-arcade-bg/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="grid grid-cols-5 h-16">
-          {items.map((item) => {
+        <div className="grid grid-cols-5 min-h-[64px]">
+          {items.map(({ href, label, Icon }) => {
             const active =
-              item.href === '/'
+              href === '/'
                 ? pathname === '/'
-                : item.href === '/room/join'
+                : href === '/room/join'
                   ? pathname.startsWith('/room/')
-                  : pathname.startsWith(item.href);
+                  : pathname.startsWith(href);
             return (
               <Link
-                key={item.href}
-                href={item.href}
+                key={href}
+                href={href}
                 aria-current={active ? 'page' : undefined}
-                className={`flex flex-col items-center justify-center gap-0.5 text-xs font-semibold min-h-[44px] ${
-                  active ? 'text-arcade-orange' : 'text-arcade-text-secondary'
+                className={`relative flex flex-col items-center justify-center gap-1 py-1.5 text-xs font-semibold min-h-[44px] transition-colors ${
+                  active ? 'text-arcade-orange' : 'text-arcade-text-secondary hover:text-arcade-text'
                 }`}
               >
-                <span className="text-lg leading-none" aria-hidden="true">
-                  {item.icon}
-                </span>
-                <span>{item.label}</span>
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 w-6 h-0.5 rounded-full bg-arcade-orange"
+                  />
+                )}
+                <Icon className="w-5 h-5" strokeWidth={active ? 2.4 : 1.9} aria-hidden="true" />
+                <span>{label}</span>
               </Link>
             );
           })}

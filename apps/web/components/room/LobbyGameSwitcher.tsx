@@ -139,7 +139,7 @@ export function LobbyGameSwitcher({
             <Gamepad2 className="w-5 h-5 sm:w-6 sm:h-6 text-arcade-orange" />
             <span>Switch Game</span>
           </div>
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-arcade-orange/15 border border-arcade-orange/40 font-mono text-[11px] font-bold text-arcade-orange">
+          <span className="arcade-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-arcade-orange/15 border border-arcade-orange/40 font-mono text-xs font-bold text-arcade-orange">
             <Check className="w-3 h-3" />
             Locked in: {selectedMeta.name}
           </span>
@@ -149,7 +149,7 @@ export function LobbyGameSwitcher({
           <button
             type="button"
             onClick={() => setFitsOnly((v) => !v)}
-            className={`px-3 py-1.5 rounded-btn font-mono text-[11px] font-bold border inline-flex items-center gap-1.5 transition-colors ${
+            className={`px-3 py-1.5 rounded-btn font-mono text-xs tabular-nums font-bold border inline-flex items-center gap-1.5 transition-colors ${
               fitsOnly
                 ? 'bg-arcade-lime text-arcade-bg border-arcade-lime'
                 : 'bg-arcade-surface border-arcade-border text-arcade-lime hover:border-arcade-lime/60'
@@ -159,15 +159,18 @@ export function LobbyGameSwitcher({
             <span>Fits Squad ({playerCount})</span>
           </button>
 
-          <div className="relative flex-1 sm:flex-none sm:w-52">
+          <search className="relative flex-1 sm:flex-none sm:w-52">
             <Search className="w-3.5 h-3.5 text-arcade-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               aria-label="Search games in lobby"
+              enterKeyHint="search"
+              autoCorrect="off"
+              spellCheck={false}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={`Search ${GAME_CATALOG.length} games...`}
-              className="arcade-input w-full py-1.5 pl-8 pr-7 text-xs"
+              className="arcade-input w-full py-1.5 pl-8 pr-7 text-base sm:text-xs"
             />
             {query && (
               <button
@@ -179,12 +182,16 @@ export function LobbyGameSwitcher({
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
-          </div>
+          </search>
         </div>
       </div>
 
       {/* Category Tabs */}
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div
+        role="tablist"
+        aria-label="Filter lobby games by category"
+        className="flex flex-wrap items-center gap-1.5"
+      >
         {(
           [
             { key: 'all', label: `All (${counts.all})` },
@@ -198,8 +205,10 @@ export function LobbyGameSwitcher({
             <button
               key={t.key}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => setActiveTab(t.key)}
-              className={`px-3 py-1.5 rounded-btn font-mono text-[11px] font-bold border transition-colors ${
+              className={`px-3 py-1.5 rounded-btn font-mono text-xs tabular-nums font-bold border transition-colors ${
                 active
                   ? 'bg-arcade-orange text-arcade-bg border-arcade-orange'
                   : 'bg-arcade-surface border-arcade-border text-arcade-text-secondary hover:text-arcade-text hover:border-white/25'
@@ -247,13 +256,13 @@ export function LobbyGameSwitcher({
                 <div className="relative w-full aspect-[16/10] overflow-hidden shrink-0">
                   <GameArtwork gameId={g.id} compact />
                   {active && (
-                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-arcade-orange text-arcade-bg font-mono text-[9px] font-extrabold uppercase shadow-sm inline-flex items-center gap-1">
-                      <Check className="w-2.5 h-2.5" />
+                    <span className="arcade-pill absolute top-2 left-2 px-2 py-1 rounded bg-arcade-orange text-arcade-bg font-mono text-[0.6875rem] font-extrabold uppercase shadow-sm inline-flex items-center gap-1">
+                      <Check className="w-3 h-3" />
                       LOCKED IN
                     </span>
                   )}
                   <span
-                    className={`absolute top-2 right-2 px-1.5 py-0.5 rounded font-mono text-[9px] font-bold border backdrop-blur-sm ${
+                    className={`arcade-pill absolute top-2 right-2 px-1.5 py-1 rounded font-mono text-[0.6875rem] tabular-nums font-bold border backdrop-blur-sm ${
                       fit.ok
                         ? 'bg-emerald-950/75 text-arcade-lime border-arcade-lime/40'
                         : 'bg-amber-950/80 text-amber-300 border-amber-400/45'
@@ -268,16 +277,16 @@ export function LobbyGameSwitcher({
                     <p className="font-display font-bold text-xs sm:text-sm text-arcade-text leading-snug line-clamp-1">
                       {g.name}
                     </p>
-                    <p className="text-[11px] text-arcade-text-secondary leading-snug line-clamp-1">
+                    <p className="text-xs text-arcade-text-secondary leading-snug line-clamp-1">
                       {g.tagline}
                     </p>
                   </div>
-                  <div className="flex items-center justify-between gap-1 font-mono text-[10px] text-arcade-text-muted pt-1 border-t border-arcade-divider">
+                  <div className="flex items-center justify-between gap-1 font-mono text-xs tabular-nums text-arcade-text-muted pt-1 border-t border-arcade-divider">
                     <span>
-                      {g.minPlayers}–{g.maxPlayers} players
+                      {g.minPlayers}–{g.maxPlayers}p
                     </span>
-                    <span className="inline-flex items-center gap-0.5">
-                      <Clock className="w-2.5 h-2.5" />
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
                       {g.estimatedMinutes.replace(' min', 'm')}
                     </span>
                   </div>
