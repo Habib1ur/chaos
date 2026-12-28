@@ -42,11 +42,21 @@ function JoinRoomForm() {
     if (user.avatarId) setAvatarId(user.avatarId);
 
     // Auto-join when opened via invite link (?code=...) and user profile is available
+    let cleanupTimer: number | undefined;
     if (inviteCode.length >= 4 && profileName.length >= 2 && !autoJoinedRef.current) {
       autoJoinedRef.current = true;
       setLoading(true);
       setAutoJoining(true);
       const socket = getChaosSocket();
+      let settled = false;
+      const timeoutId = window.setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        setLoading(false);
+        setAutoJoining(false);
+        setError('Server is taking too long to respond. Try joining manually below.');
+      }, 12_000);
+      cleanupTimer = timeoutId;
       socket.emit(
         'room:join',
         {
@@ -55,6 +65,9 @@ function JoinRoomForm() {
           avatarId: profileAvatar,
         },
         (res) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timeoutId);
           setLoading(false);
           if (!res.ok || !res.data) {
             setAutoJoining(false);
@@ -66,6 +79,11 @@ function JoinRoomForm() {
         }
       );
     }
+    return () => {
+      if (cleanupTimer !== undefined) {
+        window.clearTimeout(cleanupTimer);
+      }
+    };
   }, [user, inviteCode, router, setSession]);
 
   const randomizeAvatar = () => {
@@ -122,6 +140,16 @@ function JoinRoomForm() {
           <p className="text-sm text-arcade-text-secondary">
             Taking you straight into the lobby.
           </p>
+          <button
+            type="button"
+            onClick={() => {
+              setAutoJoining(false);
+              setLoading(false);
+            }}
+            className="arcade-btn-secondary text-xs mt-2"
+          >
+            Cancel &amp; Enter Manually
+          </button>
         </div>
       </div>
     );

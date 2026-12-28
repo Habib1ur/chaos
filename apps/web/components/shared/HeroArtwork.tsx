@@ -1,7 +1,6 @@
 'use client';
 
 import { motion, useReducedMotion } from 'framer-motion';
-import { Crown, Dices, Drama, Flame, Ghost, Sparkles } from 'lucide-react';
 
 export function HeroArtwork() {
   const prefersReducedMotion = useReducedMotion();
@@ -39,21 +38,21 @@ export function HeroArtwork() {
       >
         <div className="flex items-center justify-between gap-2 mb-3">
           <span className="arcade-pill text-xs font-mono font-bold uppercase tracking-wider px-2 py-1 rounded bg-arcade-purple/20 text-arcade-purple">
-            King
+            Secret King
           </span>
-          <Crown className="w-5 h-5 text-arcade-warning shrink-0" />
+          <span className="text-lg">👑</span>
         </div>
         <div className="h-2.5 w-3/4 rounded bg-arcade-text/20 mb-2" />
         <div className="h-2.5 w-1/2 rounded bg-arcade-text/10 mb-4" />
         <div className="flex items-center gap-1.5">
-          <span className="w-6 h-6 rounded-full bg-arcade-orange/25 text-arcade-orange flex items-center justify-center">
-            <Flame className="w-3.5 h-3.5" />
+          <span className="w-6 h-6 rounded-full bg-arcade-orange/25 flex items-center justify-center text-xs">
+            🦊
           </span>
-          <span className="w-6 h-6 rounded-full bg-arcade-purple/25 text-arcade-purple flex items-center justify-center">
-            <Ghost className="w-3.5 h-3.5" />
+          <span className="w-6 h-6 rounded-full bg-arcade-purple/25 flex items-center justify-center text-xs">
+            👻
           </span>
-          <span className="w-6 h-6 rounded-full bg-arcade-lime/25 text-arcade-lime flex items-center justify-center">
-            <Sparkles className="w-3.5 h-3.5" />
+          <span className="w-6 h-6 rounded-full bg-arcade-lime/25 flex items-center justify-center text-xs">
+            😈
           </span>
         </div>
       </motion.div>
@@ -69,9 +68,9 @@ export function HeroArtwork() {
       >
         <div className="flex items-center justify-between gap-2 mb-2">
           <span className="arcade-pill text-xs font-mono font-bold uppercase tracking-wider text-arcade-lime">
-            Anon
+            Anonymous
           </span>
-          <Drama className="w-5 h-5 text-arcade-purple shrink-0" />
+          <span className="text-base sm:text-lg">🎭</span>
         </div>
         <p className="font-display font-bold text-xs sm:text-sm text-arcade-text leading-snug">
           &ldquo;Someone here still texts their ex.&rdquo;
@@ -103,9 +102,9 @@ export function HeroArtwork() {
       <motion.div
         animate={prefersReducedMotion ? { rotate: 0 } : { rotate: [0, 10, 0] }}
         transition={prefersReducedMotion ? undefined : { duration: 4, repeat: Infinity, ease: 'easeInOut' }}
-        className="absolute right-[18%] top-[10%] w-11 h-11 rounded-btn bg-arcade-orange text-arcade-bg font-bold flex items-center justify-center shadow-glow"
+        className="absolute right-[18%] top-[10%] w-11 h-11 rounded-btn bg-arcade-orange text-arcade-bg font-bold flex items-center justify-center text-xl shadow-glow"
       >
-        <Dices className="w-6 h-6" />
+        🎲
       </motion.div>
     </div>
   );

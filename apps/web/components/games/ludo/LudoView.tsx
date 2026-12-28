@@ -46,10 +46,10 @@ function WhiteDice({
           ? prefersReducedMotion
             ? { opacity: [1, 0.7, 1] }
             : {
-                rotate: [0, -24, 28, -20, 16, -8, 0],
-                y: [0, -10, 2, -8, 1, -4, 0],
-                scale: [1, 1.3, 0.92, 1.24, 0.96, 1.1, 1],
-              }
+              rotate: [0, -24, 28, -20, 16, -8, 0],
+              y: [0, -10, 2, -8, 1, -4, 0],
+              scale: [1, 1.3, 0.92, 1.24, 0.96, 1.1, 1],
+            }
           : canRoll && !prefersReducedMotion
             ? { scale: [1, 1.09, 1] }
             : { rotate: 0, y: 0, scale: 1 }
@@ -61,22 +61,20 @@ function WhiteDice({
             ? { repeat: Infinity, duration: 1.15, ease: 'easeInOut' }
             : { duration: 0.25 }
       }
-      className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-white to-slate-200 border-2 border-slate-300 shadow-[0_6px_14px_rgba(0,0,0,0.45)] p-1.5 grid grid-cols-3 grid-rows-3 place-items-center shrink-0 transition-all touch-manipulation ${
-        canRoll
+      className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-white to-slate-200 border-2 border-slate-300 shadow-[0_6px_14px_rgba(0,0,0,0.45)] p-1.5 grid grid-cols-3 grid-rows-3 place-items-center shrink-0 transition-all touch-manipulation ${canRoll
           ? 'cursor-pointer ring-2 ring-[#FF6248] shadow-[0_0_18px_rgba(255,98,72,0.75)]'
           : isActive
-          ? 'cursor-default opacity-100 ring-2 ring-amber-400/80'
-          : 'cursor-default opacity-40'
-      }`}
+            ? 'cursor-default opacity-100 ring-2 ring-amber-400/80'
+            : 'cursor-default opacity-40'
+        }`}
       title={canRoll ? 'Tap to Roll Dice' : undefined}
     >
       {shown ? (
         Array.from({ length: 9 }).map((_, idx) => (
           <span
             key={idx}
-            className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full transition-opacity ${
-              pips.includes(idx) ? 'bg-slate-900 opacity-100' : 'opacity-0'
-            }`}
+            className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full transition-opacity ${pips.includes(idx) ? 'bg-slate-900 opacity-100' : 'opacity-0'
+              }`}
           />
         ))
       ) : (
@@ -116,11 +114,10 @@ function PlayerHudCard({
 
   return (
     <div
-      className={`rounded-xl border-2 px-2.5 py-2 flex items-center justify-between gap-2 transition-all ${
-        isActive
+      className={`rounded-xl border-2 px-2.5 py-2 flex items-center justify-between gap-2 transition-all ${isActive
           ? `${COLOR_ACCENT[color]} ring-2 ring-[#FF6248]/80 shadow-lg`
           : 'border-white/10 bg-[#141824]'
-      }`}
+        }`}
     >
       <div className="flex items-center gap-2 min-w-0">
         <AvatarBadge avatarId={player.avatarId} size="sm" />
@@ -167,6 +164,23 @@ export function LudoView({
   const [boardState, setBoardState] = useState<LudoState>(state);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Exit fullscreen on Escape and lock body scroll while open
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isFullscreen]);
 
   const prevRollRef = useRef(state.rollCount);
   const prevActiveRef = useRef(state.activePlayerId);
@@ -259,7 +273,7 @@ export function LudoView({
     <div
       className={
         isFullscreen
-          ? 'fixed inset-2 sm:inset-5 z-40 bg-arcade-bg/95 backdrop-blur-md rounded-2xl border border-arcade-border p-3 sm:p-5 overflow-y-auto shadow-2xl flex flex-col gap-3'
+          ? 'fixed inset-2 sm:inset-5 z-50 bg-arcade-bg/98 backdrop-blur-md rounded-2xl border border-arcade-border p-3 sm:p-5 overflow-y-auto overscroll-contain shadow-2xl flex flex-col gap-3'
           : 'w-full flex flex-col gap-3'
       }
     >
@@ -275,8 +289,8 @@ export function LudoView({
             {tumbling
               ? `${visualActivePlayer?.nickname ?? 'Player'} is rolling...`
               : !isAnimatingSequence && isMyTurn && state.phase === 'moving'
-              ? `Rolled ${state.diceValue}! Click a highlighted token on the board.`
-              : state.lastEvent ?? 'Match in progress'}
+                ? `Rolled ${state.diceValue}! Click a highlighted token on the board.`
+                : state.lastEvent ?? 'Match in progress'}
           </span>
         </div>
 

@@ -182,11 +182,7 @@ export default function HomeScreen() {
               <GameArtwork gameId={signatureGame.id} height={152} />
               <View style={styles.sigBody}>
                 <View style={styles.sigMetaRow}>
-                  <ArcadeBadge
-                    label="Signature Mode"
-                    color={colors.purple}
-                    icon={<Ionicons name="ribbon" size={12} color={colors.purple} />}
-                  />
+                  <ArcadeBadge label="👑 Signature Mode" color={colors.purple} />
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                     <Ionicons name="people" size={13} color={colors.textMuted} />
                     <Text style={styles.playersMeta}>
@@ -242,25 +238,15 @@ export default function HomeScreen() {
                     },
                   ]}
                 >
-                  <Ionicons
-                    name={
-                      g.id === 'imposter'
-                        ? 'eye-off'
-                        : g.id === 'truth-dare'
-                          ? 'flame'
-                          : g.id === 'who-said-that'
-                            ? 'sparkles'
-                            : 'dice'
-                    }
-                    size={22}
-                    color={
-                      idx === 0
-                        ? colors.orange
-                        : idx === 1
-                          ? colors.purple
-                          : colors.lime
-                    }
-                  />
+                  <Text style={{ fontSize: 24 }}>
+                    {g.id === 'imposter'
+                      ? '🕵️‍♂️'
+                      : g.id === 'truth-dare'
+                        ? '🔥'
+                        : g.id === 'who-said-that'
+                          ? '🎭'
+                          : '🎲'}
+                  </Text>
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.spotTag}>

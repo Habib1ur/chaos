@@ -455,7 +455,9 @@ export function DoodlCanvas({
         ref={containerRef}
         className={`relative rounded-2xl overflow-hidden border-2 border-arcade-border bg-white shadow-xl ${
           isFullscreen
-            ? 'aspect-[16/10] max-h-[64vh] w-full max-w-[calc(64vh*1.6)] mx-auto'
+            ? canDraw
+              ? 'aspect-[16/10] max-h-[60dvh] w-full max-w-[calc(60dvh*1.6)] mx-auto'
+              : 'aspect-[16/10] max-h-[72dvh] w-full max-w-[calc(72dvh*1.6)] mx-auto'
             : 'aspect-[16/10] w-full'
         }`}
       >

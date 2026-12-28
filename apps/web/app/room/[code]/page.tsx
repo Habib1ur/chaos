@@ -926,18 +926,18 @@ export default function RoomPage() {
             <div
               role="region"
               aria-label="Quick reactions"
-              className="lg:hidden flex items-center justify-between gap-1 px-3 py-2 rounded-card bg-arcade-surface border border-arcade-border overflow-x-auto scroll-strip-fade"
+              className="lg:hidden flex items-center gap-1.5 px-2.5 py-1.5 rounded-card bg-arcade-surface border border-arcade-border"
             >
-              <span className="font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-arcade-text-muted shrink-0 mr-1">
+              <span className="font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-arcade-text-muted shrink-0">
                 React
               </span>
-              <div className="flex items-center gap-1">
+              <div className="grid grid-cols-8 flex-1 gap-0.5">
                 {REACTION_EMOJIS.map((emoji) => (
                   <button
                     key={emoji}
                     type="button"
                     onClick={() => socket.emit('reaction:send', { emoji })}
-                    className="min-w-[40px] min-h-[40px] shrink-0 rounded-lg hover:bg-arcade-surface-hover text-lg flex items-center justify-center active:scale-125 transition-transform touch-manipulation"
+                    className="min-h-[38px] w-full rounded-lg hover:bg-arcade-surface-hover text-lg flex items-center justify-center active:scale-125 transition-transform touch-manipulation"
                     aria-label={`React with ${emoji}`}
                   >
                     {emoji}
@@ -1742,12 +1742,16 @@ export default function RoomPage() {
           gameName={selectedGameMeta?.name}
           onDone={() => setLaunchSplash(false)}
         />
-        <QrInviteModal code={room.code} open={qrOpen} onClose={() => setQrOpen(false)} />
-        <InviteFriendsModal
-          open={inviteFriendsOpen}
-          roomCode={room.code}
-          onClose={() => setInviteFriendsOpen(false)}
-        />
+        {qrOpen && (
+          <QrInviteModal code={room.code} open={qrOpen} onClose={() => setQrOpen(false)} />
+        )}
+        {inviteFriendsOpen && (
+          <InviteFriendsModal
+            open={inviteFriendsOpen}
+            roomCode={room.code}
+            onClose={() => setInviteFriendsOpen(false)}
+          />
+        )}
         <ConfirmationDialog
           open={Boolean(confirmAction)}
           title={confirmAction?.title ?? ''}

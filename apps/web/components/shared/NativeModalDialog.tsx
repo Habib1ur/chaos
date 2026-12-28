@@ -22,6 +22,7 @@ export function NativeModalDialog({
   children: React.ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -52,15 +53,11 @@ export function NativeModalDialog({
     };
     dialog.addEventListener('close', handleClose);
 
-    // Safari / pre-134 fallback for <dialog closedby="any">
+    // Handle outside-panel clicks directly since <dialog> spans the full viewport
     let removeLightDismiss: (() => void) | undefined;
-    if (
-      lightDismiss &&
-      typeof HTMLDialogElement !== 'undefined' &&
-      !('closedBy' in HTMLDialogElement.prototype)
-    ) {
+    if (lightDismiss) {
       const isOutside = (e: PointerEvent) => {
-        const panel = dialog.firstElementChild as HTMLElement | null;
+        const panel = panelRef.current;
         if (!panel) return false;
         const r = panel.getBoundingClientRect();
         return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
@@ -93,18 +90,25 @@ export function NativeModalDialog({
     align === 'top'
       ? 'items-start justify-center pt-16 sm:pt-20 px-4 pb-4'
       : align === 'center'
-        ? 'items-center justify-center p-4'
-        : 'items-end sm:items-center justify-center p-0 sm:p-4';
+        ? 'justify-center p-4'
+        : 'justify-center p-0 sm:p-4';
+
+  const panelAlignClass =
+    align === 'top' ? '' : align === 'center' ? 'my-auto' : 'mt-auto sm:my-auto';
 
   return (
     <dialog
       ref={dialogRef}
       aria-label={ariaLabelledBy ? undefined : ariaLabel}
       aria-labelledby={ariaLabelledBy}
-      className={`arcade-dialog w-full h-full flex ${alignClasses}`}
+      className={`arcade-dialog w-full h-full flex overflow-y-auto overscroll-contain ${alignClasses}`}
       {...({ closedby: lightDismiss ? 'any' : 'closerequest' } as Record<string, unknown>)}
     >
-      {open ? <div className={contentClassName}>{children}</div> : null}
+      {open ? (
+        <div ref={panelRef} className={`${panelAlignClass} ${contentClassName}`.trim()}>
+          {children}
+        </div>
+      ) : null}
     </dialog>
   );
 }

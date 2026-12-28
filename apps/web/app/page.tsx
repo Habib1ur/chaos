@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, Crown, Drama, EyeOff, Flame, Gamepad2, Users } from 'lucide-react';
+import { ArrowRight, Flame, Users } from 'lucide-react';
 import { GAME_CATALOG } from '@chaos/shared';
 import { HeroArtwork } from '@/components/shared/HeroArtwork';
 import { QuickRoomAccess } from '@/components/shared/QuickRoomAccess';
@@ -80,9 +80,8 @@ export default function HomePage() {
                 <GameArtwork gameId={heroFeatured.id} />
                 <div className="p-6 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="arcade-pill font-mono text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded bg-arcade-purple/20 text-arcade-purple inline-flex items-center gap-1.5">
-                      <Crown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      Signature Mode
+                    <span className="arcade-pill font-mono text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded bg-arcade-purple/20 text-arcade-purple">
+                      👑 Signature Mode
                     </span>
                     <span className="font-mono text-xs tabular-nums text-arcade-text-muted inline-flex items-center gap-1.5">
                       <Users className="w-3.5 h-3.5" />
@@ -117,25 +116,23 @@ export default function HomePage() {
               >
                 <div className="flex items-center gap-4 min-w-0">
                   <div
-                    className={`w-14 h-14 rounded-btn flex items-center justify-center shrink-0 border border-white/15 ${
+                    className={`w-14 h-14 rounded-btn flex items-center justify-center text-2xl shrink-0 border border-white/10 ${
                       idx === 0
-                        ? 'bg-arcade-orange/15 text-arcade-orange'
+                        ? 'bg-arcade-orange/15'
                         : idx === 1
-                          ? 'bg-arcade-purple/15 text-arcade-purple'
-                          : 'bg-arcade-lime/15 text-arcade-lime'
+                          ? 'bg-arcade-purple/15'
+                          : 'bg-arcade-lime/15'
                     }`}
                   >
-                    {game.id === 'truth-dare' ? (
-                      <Flame className="w-6 h-6" aria-hidden="true" />
-                    ) : game.id === 'who-said-that' ? (
-                      <Drama className="w-6 h-6" aria-hidden="true" />
-                    ) : game.id === 'imposter' ? (
-                      <EyeOff className="w-6 h-6" aria-hidden="true" />
-                    ) : game.id === 'kings-game' ? (
-                      <Crown className="w-6 h-6" aria-hidden="true" />
-                    ) : (
-                      <Gamepad2 className="w-6 h-6" aria-hidden="true" />
-                    )}
+                    {game.id === 'truth-dare'
+                      ? '🔥'
+                      : game.id === 'who-said-that'
+                        ? '🎭'
+                        : game.id === 'imposter'
+                          ? '🕵️'
+                          : game.id === 'kings-game'
+                            ? '👑'
+                            : '🎮'}
                   </div>
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2">

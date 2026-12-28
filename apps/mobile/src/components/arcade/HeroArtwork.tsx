@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from 'react';
 import { AccessibilityInfo, Animated, Easing, StyleSheet, Text, View } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors } from '../../theme/colors';
 
 export function HeroArtwork() {
@@ -73,7 +72,7 @@ export function HeroArtwork() {
           { transform: [{ translateY: floatB }, { rotate: '8deg' }] },
         ]}
       >
-        <Ionicons name="dice" size={22} color="#101014" />
+        <Text style={{ fontSize: 22 }}>🎲</Text>
       </Animated.View>
 
       {/* Left Secret King Card */}
@@ -84,9 +83,8 @@ export function HeroArtwork() {
         ]}
       >
         <View style={styles.cardTopRow}>
-          <View style={[styles.kingPill, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
-            <Ionicons name="trophy" size={10} color={colors.purple} />
-            <Text style={styles.kingPillText}>SECRET KING</Text>
+          <View style={styles.kingPill}>
+            <Text style={styles.kingPillText}>👑 SECRET KING</Text>
           </View>
           <Text style={styles.numTag}>#04</Text>
         </View>
@@ -94,16 +92,9 @@ export function HeroArtwork() {
           Subject #2 &amp; #5 must swap accents for 2 rounds!
         </Text>
         <View style={styles.avatarsRow}>
-          {(
-            [
-              { icon: 'flame', color: colors.orange },
-              { icon: 'sparkles', color: colors.purple },
-              { icon: 'flash', color: colors.lime },
-              { icon: 'star', color: colors.warning },
-            ] as const
-          ).map((item, i) => (
+          {['🦊', '👻', '😈', '🦄'].map((em, i) => (
             <View key={i} style={styles.miniAvatar}>
-              <Ionicons name={item.icon} size={12} color={item.color} />
+              <Text style={{ fontSize: 13 }}>{em}</Text>
             </View>
           ))}
         </View>
@@ -117,19 +108,13 @@ export function HeroArtwork() {
         ]}
       >
         <View style={styles.cardTopRow}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Ionicons name="sparkles" size={10} color={colors.lime} />
-            <Text style={styles.anonTag}>ANONYMOUS</Text>
-          </View>
+          <Text style={styles.anonTag}>🎭 ANONYMOUS</Text>
           <Text style={styles.timerTag}>00:18</Text>
         </View>
         <Text style={styles.anonQuote}>
           “Someone in this room still stalks their ex&apos;s Spotify.”
         </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          <Ionicons name="flame" size={11} color={colors.orange} />
-          <Text style={styles.votesMeta}>5 votes cast • 2x speed bonus</Text>
-        </View>
+        <Text style={styles.votesMeta}>🔥 5 votes cast • 2x speed bonus</Text>
       </Animated.View>
 
       {/* Bottom Live Room Pill */}

@@ -110,7 +110,7 @@ export default function GamesPage() {
         <div
           role="tablist"
           aria-label="Game categories"
-          className="flex items-center gap-2 overflow-x-auto scroll-strip-fade pb-1"
+          className="flex flex-wrap items-center gap-2"
         >
           {CATEGORY_TABS.map((tab) => (
             <button
@@ -166,7 +166,7 @@ export default function GamesPage() {
                         ? `Remove ${game.name} from favorites`
                         : `Add ${game.name} to favorites`
                     }
-                    className="absolute top-2 right-2 w-10 h-10 rounded-full bg-black/55 backdrop-blur-sm border border-white/15 flex items-center justify-center hover:bg-black/80 transition-colors touch-manipulation"
+                    className="absolute top-2.5 left-2.5 w-9 h-9 rounded-full bg-black/55 backdrop-blur-sm border border-white/15 flex items-center justify-center hover:bg-black/80 transition-colors touch-manipulation"
                   >
                     <Heart
                       className={`w-3.5 h-3.5 ${
@@ -200,7 +200,7 @@ export default function GamesPage() {
                     <Link
                       href={`/room/create?game=${game.id}`}
                       aria-label={`Play ${game.name}`}
-                      className="arcade-btn-primary text-xs px-3.5 py-2 shrink-0"
+                      className="arcade-btn-primary text-xs min-h-[34px] px-3.5 py-1.5 shrink-0"
                     >
                       Play
                     </Link>

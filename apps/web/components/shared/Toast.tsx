@@ -132,9 +132,6 @@ export function ToastContainer() {
     }
   }, [toasts.length]);
 
-  const supportsPopover =
-    typeof HTMLElement !== 'undefined' && 'popover' in HTMLElement.prototype;
-
   return (
     <div
       ref={regionRef}
@@ -142,7 +139,7 @@ export function ToastContainer() {
       aria-label="Notifications"
       aria-live="polite"
       aria-atomic="false"
-      {...(supportsPopover ? ({ popover: 'manual' } as Record<string, unknown>) : {})}
+      popover="manual"
       className="arcade-toast-layer pointer-events-none fixed bottom-20 md:bottom-6 inset-x-4 md:left-auto md:right-6 z-50 flex flex-col items-center md:items-end gap-2"
     >
       <AnimatePresence>

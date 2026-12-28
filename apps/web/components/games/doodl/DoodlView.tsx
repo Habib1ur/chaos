@@ -109,6 +109,23 @@ export function DoodlView({
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const guessInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Exit fullscreen on Escape and lock body scroll while open
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isFullscreen]);
+
   // Clear canvas on new WORD_SELECTION & play reveal on ROUND_END
   useEffect(() => {
     if (state.phase === 'WORD_SELECTION') {
@@ -218,7 +235,7 @@ export function DoodlView({
     <div
       className={
         isFullscreen
-          ? 'fixed inset-3 sm:inset-6 z-40 bg-arcade-bg/95 backdrop-blur-md rounded-2xl border border-arcade-border p-4 sm:p-6 overflow-y-auto shadow-2xl space-y-3'
+          ? 'fixed inset-2 sm:inset-5 z-50 bg-arcade-bg/98 backdrop-blur-md rounded-2xl border border-arcade-border p-3 sm:p-5 overflow-y-auto overscroll-contain shadow-2xl space-y-3'
           : 'space-y-3'
       }
     >

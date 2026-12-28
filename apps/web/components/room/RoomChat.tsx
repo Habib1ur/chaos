@@ -76,14 +76,14 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
       <div
         role="region"
         aria-label="Quick reactions"
-        className="flex items-center justify-between gap-1 py-2 border-b border-arcade-divider overflow-x-auto scroll-strip-fade shrink-0"
+        className="grid grid-cols-8 gap-0.5 py-1.5 border-b border-arcade-divider shrink-0"
       >
         {REACTION_EMOJIS.map((emoji) => (
           <button
             key={emoji}
             type="button"
             onClick={() => sendReaction(emoji)}
-            className="min-w-[40px] min-h-[40px] shrink-0 rounded-lg hover:bg-arcade-surface-hover text-lg flex items-center justify-center transition-transform active:scale-125 touch-manipulation"
+            className="min-h-[38px] w-full rounded-lg hover:bg-arcade-surface-hover text-lg flex items-center justify-center transition-transform active:scale-125 touch-manipulation"
             aria-label={`React with ${emoji}`}
           >
             {emoji}

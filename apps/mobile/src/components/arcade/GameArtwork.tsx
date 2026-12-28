@@ -1,19 +1,14 @@
-import React, { useId } from 'react';
+import React from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
-import Svg, { Circle, Defs, Line, Path, Pattern, Rect } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import type { GameId } from '@chaos/shared';
-
-type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
-type PatternKind = 'stripes' | 'dots' | 'grid';
 
 interface ArtStyle {
   bg: string;
   accent: string;
   secondary: string;
-  icon: IoniconName;
+  emoji: string;
   tag: string;
-  pattern: PatternKind;
 }
 
 export const ART_STYLES: Record<GameId, ArtStyle> = {
@@ -21,193 +16,169 @@ export const ART_STYLES: Record<GameId, ArtStyle> = {
     bg: '#1D1528',
     accent: '#FF6548',
     secondary: '#C5F36A',
-    icon: 'eye-off',
+    emoji: '🕵️‍♂️',
     tag: 'DEDUCTION',
-    pattern: 'stripes',
   },
   'kings-game': {
     bg: '#1E1730',
     accent: '#9B72FF',
     secondary: '#F4BD68',
-    icon: 'ribbon',
+    emoji: '👑',
     tag: 'ROYAL DECREES',
-    pattern: 'stripes',
   },
   'who-said-that': {
     bg: '#191729',
     accent: '#9B72FF',
     secondary: '#C5F36A',
-    icon: 'sparkles',
+    emoji: '🎭',
     tag: 'ANONYMOUS',
-    pattern: 'dots',
   },
   ludo: {
     bg: '#141E2E',
     accent: '#22C55E',
     secondary: '#EAB308',
-    icon: 'dice',
+    emoji: '🎲',
     tag: 'BOARD CLASSIC',
-    pattern: 'grid',
   },
   uno: {
     bg: '#231319',
     accent: '#FF4D5A',
     secondary: '#F7C948',
-    icon: 'layers',
+    emoji: '🃏',
     tag: 'CARD CLASSIC',
-    pattern: 'stripes',
   },
   'tic-tac-toe': {
     bg: '#161726',
     accent: '#FF6548',
     secondary: '#9B72FF',
-    icon: 'grid',
+    emoji: '❌',
     tag: 'CLASSIC 1V1',
-    pattern: 'grid',
   },
   'dots-and-boxes': {
     bg: '#131D28',
     accent: '#38BDF8',
     secondary: '#C5F36A',
-    icon: 'apps',
+    emoji: '🟦',
     tag: 'STRATEGY',
-    pattern: 'dots',
   },
   doodl: {
     bg: '#132421',
     accent: '#10B981',
     secondary: '#38BDF8',
-    icon: 'color-palette',
+    emoji: '🎨',
     tag: 'DRAW & GUESS',
-    pattern: 'dots',
   },
   chess: {
     bg: '#181622',
     accent: '#C5F36A',
     secondary: '#9B72FF',
-    icon: 'shield',
+    emoji: '♞',
     tag: 'STRATEGY 1V1',
-    pattern: 'grid',
   },
   'rock-paper-scissors': {
     bg: '#23171F',
     accent: '#FF6548',
     secondary: '#C5F36A',
-    icon: 'hand-left',
+    emoji: '✌️',
     tag: 'QUICK 1V1',
-    pattern: 'stripes',
   },
   'memory-match': {
     bg: '#162126',
     accent: '#C5F36A',
-    secondary: '#9B72FF',
-    icon: 'bulb',
+    secondary: '#8354F5',
+    emoji: '🧠',
     tag: 'MEMORY 2–4P',
-    pattern: 'grid',
   },
   'connect-4': {
     bg: '#161C2B',
     accent: '#FF6548',
     secondary: '#C5F36A',
-    icon: 'ellipse',
+    emoji: '🔴',
     tag: 'STRATEGY 1V1',
-    pattern: 'dots',
   },
   hangman: {
     bg: '#231A26',
     accent: '#9B72FF',
     secondary: '#FF6548',
-    icon: 'pencil',
+    emoji: '📝',
     tag: 'WORD RUSH',
-    pattern: 'stripes',
   },
   battleship: {
     bg: '#101F29',
     accent: '#38BDF8',
     secondary: '#FF6548',
-    icon: 'boat',
+    emoji: '🚢',
     tag: 'TACTICAL 1V1',
-    pattern: 'grid',
   },
   checkers: {
     bg: '#22171B',
     accent: '#FF6548',
     secondary: '#C5F36A',
-    icon: 'disc',
+    emoji: '⚫',
     tag: 'BOARD 1V1',
-    pattern: 'grid',
   },
   'truth-dare': {
     bg: '#26181A',
     accent: '#FF6548',
     secondary: '#9B72FF',
-    icon: 'flame',
+    emoji: '🔥',
     tag: 'CLASSIC',
-    pattern: 'stripes',
   },
   'most-likely-to': {
     bg: '#241B19',
     accent: '#FF6548',
     secondary: '#F4BD68',
-    icon: 'people',
+    emoji: '🫵',
     tag: 'VOTING',
-    pattern: 'stripes',
   },
   'never-have-i-ever': {
     bg: '#17221E',
     accent: '#C5F36A',
     secondary: '#FF6548',
-    icon: 'alert-circle',
+    emoji: '🤫',
     tag: 'CONFESS',
-    pattern: 'dots',
   },
   'would-you-rather': {
     bg: '#1B1C28',
     accent: '#FF6548',
     secondary: '#9B72FF',
-    icon: 'git-compare',
+    emoji: '⚖️',
     tag: 'DILEMMA',
-    pattern: 'stripes',
   },
   'hot-takes': {
     bg: '#271919',
     accent: '#FF6548',
     secondary: '#C5F36A',
-    icon: 'flash',
+    emoji: '🌶️',
     tag: 'DEBATE',
-    pattern: 'stripes',
   },
   'two-truths-lie': {
     bg: '#1B1926',
     accent: '#9B72FF',
     secondary: '#FF6548',
-    icon: 'search',
+    emoji: '🕵️',
     tag: 'BLUFF',
-    pattern: 'dots',
   },
   'quick-quiz': {
     bg: '#182124',
     accent: '#C5F36A',
     secondary: '#9B72FF',
-    icon: 'help-circle',
+    emoji: '⚡',
     tag: 'TRIVIA',
-    pattern: 'dots',
   },
   'random-wheel': {
     bg: '#231A26',
     accent: '#FF6548',
     secondary: '#C5F36A',
-    icon: 'aperture',
+    emoji: '🎡',
     tag: 'FATE',
-    pattern: 'dots',
   },
   'custom-polls': {
     bg: '#1A1C24',
     accent: '#9B72FF',
     secondary: '#F4BD68',
-    icon: 'pie-chart',
+    emoji: '📊',
     tag: 'POLLS',
-    pattern: 'grid',
   },
 };
 
@@ -224,8 +195,6 @@ export function GameArtwork({
 }) {
   const art = ART_STYLES[gameId] ?? ART_STYLES['truth-dare'];
   const boxHeight = height ?? (compact ? 86 : 138);
-  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const patternId = `art-pat-${gameId}-${uid}`;
 
   return (
     <View
@@ -238,27 +207,6 @@ export function GameArtwork({
         style,
       ]}
     >
-      {/* Lightweight SVG Geometric Pattern Layer */}
-      <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" pointerEvents="none">
-        <Defs>
-          {art.pattern === 'stripes' ? (
-            <Pattern id={patternId} width={16} height={16} patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
-              <Rect width={6} height={16} fill="rgba(255,255,255,0.045)" />
-            </Pattern>
-          ) : art.pattern === 'grid' ? (
-            <Pattern id={patternId} width={18} height={18} patternUnits="userSpaceOnUse">
-              <Line x1={0} y1={0} x2={18} y2={0} stroke="rgba(255,255,255,0.06)" strokeWidth={1} />
-              <Line x1={0} y1={0} x2={0} y2={18} stroke="rgba(255,255,255,0.06)" strokeWidth={1} />
-            </Pattern>
-          ) : (
-            <Pattern id={patternId} width={14} height={14} patternUnits="userSpaceOnUse">
-              <Circle cx={3} cy={3} r={1.4} fill="rgba(255,255,255,0.08)" />
-            </Pattern>
-          )}
-        </Defs>
-        <Rect width="100%" height="100%" fill={`url(#${patternId})`} />
-      </Svg>
-
       {/* Ambient Neon Glow Orbs */}
       <View
         style={[
@@ -312,13 +260,13 @@ export function GameArtwork({
         gameId !== 'would-you-rather' && (
           <View
             style={[
-              styles.iconCabinet,
+              styles.emojiCabinet,
               compact
-                ? { width: 50, height: 50, borderRadius: 14, marginTop: -25 }
-                : { width: 70, height: 70, borderRadius: 18, marginTop: -35 },
+                ? { width: 52, height: 52, borderRadius: 14, marginTop: -26 }
+                : { width: 72, height: 72, borderRadius: 18, marginTop: -36 },
             ]}
           >
-            <Ionicons name={art.icon} size={compact ? 25 : 34} color={art.accent} />
+            <Text style={{ fontSize: compact ? 27 : 38 }}>{art.emoji}</Text>
           </View>
         )
       )}
@@ -337,7 +285,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     justifyContent: 'space-between',
     borderBottomWidth: 1.5,
-    borderBottomColor: 'rgba(255,255,255,0.12)',
+    borderBottomColor: 'rgba(255,255,255,0.08)',
   },
   glowTopRight: {
     position: 'absolute',
@@ -372,13 +320,13 @@ const styles = StyleSheet.create({
     right: 16,
     top: 14,
   },
-  iconCabinet: {
+  emojiCabinet: {
     position: 'absolute',
     right: 16,
     top: '50%',
-    backgroundColor: 'rgba(25, 25, 31, 0.85)',
+    backgroundColor: 'rgba(25, 25, 31, 0.82)',
     borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
+    borderColor: 'rgba(255, 255, 255, 0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -386,9 +334,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 12,
     bottom: 10,
-    backgroundColor: 'rgba(0, 0, 0, 0.56)',
+    backgroundColor: 'rgba(0, 0, 0, 0.52)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
+    borderColor: 'rgba(255, 255, 255, 0.12)',
     paddingHorizontal: 9,
     paddingVertical: 3.5,
     borderRadius: 7,

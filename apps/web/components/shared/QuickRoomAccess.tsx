@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Ticket } from 'lucide-react';
 import { ArcadeSpinner } from '@/components/shared/ArcadeLoading';
@@ -10,6 +10,18 @@ export function QuickRoomAccess() {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const resetTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const onPageShow = () => setLoading(false);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      window.removeEventListener('pageshow', onPageShow);
+      if (resetTimerRef.current !== null) {
+        window.clearTimeout(resetTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleJoin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -20,6 +32,13 @@ export function QuickRoomAccess() {
     }
     setError(null);
     setLoading(true);
+    if (resetTimerRef.current !== null) {
+      window.clearTimeout(resetTimerRef.current);
+    }
+    resetTimerRef.current = window.setTimeout(() => {
+      setLoading(false);
+      resetTimerRef.current = null;
+    }, 4000);
     router.push(`/room/join?code=${cleaned}`);
   };
 
