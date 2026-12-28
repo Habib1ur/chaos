@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Keyboard,
   KeyboardAvoidingView,
   Modal,
-  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -14,7 +13,6 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Ellipse, G, Line, Path, Polygon, Rect } from 'react-native-svg';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   DOODL_PALETTE,
@@ -26,24 +24,19 @@ import {
   type RoomState,
 } from '@chaos/shared';
 import { ArcadeButton, ArcadeCard } from '../arcade/ArcadeUI';
+import { showArcadeAlert } from '../arcade/ArcadeAlertHost';
 import { CountdownTimer } from '../arcade/CountdownTimer';
+import {
+  DOODL_FILLABLE_SHAPES,
+  DOODL_SHAPE_TOOLS,
+  DoodlCanvasSurface,
+} from './DoodlCanvasSurface';
 import { getChaosSocket } from '../../lib/socket';
 import { chaosSound } from '../../lib/sound';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
 
 type DockTab = 'draw' | 'shapes' | 'colors' | 'brush';
-
-const SHAPE_TOOLS = new Set<DoodlTool>([
-  'line',
-  'arrow',
-  'rect',
-  'circle',
-  'triangle',
-  'star',
-]);
-
-const FILLABLE_SHAPES = new Set<DoodlTool>(['rect', 'circle', 'triangle', 'star']);
 
 const DRAW_TOOL_LIST: Array<{
   id: DoodlTool;
@@ -70,6 +63,17 @@ const SHAPE_TOOL_LIST: Array<{
   { id: 'star', label: 'Star', icon: 'star-outline' },
 ];
 
+const QUICK_COLORS = [
+  '#111111',
+  '#FFFFFF',
+  '#E63946',
+  '#F97316',
+  '#FACC15',
+  '#16A34A',
+  '#2563EB',
+  '#9333EA',
+] as const;
+
 const BRUSH_PRESETS = [3, 6, 12, 20, 32, 44] as const;
 const OPACITY_PRESETS = [
   { l: '100%', v: 1 },
@@ -87,253 +91,13 @@ interface Props {
   header?: React.ReactNode;
 }
 
-const VIRTUAL_W = 800;
-const VIRTUAL_H = 500; // 16:10 matching web DoodlCanvas
-
-function hashString(str: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
-function computeSprayDots(stroke: DoodlStroke): Array<{ x: number; y: number; r: number }> {
-  const dots: Array<{ x: number; y: number; r: number }> = [];
-  const lineWidth = Math.max(1.5, stroke.size);
-  const radius = Math.max(6, lineWidth * 1.6);
-  const dotsPerPoint = Math.min(24, Math.max(8, Math.round(stroke.size * 0.95)));
-  const dotRadius = Math.max(1.1, lineWidth * 0.11);
-  let seed = hashString(stroke.id);
-  const nextRand = () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-
-  const step = Math.max(1, Math.ceil(stroke.points.length / 45));
-  for (let i = 0; i < stroke.points.length; i += step) {
-    const pt = stroke.points[i]!;
-    const cx = pt.x * VIRTUAL_W;
-    const cy = pt.y * VIRTUAL_H;
-    for (let d = 0; d < dotsPerPoint; d++) {
-      const angle = nextRand() * Math.PI * 2;
-      const dist = Math.sqrt(nextRand()) * radius;
-      dots.push({
-        x: cx + Math.cos(angle) * dist,
-        y: cy + Math.sin(angle) * dist,
-        r: dotRadius,
-      });
-    }
-  }
-  return dots;
-}
-
-function pointsToSmoothSvgPath(points: DoodlPoint[]): string {
-  if (points.length === 0) return '';
-  const first = points[0]!;
-  const x0 = (first.x * VIRTUAL_W).toFixed(1);
-  const y0 = (first.y * VIRTUAL_H).toFixed(1);
-  if (points.length === 1) return `M ${x0} ${y0} L ${x0} ${y0}`;
-
-  let d = `M ${x0} ${y0}`;
-  for (let i = 1; i < points.length - 1; i++) {
-    const curr = points[i]!;
-    const next = points[i + 1]!;
-    const cx = (curr.x * VIRTUAL_W).toFixed(1);
-    const cy = (curr.y * VIRTUAL_H).toFixed(1);
-    const mx = (((curr.x + next.x) / 2) * VIRTUAL_W).toFixed(1);
-    const my = (((curr.y + next.y) / 2) * VIRTUAL_H).toFixed(1);
-    d += ` Q ${cx} ${cy} ${mx} ${my}`;
-  }
-  const last = points[points.length - 1]!;
-  d += ` L ${(last.x * VIRTUAL_W).toFixed(1)} ${(last.y * VIRTUAL_H).toFixed(1)}`;
-  return d;
-}
-
-function starPolygonPoints(cx: number, cy: number, rx: number, ry: number): string {
-  const pts: string[] = [];
-  const spikes = 5;
-  const inner = 0.42;
-  for (let i = 0; i < spikes * 2; i++) {
-    const angle = -Math.PI / 2 + (i * Math.PI) / spikes;
-    const scale = i % 2 === 0 ? 1 : inner;
-    pts.push(
-      `${(cx + Math.cos(angle) * rx * scale).toFixed(1)},${(cy + Math.sin(angle) * ry * scale).toFixed(1)}`
-    );
-  }
-  return pts.join(' ');
-}
-
-function renderSingleSvgStroke(st: DoodlStroke, key: string) {
-  const strokeColor = st.tool === 'eraser' ? '#FFFFFF' : st.color;
-  const baseAlpha = st.tool === 'eraser' ? 1 : (st.opacity ?? 1);
-  const alpha = st.tool === 'marker' ? baseAlpha * 0.45 : baseAlpha;
-  const baseSw = Math.max(2, st.size * 1.25);
-  const sw = st.tool === 'marker' ? baseSw * 1.65 : baseSw;
-
-  if (st.tool === 'spray') {
-    const sprayDots = computeSprayDots(st);
-    return (
-      <G key={key} opacity={alpha}>
-        {sprayDots.map((dot, idx) => (
-          <Circle key={idx} cx={dot.x} cy={dot.y} r={dot.r} fill={strokeColor} />
-        ))}
-      </G>
-    );
-  }
-
-  if (st.tool === 'line' && st.points.length >= 2) {
-    const p0 = st.points[0]!;
-    const p1 = st.points[st.points.length - 1]!;
-    return (
-      <Line
-        key={key}
-        x1={p0.x * VIRTUAL_W}
-        y1={p0.y * VIRTUAL_H}
-        x2={p1.x * VIRTUAL_W}
-        y2={p1.y * VIRTUAL_H}
-        stroke={strokeColor}
-        strokeWidth={sw}
-        strokeLinecap="round"
-        opacity={alpha}
-      />
-    );
-  }
-
-  if (st.tool === 'arrow' && st.points.length >= 2) {
-    const p0 = st.points[0]!;
-    const p1 = st.points[st.points.length - 1]!;
-    const x1 = p0.x * VIRTUAL_W;
-    const y1 = p0.y * VIRTUAL_H;
-    const x2 = p1.x * VIRTUAL_W;
-    const y2 = p1.y * VIRTUAL_H;
-    const angle = Math.atan2(y2 - y1, x2 - x1);
-    const headLen = Math.max(12, sw * 2.8);
-    const hx1 = x2 - headLen * Math.cos(angle - Math.PI / 6);
-    const hy1 = y2 - headLen * Math.sin(angle - Math.PI / 6);
-    const hx2 = x2 - headLen * Math.cos(angle + Math.PI / 6);
-    const hy2 = y2 - headLen * Math.sin(angle + Math.PI / 6);
-    return (
-      <G key={key} opacity={alpha}>
-        <Line
-          x1={x1}
-          y1={y1}
-          x2={x2}
-          y2={y2}
-          stroke={strokeColor}
-          strokeWidth={sw}
-          strokeLinecap="round"
-        />
-        <Polygon
-          points={`${x2.toFixed(1)},${y2.toFixed(1)} ${hx1.toFixed(1)},${hy1.toFixed(1)} ${hx2.toFixed(1)},${hy2.toFixed(1)}`}
-          fill={strokeColor}
-        />
-      </G>
-    );
-  }
-
-  if (st.tool === 'rect' && st.points.length >= 2) {
-    const p0 = st.points[0]!;
-    const p1 = st.points[st.points.length - 1]!;
-    return (
-      <Rect
-        key={key}
-        x={Math.min(p0.x, p1.x) * VIRTUAL_W}
-        y={Math.min(p0.y, p1.y) * VIRTUAL_H}
-        width={Math.abs(p1.x - p0.x) * VIRTUAL_W}
-        height={Math.abs(p1.y - p0.y) * VIRTUAL_H}
-        fill={st.filled ? strokeColor : 'none'}
-        stroke={strokeColor}
-        strokeWidth={sw}
-        opacity={alpha}
-      />
-    );
-  }
-
-  if (st.tool === 'circle' && st.points.length >= 2) {
-    const p0 = st.points[0]!;
-    const p1 = st.points[st.points.length - 1]!;
-    const cx = ((p0.x + p1.x) / 2) * VIRTUAL_W;
-    const cy = ((p0.y + p1.y) / 2) * VIRTUAL_H;
-    const rx = Math.max(0.5, (Math.abs(p1.x - p0.x) / 2) * VIRTUAL_W);
-    const ry = Math.max(0.5, (Math.abs(p1.y - p0.y) / 2) * VIRTUAL_H);
-    return (
-      <Ellipse
-        key={key}
-        cx={cx}
-        cy={cy}
-        rx={rx}
-        ry={ry}
-        fill={st.filled ? strokeColor : 'none'}
-        stroke={strokeColor}
-        strokeWidth={sw}
-        opacity={alpha}
-      />
-    );
-  }
-
-  if (st.tool === 'triangle' && st.points.length >= 2) {
-    const p0 = st.points[0]!;
-    const p1 = st.points[st.points.length - 1]!;
-    const minX = Math.min(p0.x, p1.x) * VIRTUAL_W;
-    const maxX = Math.max(p0.x, p1.x) * VIRTUAL_W;
-    const minY = Math.min(p0.y, p1.y) * VIRTUAL_H;
-    const maxY = Math.max(p0.y, p1.y) * VIRTUAL_H;
-    const points = `${((minX + maxX) / 2).toFixed(1)},${minY.toFixed(1)} ${maxX.toFixed(1)},${maxY.toFixed(1)} ${minX.toFixed(1)},${maxY.toFixed(1)}`;
-    return (
-      <Polygon
-        key={key}
-        points={points}
-        fill={st.filled ? strokeColor : 'none'}
-        stroke={strokeColor}
-        strokeWidth={sw}
-        strokeLinejoin="round"
-        opacity={alpha}
-      />
-    );
-  }
-
-  if (st.tool === 'star' && st.points.length >= 2) {
-    const p0 = st.points[0]!;
-    const p1 = st.points[st.points.length - 1]!;
-    const cx = ((p0.x + p1.x) / 2) * VIRTUAL_W;
-    const cy = ((p0.y + p1.y) / 2) * VIRTUAL_H;
-    const rx = Math.max(2, (Math.abs(p1.x - p0.x) / 2) * VIRTUAL_W);
-    const ry = Math.max(2, (Math.abs(p1.y - p0.y) / 2) * VIRTUAL_H);
-    return (
-      <Polygon
-        key={key}
-        points={starPolygonPoints(cx, cy, rx, ry)}
-        fill={st.filled ? strokeColor : 'none'}
-        stroke={strokeColor}
-        strokeWidth={sw}
-        strokeLinejoin="round"
-        opacity={alpha}
-      />
-    );
-  }
-
-  return (
-    <Path
-      key={key}
-      d={pointsToSmoothSvgPath(st.points)}
-      stroke={strokeColor}
-      strokeWidth={sw}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      fill="none"
-      opacity={alpha}
-    />
-  );
-}
-
 export function DoodlView({ room, state, priv, playerId, isHost, header }: Props) {
   const socket = getChaosSocket();
   const { width, height } = useWindowDimensions();
 
   const [fullscreen, setFullscreen] = useState(false);
-  const [drawingActive, setDrawingActive] = useState(false);
+  const [fsToolsOpen, setFsToolsOpen] = useState(true);
+  const [measureNonce, setMeasureNonce] = useState(0);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [isGuessFocused, setIsGuessFocused] = useState(false);
 
@@ -344,20 +108,27 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
   const allowCustomWord =
     room.settings.doodlSettings?.allowCustomPlayerWord !== false;
 
-  // Shrink canvas slightly when Android keyboard is open for guessers so drawing stays visible
-  const maxFsW = Math.min(width - 16, 680);
-  const maxFsH = Math.max(200, height - 240 - (Platform.OS === 'android' ? keyboardHeight : 0));
-  const inlineTargetW = Math.min(width - 24, 480);
-  const inlineW =
-    showGuessDock && keyboardHeight > 0
-      ? Math.min(inlineTargetW, Math.max(220, (height - keyboardHeight - 230) * (VIRTUAL_W / VIRTUAL_H)))
-      : inlineTargetW;
-  const canvasW = fullscreen
-    ? Math.min(maxFsW, Math.round(maxFsH * (VIRTUAL_W / VIRTUAL_H)))
-    : Math.round(inlineW);
-  const canvasH = Math.round(canvasW * (VIRTUAL_H / VIRTUAL_W));
+  // Dramatically enlarged distortion-free canvas dimensions
+  const inlineW = Math.max(240, Math.min(width - 8, 600));
+  const inlineH = canDraw
+    ? Math.min(Math.round(inlineW * 0.92), Math.round(height * 0.48))
+    : showGuessDock && keyboardHeight > 0
+      ? Math.max(190, Math.min(Math.round(inlineW * 0.82), height - keyboardHeight - 210))
+      : Math.min(Math.round(inlineW * 0.85), Math.round(height * 0.44));
 
-  const [strokes, setStrokes] = useState<DoodlStroke[]>([]);
+  const fsW = Math.max(260, width - 8);
+  const fsH = canDraw
+    ? fsToolsOpen
+      ? Math.max(290, Math.round(height * 0.48))
+      : Math.max(380, Math.round(height * 0.7))
+    : Math.max(260, Math.min(Math.round(fsW * 0.95), height - keyboardHeight - 190));
+
+  const canvasW = Math.round(fullscreen ? fsW : inlineW);
+  const canvasH = Math.round(fullscreen ? fsH : inlineH);
+
+  const [committedStrokes, setCommittedStrokes] = useState<DoodlStroke[]>([]);
+  const [remoteActiveStrokes, setRemoteActiveStrokes] = useState<Record<string, DoodlStroke>>({});
+  const [redoCount, setRedoCount] = useState(0);
   const [tool, setTool] = useState<DoodlTool>('pencil');
   const [dockTab, setDockTab] = useState<DockTab>('draw');
   const [brushColor, setBrushColor] = useState<string>(DOODL_PALETTE[0].hex);
@@ -382,37 +153,8 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const guessInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const fsGuessInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
-  const activeStrokeIdRef = useRef<string | null>(null);
-  const grantOriginRef = useRef<{ x: number; y: number } | null>(null);
-  const lastPointRef = useRef<DoodlPoint | null>(null);
-  const lastEmittedPointRef = useRef<DoodlPoint | null>(null);
-  const lastEmitRef = useRef(0);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const drawStateRef = useRef({
-    canDraw,
-    playerId: playerId ?? '',
-    tool,
-    brushColor,
-    brushSize,
-    opacity,
-    shapeFilled,
-    mirrorMode,
-    canvasW,
-    canvasH,
-  });
-  drawStateRef.current = {
-    canDraw,
-    playerId: playerId ?? '',
-    tool,
-    brushColor,
-    brushSize,
-    opacity,
-    shapeFilled,
-    mirrorMode,
-    canvasW,
-    canvasH,
-  };
+  const remoteActiveRef = useRef<Record<string, DoodlStroke>>({});
 
   const selectColor = (hex: string) => {
     const clean = hex.toUpperCase();
@@ -421,6 +163,87 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
     setRecentColors((prev) =>
       [clean, ...prev.filter((c) => c.toUpperCase() !== clean)].slice(0, 6)
     );
+  };
+
+  const handleDrawingLockChange = useCallback((locked: boolean) => {
+    scrollRef.current?.setNativeProps({ scrollEnabled: !locked });
+  }, []);
+
+  const handleCommitStroke = useCallback((stroke: DoodlStroke) => {
+    setCommittedStrokes((prev) => [...prev.filter((s) => s.id !== stroke.id), stroke]);
+    setRedoCount(0);
+  }, []);
+
+  const handleStrokeStartEmit = useCallback(
+    (stroke: DoodlStroke) => {
+      const pt = stroke.points[0];
+      if (!pt) return;
+      socket.emit('doodl:drawing:start', {
+        id: stroke.id,
+        tool: stroke.tool,
+        color: stroke.color,
+        size: stroke.size,
+        point: pt,
+        filled: stroke.filled,
+        opacity: stroke.opacity,
+        mirror: stroke.mirror,
+      });
+    },
+    [socket]
+  );
+
+  const handleStrokeMoveEmit = useCallback(
+    (strokeId: string, point: DoodlPoint) => {
+      socket.emit('doodl:drawing:move', { strokeId, point });
+    },
+    [socket]
+  );
+
+  const handleStrokeEndEmit = useCallback(
+    (strokeId: string) => {
+      socket.emit('doodl:drawing:end', { strokeId });
+    },
+    [socket]
+  );
+
+  const handleUndo = () => {
+    if (committedStrokes.length === 0) return;
+    triggerHaptic('light');
+    setCommittedStrokes((prev) => prev.slice(0, -1));
+    setRedoCount((c) => c + 1);
+    socket.emit('doodl:drawing:undo');
+  };
+
+  const handleRedo = () => {
+    if (redoCount === 0) return;
+    triggerHaptic('light');
+    setRedoCount((c) => Math.max(0, c - 1));
+    socket.emit('doodl:drawing:redo');
+  };
+
+  const handleClear = () => {
+    const doClear = () => {
+      triggerHaptic('medium');
+      setCommittedStrokes([]);
+      remoteActiveRef.current = {};
+      setRemoteActiveStrokes({});
+      setRedoCount(0);
+      socket.emit('doodl:drawing:clear');
+    };
+    if (committedStrokes.length >= 3) {
+      showArcadeAlert({
+        title: 'Clear Canvas?',
+        message: 'This will erase the entire drawing for everyone.',
+        tone: 'warning',
+        icon: 'trash-outline',
+        buttons: [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Clear', style: 'destructive', onPress: doClear },
+        ],
+      });
+      return;
+    }
+    doClear();
   };
 
   // Track keyboard height on Android so the pinned guess box always rides above the keyboard
@@ -441,11 +264,6 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
 
   useEffect(() => {
     if (!canDraw) {
-      activeStrokeIdRef.current = null;
-      grantOriginRef.current = null;
-      lastPointRef.current = null;
-      lastEmittedPointRef.current = null;
-      setDrawingActive(false);
       scrollRef.current?.setNativeProps({ scrollEnabled: true });
     }
   }, [canDraw]);
@@ -470,27 +288,68 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
 
     const onStart = (stroke: DoodlStroke) => {
       if (!stroke?.id || !Array.isArray(stroke.points)) return;
-      setStrokes((prev) => [...prev.filter((s) => s.id !== stroke.id), stroke]);
+      if (stroke.tool === 'fill') {
+        setCommittedStrokes((prev) => [...prev.filter((s) => s.id !== stroke.id), stroke]);
+        return;
+      }
+      const next = { ...remoteActiveRef.current, [stroke.id]: stroke };
+      remoteActiveRef.current = next;
+      setRemoteActiveStrokes(next);
     };
+
     const onMove = ({ strokeId, point }: { strokeId: string; point: DoodlPoint }) => {
       if (!strokeId || !point) return;
-      setStrokes((prev) =>
+      const existing = remoteActiveRef.current[strokeId];
+      if (existing) {
+        const nextPoints = DOODL_SHAPE_TOOLS.has(existing.tool)
+          ? [existing.points[0] ?? point, point]
+          : [...existing.points, point];
+        const next = {
+          ...remoteActiveRef.current,
+          [strokeId]: { ...existing, points: nextPoints },
+        };
+        remoteActiveRef.current = next;
+        setRemoteActiveStrokes(next);
+        return;
+      }
+      setCommittedStrokes((prev) =>
         prev.map((s) => {
           if (s.id !== strokeId) return s;
-          const nextPoints = SHAPE_TOOLS.has(s.tool)
+          const nextPoints = DOODL_SHAPE_TOOLS.has(s.tool)
             ? [s.points[0] ?? point, point]
             : [...s.points, point];
           return { ...s, points: nextPoints };
         })
       );
     };
-    const onSync = ({ strokes: synced }: { strokes: DoodlStroke[] }) => {
-      setStrokes(Array.isArray(synced) ? synced : []);
+
+    const onEnd = ({ strokeId }: { strokeId?: string }) => {
+      if (!strokeId) return;
+      const finished = remoteActiveRef.current[strokeId];
+      if (!finished) return;
+      const copy = { ...remoteActiveRef.current };
+      delete copy[strokeId];
+      remoteActiveRef.current = copy;
+      setRemoteActiveStrokes(copy);
+      setCommittedStrokes((prev) => [...prev.filter((s) => s.id !== strokeId), finished]);
     };
-    const onClear = () => setStrokes([]);
+
+    const onSync = ({ strokes: synced }: { strokes: DoodlStroke[] }) => {
+      remoteActiveRef.current = {};
+      setRemoteActiveStrokes({});
+      setCommittedStrokes(Array.isArray(synced) ? synced : []);
+    };
+
+    const onClear = () => {
+      remoteActiveRef.current = {};
+      setRemoteActiveStrokes({});
+      setCommittedStrokes([]);
+      setRedoCount(0);
+    };
 
     socket.on('doodl:drawing:start', onStart);
     socket.on('doodl:drawing:move', onMove);
+    socket.on('doodl:drawing:end', onEnd);
     socket.on('doodl:drawing:sync', onSync);
     socket.on('doodl:drawing:clear', onClear);
     socket.on('doodl:guess:feedback', showFeedback);
@@ -500,6 +359,7 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
     return () => {
       socket.off('doodl:drawing:start', onStart);
       socket.off('doodl:drawing:move', onMove);
+      socket.off('doodl:drawing:end', onEnd);
       socket.off('doodl:drawing:sync', onSync);
       socket.off('doodl:drawing:clear', onClear);
       socket.off('doodl:guess:feedback', showFeedback);
@@ -509,12 +369,17 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
 
   useEffect(() => {
     if (state.phase === 'WORD_SELECTION') {
-      setStrokes([]);
+      remoteActiveRef.current = {};
+      setRemoteActiveStrokes({});
+      setCommittedStrokes([]);
+      setRedoCount(0);
       setFeedback(null);
       setCustomWordInput('');
       setGuessText('');
+      setFullscreen(false);
     } else if (state.phase === 'ROUND_END') {
       chaosSound.reveal();
+      setFullscreen(false);
     }
   }, [state.phase, state.round, state.currentDrawerId]);
 
@@ -528,142 +393,6 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
     }, 1000);
     return () => clearInterval(interval);
   }, [state.phase, state.endsAt]);
-
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => drawStateRef.current.canDraw,
-        onStartShouldSetPanResponderCapture: () => drawStateRef.current.canDraw,
-        onMoveShouldSetPanResponder: () => drawStateRef.current.canDraw,
-        onMoveShouldSetPanResponderCapture: () => drawStateRef.current.canDraw,
-        onPanResponderTerminationRequest: () => false,
-        onShouldBlockNativeResponder: () => true,
-        onPanResponderGrant: (evt) => {
-          const cur = drawStateRef.current;
-          if (!cur.canDraw) return;
-          scrollRef.current?.setNativeProps({ scrollEnabled: false });
-          setDrawingActive(true);
-          const { locationX, locationY, pageX, pageY } = evt.nativeEvent;
-          grantOriginRef.current = { x: pageX - locationX, y: pageY - locationY };
-          const pt: DoodlPoint = {
-            x: Math.min(1, Math.max(0, locationX / cur.canvasW)),
-            y: Math.min(1, Math.max(0, locationY / cur.canvasH)),
-          };
-          const id = `str-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-          const newStroke: DoodlStroke = {
-            id,
-            playerId: cur.playerId,
-            tool: cur.tool,
-            color: cur.tool === 'eraser' ? '#FFFFFF' : cur.brushColor,
-            size: cur.brushSize,
-            points: [pt],
-            filled: FILLABLE_SHAPES.has(cur.tool) ? cur.shapeFilled : undefined,
-            opacity: cur.tool === 'eraser' ? 1 : cur.opacity,
-            mirror: cur.mirrorMode && cur.tool !== 'fill' ? true : undefined,
-          };
-
-          lastPointRef.current = pt;
-          lastEmittedPointRef.current = pt;
-          lastEmitRef.current = Date.now();
-          setStrokes((prev) => [...prev, newStroke]);
-          socket.emit('doodl:drawing:start', {
-            id,
-            tool: cur.tool,
-            color: newStroke.color,
-            size: cur.brushSize,
-            point: pt,
-            filled: newStroke.filled,
-            opacity: newStroke.opacity,
-            mirror: newStroke.mirror,
-          });
-
-          if (cur.tool === 'fill') {
-            socket.emit('doodl:drawing:end', { strokeId: id });
-            activeStrokeIdRef.current = null;
-            grantOriginRef.current = null;
-            lastPointRef.current = null;
-            lastEmittedPointRef.current = null;
-          } else {
-            activeStrokeIdRef.current = id;
-          }
-        },
-        onPanResponderMove: (evt) => {
-          const cur = drawStateRef.current;
-          const strokeId = activeStrokeIdRef.current;
-          if (!cur.canDraw || !strokeId) return;
-
-          const origin = grantOriginRef.current;
-          const relX = origin
-            ? evt.nativeEvent.pageX - origin.x
-            : evt.nativeEvent.locationX;
-          const relY = origin
-            ? evt.nativeEvent.pageY - origin.y
-            : evt.nativeEvent.locationY;
-          const pt: DoodlPoint = {
-            x: Math.min(1, Math.max(0, relX / cur.canvasW)),
-            y: Math.min(1, Math.max(0, relY / cur.canvasH)),
-          };
-          lastPointRef.current = pt;
-          setStrokes((prev) =>
-            prev.map((s) => {
-              if (s.id !== strokeId) return s;
-              const nextPoints = SHAPE_TOOLS.has(s.tool)
-                ? [s.points[0] ?? pt, pt]
-                : [...s.points, pt];
-              return { ...s, points: nextPoints };
-            })
-          );
-
-          const now = Date.now();
-          if (now - lastEmitRef.current >= 20) {
-            lastEmitRef.current = now;
-            lastEmittedPointRef.current = pt;
-            socket.emit('doodl:drawing:move', { strokeId, point: pt });
-          }
-        },
-        onPanResponderRelease: () => {
-          scrollRef.current?.setNativeProps({ scrollEnabled: true });
-          setDrawingActive(false);
-          const strokeId = activeStrokeIdRef.current;
-          if (strokeId) {
-            const lastPt = lastPointRef.current;
-            const lastEmitted = lastEmittedPointRef.current;
-            if (
-              lastPt &&
-              (!lastEmitted || lastPt.x !== lastEmitted.x || lastPt.y !== lastEmitted.y)
-            ) {
-              socket.emit('doodl:drawing:move', { strokeId, point: lastPt });
-            }
-            socket.emit('doodl:drawing:end', { strokeId });
-            activeStrokeIdRef.current = null;
-          }
-          grantOriginRef.current = null;
-          lastPointRef.current = null;
-          lastEmittedPointRef.current = null;
-        },
-        onPanResponderTerminate: () => {
-          scrollRef.current?.setNativeProps({ scrollEnabled: true });
-          setDrawingActive(false);
-          const strokeId = activeStrokeIdRef.current;
-          if (strokeId) {
-            const lastPt = lastPointRef.current;
-            const lastEmitted = lastEmittedPointRef.current;
-            if (
-              lastPt &&
-              (!lastEmitted || lastPt.x !== lastEmitted.x || lastPt.y !== lastEmitted.y)
-            ) {
-              socket.emit('doodl:drawing:move', { strokeId, point: lastPt });
-            }
-            socket.emit('doodl:drawing:end', { strokeId });
-            activeStrokeIdRef.current = null;
-          }
-          grantOriginRef.current = null;
-          lastPointRef.current = null;
-          lastEmittedPointRef.current = null;
-        },
-      }),
-    [socket]
-  );
 
   const submitGuess = (keepFsFocus = false) => {
     const clean = guessText.trim();
@@ -695,104 +424,90 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
     ? `${state.wordHint.split('').join(' ')} (${state.wordLength})`
     : `${state.wordLength} letters`;
 
-  const renderSvgCanvas = () => {
-    const lastFillIdx = strokes.reduce(
-      (acc, st, i) => (st.tool === 'fill' ? i : acc),
-      -1
-    );
-    const bgFill = lastFillIdx >= 0 ? strokes[lastFillIdx] : null;
-    const fgStrokes = strokes.filter((st) => st.tool !== 'fill');
+  const renderCanvas = () => (
+    <DoodlCanvasSurface
+      canvasW={canvasW}
+      canvasH={canvasH}
+      canDraw={canDraw}
+      playerId={playerId ?? ''}
+      tool={tool}
+      brushColor={brushColor}
+      brushSize={brushSize}
+      opacity={opacity}
+      shapeFilled={shapeFilled}
+      mirrorMode={mirrorMode}
+      showGrid={showGrid}
+      committedStrokes={committedStrokes}
+      remoteActiveStrokes={remoteActiveStrokes}
+      measureNonce={measureNonce}
+      onCommitStroke={handleCommitStroke}
+      onStrokeStartEmit={handleStrokeStartEmit}
+      onStrokeMoveEmit={handleStrokeMoveEmit}
+      onStrokeEndEmit={handleStrokeEndEmit}
+      onDrawingLockChange={handleDrawingLockChange}
+    />
+  );
 
-    return (
-      <View
-        pointerEvents="box-only"
-        style={[styles.canvasBox, { width: canvasW, height: canvasH }]}
-        {...panResponder.panHandlers}
+  const renderQuickColorStrip = () => (
+    <View style={styles.quickColorStrip}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.quickColorScroll}
+        keyboardShouldPersistTaps="always"
       >
-        <Svg
-          pointerEvents="none"
-          width={canvasW}
-          height={canvasH}
-          viewBox={`0 0 ${VIRTUAL_W} ${VIRTUAL_H}`}
+        {QUICK_COLORS.map((hex) => {
+          const active = brushColor.toUpperCase() === hex.toUpperCase() && tool !== 'eraser';
+          return (
+            <Pressable
+              key={hex}
+              style={[
+                styles.quickSwatch,
+                { backgroundColor: hex },
+                active && styles.quickSwatchActive,
+              ]}
+              onPress={() => {
+                triggerHaptic('light');
+                selectColor(hex);
+              }}
+              accessibilityLabel={`Select color ${hex}`}
+            />
+          );
+        })}
+        <Pressable
+          style={[
+            styles.quickEraserPill,
+            tool === 'eraser' && styles.quickEraserPillActive,
+          ]}
+          onPress={() => {
+            triggerHaptic('light');
+            setTool((cur) => (cur === 'eraser' ? 'pencil' : 'eraser'));
+          }}
+          accessibilityLabel="Toggle Eraser"
         >
-          <Rect x={0} y={0} width={VIRTUAL_W} height={VIRTUAL_H} fill="#FFFFFF" />
-          {bgFill && (
-            <Rect
-              x={0}
-              y={0}
-              width={VIRTUAL_W}
-              height={VIRTUAL_H}
-              fill={bgFill.color}
-              opacity={bgFill.opacity ?? 1}
-            />
-          )}
-
-          {fgStrokes.map((st) => {
-            if (!st.mirror) {
-              return renderSingleSvgStroke(st, st.id);
-            }
-            const mirrored: DoodlStroke = {
-              ...st,
-              id: `${st.id}:m`,
-              mirror: false,
-              points: st.points.map((p) => ({ x: 1 - p.x, y: p.y })),
-            };
-            return (
-              <G key={st.id}>
-                {renderSingleSvgStroke(st, `${st.id}:a`)}
-                {renderSingleSvgStroke(mirrored, `${st.id}:b`)}
-              </G>
-            );
-          })}
-
-          {/* Drawer-only Reference Grid */}
-          {canDraw && showGrid && (
-            <G opacity={0.18}>
-              {Array.from({ length: 15 }, (_, i) => (
-                <Line
-                  key={`gv-${i}`}
-                  x1={(i + 1) * 50}
-                  y1={0}
-                  x2={(i + 1) * 50}
-                  y2={VIRTUAL_H}
-                  stroke="#0F172A"
-                  strokeWidth={1}
-                />
-              ))}
-              {Array.from({ length: 9 }, (_, i) => (
-                <Line
-                  key={`gh-${i}`}
-                  x1={0}
-                  y1={(i + 1) * 50}
-                  x2={VIRTUAL_W}
-                  y2={(i + 1) * 50}
-                  stroke="#0F172A"
-                  strokeWidth={1}
-                />
-              ))}
-            </G>
-          )}
-
-          {/* Drawer-only Mirror Axis Guide */}
-          {canDraw && mirrorMode && tool !== 'fill' && (
-            <Line
-              x1={VIRTUAL_W / 2}
-              y1={0}
-              x2={VIRTUAL_W / 2}
-              y2={VIRTUAL_H}
-              stroke="#9B72FF"
-              strokeWidth={2.5}
-              strokeDasharray="10 8"
-              opacity={0.75}
-            />
-          )}
-        </Svg>
-      </View>
-    );
-  };
+          <Ionicons
+            name="backspace-outline"
+            size={15}
+            color={tool === 'eraser' ? '#101014' : colors.text}
+          />
+          <Text
+            style={[
+              styles.quickEraserText,
+              tool === 'eraser' && { color: '#101014' },
+            ]}
+          >
+            Eraser
+          </Text>
+        </Pressable>
+      </ScrollView>
+    </View>
+  );
 
   const renderStudioDock = () => {
     const previewSize = Math.max(6, Math.min(34, brushSize * 0.78));
+    const undoDisabled = committedStrokes.length === 0;
+    const redoDisabled = redoCount === 0;
+
     return (
       <ArcadeCard style={styles.dockCard}>
         {/* Quick Action Bar */}
@@ -827,8 +542,8 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
           >
             <View
               style={{
-                width: Math.max(5, Math.min(14, brushSize * 0.35)),
-                height: Math.max(5, Math.min(14, brushSize * 0.35)),
+                width: Math.max(6, Math.min(15, brushSize * 0.36)),
+                height: Math.max(6, Math.min(15, brushSize * 0.36)),
                 borderRadius: 99,
                 backgroundColor: colors.text,
               }}
@@ -846,7 +561,7 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
           >
             <Ionicons
               name="swap-horizontal"
-              size={16}
+              size={18}
               color={mirrorMode ? '#FFFFFF' : colors.textSecondary}
             />
           </Pressable>
@@ -861,7 +576,7 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
           >
             <Ionicons
               name="grid-outline"
-              size={15}
+              size={17}
               color={showGrid ? '#101014' : colors.textSecondary}
             />
           </Pressable>
@@ -869,28 +584,32 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
           <View style={styles.quickDivider} />
 
           <Pressable
-            style={styles.quickIconBtn}
-            onPress={() => socket.emit('doodl:drawing:undo')}
+            style={[styles.quickIconBtn, undoDisabled && styles.quickIconDisabled]}
+            disabled={undoDisabled}
+            onPress={handleUndo}
             accessibilityLabel="Undo"
           >
-            <Ionicons name="arrow-undo" size={16} color={colors.text} />
+            <Ionicons name="arrow-undo" size={18} color={colors.text} />
           </Pressable>
           <Pressable
-            style={styles.quickIconBtn}
-            onPress={() => socket.emit('doodl:drawing:redo')}
+            style={[styles.quickIconBtn, redoDisabled && styles.quickIconDisabled]}
+            disabled={redoDisabled}
+            onPress={handleRedo}
             accessibilityLabel="Redo"
           >
-            <Ionicons name="arrow-redo" size={16} color={colors.text} />
+            <Ionicons name="arrow-redo" size={18} color={colors.text} />
           </Pressable>
           <Pressable
-            style={[styles.quickIconBtn, styles.clearIconBtn]}
-            onPress={() => {
-              setStrokes([]);
-              socket.emit('doodl:drawing:clear');
-            }}
+            style={[
+              styles.quickIconBtn,
+              styles.clearIconBtn,
+              committedStrokes.length === 0 && styles.quickIconDisabled,
+            ]}
+            disabled={committedStrokes.length === 0}
+            onPress={handleClear}
             accessibilityLabel="Clear Canvas"
           >
-            <Ionicons name="trash-outline" size={16} color={colors.error} />
+            <Ionicons name="trash-outline" size={18} color={colors.error} />
           </Pressable>
         </View>
 
@@ -916,7 +635,7 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
               >
                 <Ionicons
                   name={t.icon}
-                  size={13}
+                  size={14}
                   color={active ? '#101014' : colors.textSecondary}
                 />
                 <Text
@@ -948,7 +667,7 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
                 >
                   <Ionicons
                     name={t.icon}
-                    size={16}
+                    size={18}
                     color={active ? '#101014' : colors.text}
                   />
                   <Text style={[styles.toolCardText, active && { color: '#101014' }]}>
@@ -976,7 +695,7 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
                   >
                     <Ionicons
                       name={t.icon}
-                      size={16}
+                      size={18}
                       color={active ? '#FFFFFF' : colors.text}
                     />
                     <Text style={[styles.toolCardText, active && { color: '#FFFFFF' }]}>
@@ -987,7 +706,7 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
               })}
             </View>
 
-            {FILLABLE_SHAPES.has(tool) && (
+            {DOODL_FILLABLE_SHAPES.has(tool) && (
               <View style={styles.fillToggleRow}>
                 <Pressable
                   style={[styles.fillOption, !shapeFilled && styles.fillOptionActive]}
@@ -1229,8 +948,9 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
           ref={scrollRef}
           style={{ flex: 1 }}
           contentContainerStyle={{ flexGrow: 1 }}
-          scrollEnabled={!drawingActive}
           keyboardShouldPersistTaps="always"
+          onScrollEndDrag={() => setMeasureNonce((n) => n + 1)}
+          onMomentumScrollEnd={() => setMeasureNonce((n) => n + 1)}
         >
           {header}
           <View
@@ -1240,121 +960,134 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
               showGuessDock && { paddingBottom: 14 },
             ]}
           >
-          <View style={styles.topRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.roundLabel}>
-                Round {state.round}/{state.totalRounds} • Artist:{' '}
-                {state.currentDrawerName ?? '...'}
-              </Text>
-              <Text style={styles.wordDisplay}>
-                {isDrawer && priv?.secretWord
-                  ? `DRAW: ${priv.secretWord.toUpperCase()}`
-                  : state.revealedWord
-                    ? `ANSWER: ${state.revealedWord.toUpperCase()}`
-                    : spacedHint}
-              </Text>
+            <View style={styles.topRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.roundLabel}>
+                  Round {state.round}/{state.totalRounds} • Artist:{' '}
+                  {state.currentDrawerName ?? '...'}
+                </Text>
+                <Text style={styles.wordDisplay}>
+                  {isDrawer && priv?.secretWord
+                    ? `DRAW: ${priv.secretWord.toUpperCase()}`
+                    : state.revealedWord
+                      ? `ANSWER: ${state.revealedWord.toUpperCase()}`
+                      : spacedHint}
+                </Text>
+              </View>
+
+              <Pressable
+                style={styles.bigCanvasBtn}
+                onPress={() => {
+                  triggerHaptic('light');
+                  setFullscreen(true);
+                }}
+                accessibilityLabel="Open Big Canvas Fullscreen"
+              >
+                <Ionicons name="expand" size={15} color="#FFFFFF" />
+                <Text style={styles.bigCanvasText}>Big Canvas</Text>
+              </Pressable>
             </View>
 
-            <Pressable style={styles.fsBtn} onPress={() => setFullscreen(true)}>
-              <Ionicons name="expand" size={17} color={colors.text} />
-            </Pressable>
-          </View>
-
-          <CountdownTimer
-            endsAt={state.endsAt}
-            totalSeconds={
-              state.phase === 'WORD_SELECTION'
-                ? allowCustomWord
-                  ? 30
-                  : 15
-                : state.phase === 'ROUND_END'
-                  ? 5
-                  : room.settings.doodlSettings?.drawTime || 80
-            }
-          />
-
-          {/* Word Selection */}
-          {state.phase === 'WORD_SELECTION' && (
-            <ArcadeCard accentBorder={colors.orange} style={{ width: '100%', gap: 11 }}>
-              {isDrawer ? (
-                <>
-                  <Text style={styles.wordSelectTitle}>
-                    🎨 Choose Your Secret Word:
-                  </Text>
-                  {priv?.wordOptions && priv.wordOptions.length > 0 ? (
-                    <View style={styles.wordBtnsRow}>
-                      {priv.wordOptions.map((w) => (
-                        <ArcadeButton
-                          key={w}
-                          label={w}
-                          size="sm"
-                          onPress={() => selectWord(w)}
-                        />
-                      ))}
-                    </View>
-                  ) : (
-                    <Text style={styles.waitingText}>Loading word options…</Text>
-                  )}
-
-                  {allowCustomWord && (
-                    <View style={styles.guessRow}>
-                      <TextInput
-                        value={customWordInput}
-                        onChangeText={setCustomWordInput}
-                        onSubmitEditing={() => selectWord(customWordInput)}
-                        returnKeyType="done"
-                        placeholder="Or type your own secret word…"
-                        placeholderTextColor={colors.textMuted}
-                        maxLength={32}
-                        style={styles.guessInput}
-                      />
-                      <ArcadeButton
-                        label="Use"
-                        variant="purple"
-                        size="sm"
-                        disabled={customWordInput.trim().length < 2}
-                        onPress={() => selectWord(customWordInput)}
-                      />
-                    </View>
-                  )}
-                </>
-              ) : (
-                <Text style={styles.waitingText}>
-                  🎨 {state.currentDrawerName ?? 'Artist'} is picking a secret word…
-                </Text>
-              )}
-            </ArcadeCard>
-          )}
-
-          {/* Round End Banner */}
-          {state.phase === 'ROUND_END' && state.revealedWord && (
-            <ArcadeCard accentBorder={colors.lime} style={{ width: '100%', gap: 4 }}>
-              <Text style={styles.guessedBanner}>
-                🎯 The word was: {state.revealedWord.toUpperCase()}
-              </Text>
-            </ArcadeCard>
-          )}
-
-          {renderSvgCanvas()}
-
-          {canDraw && renderStudioDock()}
-
-          {((isDrawer && state.phase === 'DRAWING') ||
-            (isHost &&
-              (state.phase === 'DRAWING' || state.phase === 'WORD_SELECTION'))) && (
-            <ArcadeButton
-              label={
+            <CountdownTimer
+              endsAt={state.endsAt}
+              totalSeconds={
                 state.phase === 'WORD_SELECTION'
-                  ? 'Host: Skip AFK Artist'
-                  : isDrawer
-                    ? 'End My Turn Early'
-                    : 'Host: Skip AFK Artist'
+                  ? allowCustomWord
+                    ? 30
+                    : 15
+                  : state.phase === 'ROUND_END'
+                    ? 5
+                    : room.settings.doodlSettings?.drawTime || 80
               }
-              variant="ghost"
-              size="sm"
-              onPress={() => socket.emit('game:action', { action: 'skip-drawer' })}
             />
-          )}
+
+            {/* Word Selection */}
+            {state.phase === 'WORD_SELECTION' && (
+              <ArcadeCard accentBorder={colors.orange} style={{ width: '100%', gap: 11 }}>
+                {isDrawer ? (
+                  <>
+                    <Text style={styles.wordSelectTitle}>
+                      🎨 Choose Your Secret Word:
+                    </Text>
+                    {priv?.wordOptions && priv.wordOptions.length > 0 ? (
+                      <View style={styles.wordBtnsRow}>
+                        {priv.wordOptions.map((w) => (
+                          <ArcadeButton
+                            key={w}
+                            label={w}
+                            size="sm"
+                            onPress={() => selectWord(w)}
+                          />
+                        ))}
+                      </View>
+                    ) : (
+                      <Text style={styles.waitingText}>Loading word options…</Text>
+                    )}
+
+                    {allowCustomWord && (
+                      <View style={styles.guessRow}>
+                        <TextInput
+                          value={customWordInput}
+                          onChangeText={setCustomWordInput}
+                          onSubmitEditing={() => selectWord(customWordInput)}
+                          returnKeyType="done"
+                          placeholder="Or type your own secret word…"
+                          placeholderTextColor={colors.textMuted}
+                          maxLength={32}
+                          style={styles.guessInput}
+                        />
+                        <ArcadeButton
+                          label="Use"
+                          variant="purple"
+                          size="sm"
+                          disabled={customWordInput.trim().length < 2}
+                          onPress={() => selectWord(customWordInput)}
+                        />
+                      </View>
+                    )}
+                  </>
+                ) : (
+                  <Text style={styles.waitingText}>
+                    🎨 {state.currentDrawerName ?? 'Artist'} is picking a secret word…
+                  </Text>
+                )}
+              </ArcadeCard>
+            )}
+
+            {/* Round End Banner */}
+            {state.phase === 'ROUND_END' && state.revealedWord && (
+              <ArcadeCard accentBorder={colors.lime} style={{ width: '100%', gap: 4 }}>
+                <Text style={styles.guessedBanner}>
+                  🎯 The word was: {state.revealedWord.toUpperCase()}
+                </Text>
+              </ArcadeCard>
+            )}
+
+            {!fullscreen && renderCanvas()}
+
+            {canDraw && !fullscreen && (
+              <>
+                {renderQuickColorStrip()}
+                {renderStudioDock()}
+              </>
+            )}
+
+            {((isDrawer && state.phase === 'DRAWING') ||
+              (isHost &&
+                (state.phase === 'DRAWING' || state.phase === 'WORD_SELECTION'))) && (
+              <ArcadeButton
+                label={
+                  state.phase === 'WORD_SELECTION'
+                    ? 'Host: Skip AFK Artist'
+                    : isDrawer
+                      ? 'End My Turn Early'
+                      : 'Host: Skip AFK Artist'
+                }
+                variant="ghost"
+                size="sm"
+                onPress={() => socket.emit('game:action', { action: 'skip-drawer' })}
+              />
+            )}
           </View>
         </ScrollView>
 
@@ -1370,15 +1103,33 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
       >
         <SafeAreaView style={styles.fsScreen} edges={['top', 'bottom']}>
           <KeyboardAvoidingView
-            style={{ flex: 1, justifyContent: 'space-between', gap: 8 }}
+            style={{ flex: 1, justifyContent: 'space-between', gap: 6 }}
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           >
             <View style={styles.fsHeader}>
-              <Text style={styles.wordDisplay} numberOfLines={1}>
+              <Text style={[styles.wordDisplay, { flex: 1 }]} numberOfLines={1}>
                 {isDrawer && priv?.secretWord
                   ? priv.secretWord.toUpperCase()
                   : spacedHint}
               </Text>
+              {canDraw && (
+                <Pressable
+                  style={styles.fsToolsToggle}
+                  onPress={() => {
+                    triggerHaptic('light');
+                    setFsToolsOpen((v) => !v);
+                  }}
+                >
+                  <Ionicons
+                    name={fsToolsOpen ? 'chevron-down' : 'color-palette-outline'}
+                    size={15}
+                    color={colors.lime}
+                  />
+                  <Text style={styles.fsToolsToggleText}>
+                    {fsToolsOpen ? 'Hide Tools' : 'Show Tools'}
+                  </Text>
+                </Pressable>
+              )}
               <ArcadeButton
                 label="Exit"
                 variant="secondary"
@@ -1388,11 +1139,14 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
             </View>
 
             <View style={{ alignItems: 'center', flex: 1, justifyContent: 'center' }}>
-              {renderSvgCanvas()}
+              {fullscreen && renderCanvas()}
             </View>
 
             {canDraw ? (
-              <View style={{ paddingHorizontal: 10 }}>{renderStudioDock()}</View>
+              <View style={{ paddingHorizontal: 8, gap: 6 }}>
+                {renderQuickColorStrip()}
+                {fsToolsOpen && renderStudioDock()}
+              </View>
             ) : (
               showGuessDock && (
                 <View
@@ -1462,9 +1216,10 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 12, gap: 10, alignItems: 'center', paddingBottom: 28 },
+  container: { paddingHorizontal: 4, paddingTop: 10, gap: 8, alignItems: 'center', paddingBottom: 28 },
   topRow: {
     width: '100%',
+    paddingHorizontal: 8,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -1479,26 +1234,61 @@ const styles = StyleSheet.create({
     marginTop: 2,
     flexShrink: 1,
   },
-  fsBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: '#22212A',
+  bigCanvasBtn: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: colors.purple,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#B89AFF',
   },
+  bigCanvasText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
   wordSelectTitle: { color: colors.text, fontSize: 15.5, fontWeight: '900' },
   wordBtnsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   waitingText: { color: colors.textSecondary, fontSize: 13 },
-  canvasBox: {
-    borderRadius: 14,
-    overflow: 'hidden',
-    borderWidth: 2.5,
-    borderColor: 'rgba(255,255,255,0.18)',
-    backgroundColor: '#FFFFFF',
+  // 1-Tap Quick Color & Eraser Strip
+  quickColorStrip: {
+    width: '100%',
+    paddingHorizontal: 4,
   },
+  quickColorScroll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 2,
+    paddingVertical: 2,
+  },
+  quickSwatch: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.32)',
+  },
+  quickSwatchActive: {
+    borderColor: colors.lime,
+    borderWidth: 3,
+    transform: [{ scale: 1.08 }],
+  },
+  quickEraserPill: {
+    height: 30,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    borderRadius: 9,
+    backgroundColor: '#22212A',
+    borderWidth: 1.5,
+    borderColor: colors.border,
+  },
+  quickEraserPillActive: {
+    backgroundColor: colors.lime,
+    borderColor: colors.lime,
+  },
+  quickEraserText: { color: colors.text, fontSize: 11.5, fontWeight: '800' },
   // Modern Studio Dock
   dockCard: { width: '100%', padding: 10, gap: 9 },
   quickBar: {
@@ -1507,9 +1297,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   quickColorBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 11,
     backgroundColor: '#22212A',
     borderWidth: 1.5,
     borderColor: colors.border,
@@ -1517,8 +1307,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   quickColorDot: {
-    width: 20,
-    height: 20,
+    width: 22,
+    height: 22,
     borderRadius: 99,
     borderWidth: 1.5,
     borderColor: 'rgba(255,255,255,0.55)',
@@ -1527,27 +1317,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    height: 34,
-    paddingHorizontal: 9,
-    borderRadius: 10,
+    height: 40,
+    paddingHorizontal: 10,
+    borderRadius: 11,
     backgroundColor: '#22212A',
     borderWidth: 1.5,
     borderColor: colors.border,
   },
-  quickSizeText: { color: colors.text, fontSize: 11, fontWeight: '900' },
+  quickSizeText: { color: colors.text, fontSize: 11.5, fontWeight: '900' },
   quickBtnActive: {
     borderColor: colors.orange,
     backgroundColor: 'rgba(255,101,72,0.14)',
   },
   quickIconBtn: {
     flex: 1,
-    height: 34,
-    borderRadius: 10,
+    height: 40,
+    borderRadius: 11,
     backgroundColor: '#22212A',
     borderWidth: 1.5,
     borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  quickIconDisabled: {
+    opacity: 0.35,
   },
   quickPurpleActive: {
     backgroundColor: colors.purple,
@@ -1561,7 +1354,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,98,106,0.12)',
     borderColor: 'rgba(255,98,106,0.4)',
   },
-  quickDivider: { width: 1, height: 22, backgroundColor: colors.border },
+  quickDivider: { width: 1, height: 26, backgroundColor: colors.border },
   dockTabs: {
     flexDirection: 'row',
     gap: 5,
@@ -1577,7 +1370,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    paddingVertical: 7,
+    paddingVertical: 8,
     borderRadius: 8,
   },
   dockTabActive: { backgroundColor: colors.orange },
@@ -1591,7 +1384,7 @@ const styles = StyleSheet.create({
   toolCard: {
     flexGrow: 1,
     minWidth: '18%',
-    paddingVertical: 9,
+    paddingVertical: 10,
     paddingHorizontal: 6,
     borderRadius: 10,
     backgroundColor: '#22212A',
@@ -1612,7 +1405,7 @@ const styles = StyleSheet.create({
   fillToggleRow: { flexDirection: 'row', gap: 6 },
   fillOption: {
     flex: 1,
-    paddingVertical: 7,
+    paddingVertical: 8,
     borderRadius: 9,
     backgroundColor: '#22212A',
     borderWidth: 1.5,
@@ -1629,9 +1422,9 @@ const styles = StyleSheet.create({
   },
   recentDots: { flexDirection: 'row', gap: 7 },
   recentDot: {
-    width: 24,
-    height: 24,
-    borderRadius: 7,
+    width: 26,
+    height: 26,
+    borderRadius: 8,
     borderWidth: 1.5,
     borderColor: 'rgba(255,255,255,0.28)',
   },
@@ -1642,8 +1435,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   paletteDot: {
-    width: 29,
-    height: 29,
+    width: 32,
+    height: 32,
     borderRadius: 9,
     borderWidth: 1.5,
     borderColor: 'rgba(255,255,255,0.25)',
@@ -1661,8 +1454,8 @@ const styles = StyleSheet.create({
   },
   brushTopRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   brushPreviewBox: {
-    width: 48,
-    height: 48,
+    width: 50,
+    height: 50,
     borderRadius: 12,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
@@ -1676,8 +1469,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   stepBtn: {
-    width: 28,
-    height: 24,
+    width: 32,
+    height: 28,
     borderRadius: 7,
     backgroundColor: '#22212A',
     borderWidth: 1,
@@ -1685,12 +1478,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepBtnText: { color: colors.text, fontSize: 15, fontWeight: '900', lineHeight: 17 },
+  stepBtnText: { color: colors.text, fontSize: 16, fontWeight: '900', lineHeight: 18 },
   presetRow: { flexDirection: 'row', gap: 5, flexWrap: 'wrap' },
   presetPill: {
     flex: 1,
     minWidth: 34,
-    paddingVertical: 6.5,
+    paddingVertical: 7.5,
     borderRadius: 8,
     backgroundColor: '#22212A',
     borderWidth: 1,
@@ -1748,13 +1541,25 @@ const styles = StyleSheet.create({
   fsScreen: {
     flex: 1,
     backgroundColor: colors.bg,
-    paddingVertical: 8,
+    paddingVertical: 6,
   },
   fsHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    gap: 10,
+    paddingHorizontal: 10,
+    gap: 8,
   },
+  fsToolsToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 9,
+    backgroundColor: '#22212A',
+    borderWidth: 1,
+    borderColor: 'rgba(197,243,106,0.45)',
+  },
+  fsToolsToggleText: { color: colors.lime, fontSize: 11.5, fontWeight: '800' },
 });
