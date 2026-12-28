@@ -216,19 +216,10 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       let doodlPrivate = null;
       if (res.room.engine instanceof DoodlEngine) {
         doodlPrivate = res.room.engine.getPrivateState(res.playerId);
-        socket.emit('doodl:drawing:sync', { strokes: res.room.engine.getStrokes() });
       }
       let unoPrivate = null;
       if (res.room.engine instanceof UnoEngine) {
         unoPrivate = res.room.engine.getPrivateState(res.playerId);
-      }
-
-      if (res.room.engine && res.room.state.status === 'playing') {
-        const gameCtx = roomManager.buildGameContext(res.room, emitters);
-        res.room.engine.onPlayerReconnect?.(gameCtx, res.playerId);
-      }
-      if (res.room.state.status === 'results' && res.room.lastResults) {
-        socket.emit('game:results', res.room.lastResults);
       }
 
       safeCb(cb, {
@@ -243,6 +234,14 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
           unoPrivate,
         },
       });
+
+      if (res.room.engine && res.room.state.status === 'playing') {
+        const gameCtx = roomManager.buildGameContext(res.room, emitters);
+        res.room.engine.onPlayerReconnect?.(gameCtx, res.playerId);
+      }
+      if (res.room.state.status === 'results' && res.room.lastResults) {
+        socket.emit('game:results', res.room.lastResults);
+      }
     });
 
     socket.on('room:ready', (payload, cb) => {

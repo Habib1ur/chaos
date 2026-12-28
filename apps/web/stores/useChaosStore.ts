@@ -82,8 +82,11 @@ export const useChaosStore = create<ChaosStoreState>((set) => ({
       room,
       playerId,
       sessionToken,
-      results: null,
-      ...(s.room?.id !== room.id ? { chatMessages: [], reactions: [] } : {}),
+      ...(s.room?.id !== room.id
+        ? { results: null, chatMessages: [], reactions: [] }
+        : room.status !== 'results'
+          ? { results: null }
+          : {}),
     }));
   },
 

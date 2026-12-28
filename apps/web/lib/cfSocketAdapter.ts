@@ -252,6 +252,8 @@ export class CfWebSocketAdapter {
         // ignore
       }
       this.ws = null;
+      this.flushPendingAcks('Connection lost.');
+      this.fire('disconnect');
     }
     if (code) {
       void this.ensureRoomConnection(code).catch(() => {
@@ -440,9 +442,35 @@ export class CfWebSocketAdapter {
     if (event === 'room:leave') {
       this.activeRoomCode = null;
       this.clearReconnectTimer();
+      const closeAfterLeave = () => {
+        if (this.activeRoomCode !== null) return;
+        this.clearHeartbeat();
+        this.connected = false;
+        this.connectPromise = null;
+        this.connectPromiseCode = null;
+        if (this.ws) {
+          const oldWs = this.ws;
+          try {
+            oldWs.onopen = null;
+            oldWs.onclose = null;
+            oldWs.onerror = null;
+            oldWs.onmessage = null;
+            oldWs.close();
+          } catch {
+            // ignore
+          }
+          this.ws = null;
+        }
+      };
       if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        const origCb = cb;
+        cb = (res: unknown) => {
+          closeAfterLeave();
+          origCb?.(res);
+        };
         sendFrame(this.ws, payload);
       } else {
+        closeAfterLeave();
         cb?.({ ok: true });
       }
       return this;

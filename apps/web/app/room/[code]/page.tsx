@@ -438,11 +438,18 @@ export default function RoomPage() {
               playerId: res.data.playerId,
               sessionToken,
             });
-            if (res.data.gameState) setGameState(res.data.gameState);
-            if (res.data.kingsPrivate) setKingsPrivate(res.data.kingsPrivate);
-            if (res.data.imposterPrivate) setImposterPrivate(res.data.imposterPrivate);
-            if (res.data.doodlPrivate) setDoodlPrivate(res.data.doodlPrivate);
-            if (res.data.unoPrivate) setUnoPrivate(res.data.unoPrivate);
+            setGameState(res.data.gameState ?? null);
+            if (res.data.room.status !== 'playing') {
+              setKingsPrivate(null);
+              setImposterPrivate(null);
+              setDoodlPrivate(null);
+              setUnoPrivate(null);
+            } else {
+              if (res.data.kingsPrivate) setKingsPrivate(res.data.kingsPrivate);
+              if (res.data.imposterPrivate) setImposterPrivate(res.data.imposterPrivate);
+              if (res.data.doodlPrivate) setDoodlPrivate(res.data.doodlPrivate);
+              if (res.data.unoPrivate) setUnoPrivate(res.data.unoPrivate);
+            }
             return;
           }
 
@@ -515,8 +522,9 @@ export default function RoomPage() {
       setUnoPrivate(priv);
     };
     const onGameResults = (summary: typeof results) => {
+      const hadResults = Boolean(useChaosStore.getState().results);
       setResults(summary);
-      if (summary) announceWinner(summary);
+      if (summary && !hadResults) announceWinner(summary);
     };
     const onChatMessage = (msg: Parameters<typeof addChatMessage>[0]) => {
       addChatMessage(msg);
@@ -591,6 +599,9 @@ export default function RoomPage() {
 
   const leaveRoom = () => {
     const socket = getChaosSocket();
+    if (code) {
+      sessionStorage.removeItem(`chaos_room_${code}`);
+    }
     socket.emit('room:leave', () => {
       clearRoom();
       router.push('/');

@@ -58,6 +58,7 @@ interface PersistedRoomSnapshot {
   passwordHash: string | null;
   playerSessions: Array<[string, string]>;
   lastActivityAt: number;
+  lastResults?: GameResultSummary | null;
 }
 
 interface ConnectedPeer {
@@ -96,15 +97,21 @@ export class RoomDurableObject extends DurableObject<Env> {
         await this.ctx.storage.deleteAlarm();
         return;
       }
+      const hasResults = Boolean(snap.lastResults);
+      const nextStatus: RoomState['status'] =
+        snap.room.status === 'playing' || (snap.room.status === 'results' && !hasResults)
+          ? 'lobby'
+          : snap.room.status;
       const restoredRoom: RoomState = {
         ...snap.room,
-        status: snap.room.status === 'playing' ? 'lobby' : snap.room.status,
+        status: nextStatus,
         players: snap.room.players.map((p) => ({
           ...p,
           presence: p.isBot ? 'online' : 'disconnected',
         })),
       };
       this.room = restoredRoom;
+      this.lastResults = nextStatus === 'results' ? (snap.lastResults ?? null) : null;
       this.passwordHash = snap.passwordHash ?? null;
       this.lastActivityAt = lastAct;
       this.playerSessions.clear();
@@ -130,6 +137,7 @@ export class RoomDurableObject extends DurableObject<Env> {
         passwordHash: this.passwordHash,
         playerSessions: Array.from(this.playerSessions.entries()),
         lastActivityAt: this.lastActivityAt || Date.now(),
+        lastResults: this.lastResults,
       };
       await this.ctx.storage.put(SNAPSHOT_KEY, snap);
     } catch {
@@ -458,9 +466,6 @@ export class RoomDurableObject extends DurableObject<Env> {
     const d = (frame.d && typeof frame.d === 'object' ? frame.d : {}) as Record<string, unknown>;
 
     if (e === 'ping') {
-      if (peer.playerId && this.room) {
-        this.touchActivity();
-      }
       this.send(ws, { e: 'pong', d: { t: Date.now() } });
       reply({ ok: true, t: Date.now() });
       return;
@@ -707,7 +712,6 @@ export class RoomDurableObject extends DurableObject<Env> {
       const engWithPriv = this.engine as {
         gameId?: string;
         getPrivateState?: (id: string) => unknown;
-        getStrokes?: () => unknown[];
       } | null;
       const kingsPrivate =
         engWithPriv?.gameId === 'kings-game' && typeof engWithPriv.getPrivateState === 'function'
@@ -743,16 +747,6 @@ export class RoomDurableObject extends DurableObject<Env> {
         e: 'voice:participants',
         d: Array.from(this.voiceParticipants.values()),
       });
-      if (
-        engWithPriv?.gameId === 'doodl' &&
-        typeof engWithPriv.getStrokes === 'function' &&
-        this.room.status === 'playing'
-      ) {
-        this.send(ws, {
-          e: 'doodl:drawing:sync',
-          d: { strokes: engWithPriv.getStrokes() },
-        });
-      }
       if (this.room.status === 'results' && this.lastResults) {
         this.send(ws, { e: 'game:results', d: this.lastResults });
       }

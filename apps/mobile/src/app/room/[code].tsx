@@ -269,10 +269,17 @@ export default function RoomScreen() {
               sessionToken,
             });
             setGameState(res.data.gameState);
-            if (res.data.kingsPrivate) setKingsPrivate(res.data.kingsPrivate);
-            if (res.data.imposterPrivate) setImposterPrivate(res.data.imposterPrivate);
-            if (res.data.doodlPrivate) setDoodlPrivate(res.data.doodlPrivate);
-            if (res.data.unoPrivate) setUnoPrivate(res.data.unoPrivate);
+            if (res.data.room.status !== 'playing') {
+              setKingsPrivate(null);
+              setImposterPrivate(null);
+              setDoodlPrivate(null);
+              setUnoPrivate(null);
+            } else {
+              if (res.data.kingsPrivate) setKingsPrivate(res.data.kingsPrivate);
+              if (res.data.imposterPrivate) setImposterPrivate(res.data.imposterPrivate);
+              if (res.data.doodlPrivate) setDoodlPrivate(res.data.doodlPrivate);
+              if (res.data.unoPrivate) setUnoPrivate(res.data.unoPrivate);
+            }
             return;
           }
 
@@ -338,8 +345,11 @@ export default function RoomScreen() {
       setGameState(st);
     };
     const onResults = (summary: NonNullable<Parameters<typeof setResults>[0]>) => {
+      const hadResults = Boolean(useChaosStore.getState().results);
       setResults(summary);
-      setTab('stage');
+      if (!hadResults) {
+        setTab('stage');
+      }
     };
     const onChat = (msg: Parameters<typeof addChatMessage>[0]) => {
       addChatMessage(msg);
