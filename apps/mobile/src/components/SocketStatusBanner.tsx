@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getChaosSocket, reconnectChaosSocket } from '../lib/socket';
+import { forceCycleChaosSocket, getChaosSocket } from '../lib/socket';
 import { colors } from '../theme/colors';
 
 export function SocketStatusBanner() {
@@ -42,7 +42,7 @@ export function SocketStatusBanner() {
 
   return (
     <Pressable
-      onPress={() => reconnectChaosSocket()}
+      onPress={() => forceCycleChaosSocket()}
       style={[styles.bar, { top: Math.max(insets.top + 6, 12) }]}
     >
       <Ionicons name="cloud-offline-outline" size={16} color="#101014" />

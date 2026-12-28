@@ -21,6 +21,10 @@ import { triggerHaptic } from '../../lib/feedback';
 
 export default function HomeScreen() {
   const activeRoom = useChaosStore((s) => s.room);
+  const resumableRoom = useChaosStore((s) => s.resumableRoom);
+  const bannerRoom = activeRoom
+    ? { code: activeRoom.code, name: activeRoom.name }
+    : resumableRoom;
   const [quickCode, setQuickCode] = useState('');
   const [quickError, setQuickError] = useState<string | null>(null);
 
@@ -52,25 +56,25 @@ export default function HomeScreen() {
 
       <ScrollView contentContainerStyle={styles.content}>
         {/* Active Room Return Banner */}
-        {activeRoom && (
+        {bannerRoom && (
           <Pressable
             style={styles.activeBanner}
             onPress={() => {
               triggerHaptic('medium');
-              router.push(`/room/${activeRoom.code}`);
+              router.push(`/room/${bannerRoom.code}`);
             }}
           >
             <View style={{ flex: 1 }}>
               <Text style={styles.activeKicker}>⚡ LIVE PARTY IN PROGRESS</Text>
               <Text style={styles.activeTitle}>
-                {activeRoom.name} • #{activeRoom.code}
+                {bannerRoom.name} • #{bannerRoom.code}
               </Text>
             </View>
             <ArcadeButton
               label="Rejoin →"
               variant="purple"
               size="sm"
-              onPress={() => router.push(`/room/${activeRoom.code}`)}
+              onPress={() => router.push(`/room/${bannerRoom.code}`)}
             />
           </Pressable>
         )}

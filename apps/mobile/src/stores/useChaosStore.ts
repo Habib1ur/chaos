@@ -30,11 +30,17 @@ export interface AuthUser {
   totalScore?: number;
 }
 
+export interface ResumableRoomRef {
+  code: string;
+  name: string;
+}
+
 interface ChaosStoreState {
   hydrated: boolean;
   serverUrl: string;
   user: AuthUser | null;
   room: RoomState | null;
+  resumableRoom: ResumableRoomRef | null;
   playerId: string | null;
   sessionToken: string | null;
   gameState: ActiveGameState | null;
@@ -81,8 +87,32 @@ interface ChaosStoreState {
   clearRoom: () => void;
 }
 
+const LAST_ACTIVE_ROOM_KEY = 'chaos_last_active_room';
+const RESUMABLE_ROOM_MAX_AGE_MS = 20 * 60_000;
+
 export function roomSessionKey(code: string): string {
   return `chaos_room_${code.toUpperCase()}`;
+}
+
+async function loadResumableRoom(): Promise<ResumableRoomRef | null> {
+  try {
+    const raw = await getStoredItem(LAST_ACTIVE_ROOM_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { code?: string; name?: string; savedAt?: number };
+    if (!parsed.code || !parsed.savedAt) return null;
+    if (Date.now() - parsed.savedAt > RESUMABLE_ROOM_MAX_AGE_MS) {
+      await removeStoredItem(LAST_ACTIVE_ROOM_KEY);
+      return null;
+    }
+    const sessionRaw = await getStoredItem(roomSessionKey(parsed.code));
+    if (!sessionRaw) {
+      await removeStoredItem(LAST_ACTIVE_ROOM_KEY);
+      return null;
+    }
+    return { code: parsed.code.toUpperCase(), name: parsed.name || 'Chaos Party' };
+  } catch {
+    return null;
+  }
 }
 
 export const useChaosStore = create<ChaosStoreState>((set, get) => ({
@@ -90,6 +120,7 @@ export const useChaosStore = create<ChaosStoreState>((set, get) => ({
   serverUrl: getServerUrl(),
   user: null,
   room: null,
+  resumableRoom: null,
   playerId: null,
   sessionToken: null,
   gameState: null,
@@ -137,6 +168,11 @@ export const useChaosStore = create<ChaosStoreState>((set, get) => ({
     if (mutedPref === '1') {
       setGlobalSoundEnabled(false);
       set({ soundEnabled: false });
+    }
+
+    const resumableRoom = await loadResumableRoom();
+    if (resumableRoom) {
+      set({ resumableRoom });
     }
 
     const token = await getStoredItem(AUTH_TOKEN_KEY);
@@ -286,13 +322,18 @@ export const useChaosStore = create<ChaosStoreState>((set, get) => ({
       roomSessionKey(room.code),
       JSON.stringify({ playerId, sessionToken })
     );
+    void setStoredItem(
+      LAST_ACTIVE_ROOM_KEY,
+      JSON.stringify({ code: room.code, name: room.name, savedAt: Date.now() })
+    );
     set((s) => ({
       room,
+      resumableRoom: { code: room.code, name: room.name },
       playerId,
       sessionToken,
-      results: null,
       ...(s.room?.id !== room.id
         ? {
+            results: null,
             chatMessages: [],
             reactions: [],
             kingsPrivate: null,
@@ -300,7 +341,9 @@ export const useChaosStore = create<ChaosStoreState>((set, get) => ({
             doodlPrivate: null,
             unoPrivate: null,
           }
-        : {}),
+        : room.status !== 'results'
+          ? { results: null }
+          : {}),
     }));
   },
 
@@ -338,9 +381,11 @@ export const useChaosStore = create<ChaosStoreState>((set, get) => ({
       return { soundEnabled: next };
     }),
 
-  clearRoom: () =>
+  clearRoom: () => {
+    void removeStoredItem(LAST_ACTIVE_ROOM_KEY);
     set({
       room: null,
+      resumableRoom: null,
       playerId: null,
       sessionToken: null,
       gameState: null,
@@ -351,5 +396,6 @@ export const useChaosStore = create<ChaosStoreState>((set, get) => ({
       results: null,
       chatMessages: [],
       reactions: [],
-    }),
+    });
+  },
 }));

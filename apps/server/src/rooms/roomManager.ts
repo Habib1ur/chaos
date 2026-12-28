@@ -120,7 +120,7 @@ export class RoomManager {
 
   constructor(options: RoomManagerOptions = {}) {
     const sweepIntervalMs = options.sweepIntervalMs ?? 60_000;
-    this.emptyRoomTtlMs = options.emptyRoomTtlMs ?? 5 * 60_000;
+    this.emptyRoomTtlMs = options.emptyRoomTtlMs ?? 15 * 60_000;
     this.inactiveRoomTtlMs = options.inactiveRoomTtlMs ?? 20 * 60_000;
 
     this.cleanupInterval = setInterval(() => {
@@ -515,6 +515,11 @@ export class RoomManager {
       internal.sessionToPlayer.set(payload.sessionId, player.id);
     }
 
+    const prevSocketId = internal.playerSockets.get(player.id);
+    if (prevSocketId && prevSocketId !== socketId) {
+      this.socketToRoom.delete(prevSocketId);
+    }
+
     player.presence = internal.state.status === 'playing' ? 'playing' : 'online';
     internal.playerSockets.set(player.id, socketId);
     internal.lastActivityAt = Date.now();
@@ -546,6 +551,14 @@ export class RoomManager {
     this.socketToRoom.delete(socketId);
     const internal = this.roomsByCode.get(ref.code);
     if (!internal) return null;
+    // Ignore stale socket disconnects if the player already reconnected on a newer socket
+    const activeSocketId = internal.playerSockets.get(ref.playerId);
+    if (activeSocketId && activeSocketId !== socketId) {
+      return null;
+    }
+    if (activeSocketId === socketId) {
+      internal.playerSockets.delete(ref.playerId);
+    }
     const player = internal.state.players.find((p) => p.id === ref.playerId);
     if (player) {
       player.presence = 'disconnected';

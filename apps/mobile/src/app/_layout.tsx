@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { AppState, Platform, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -6,7 +6,7 @@ import { NavigationBar } from 'expo-navigation-bar';
 import * as Notifications from 'expo-notifications';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useChaosStore } from '../stores/useChaosStore';
-import { getChaosSocket } from '../lib/socket';
+import { getChaosSocket, resumeChaosSocket } from '../lib/socket';
 import { InviteBanner } from '../components/InviteBanner';
 import { SocketStatusBanner } from '../components/SocketStatusBanner';
 import { ToastHost, useToastStore } from '../components/arcade/ToastHost';
@@ -24,10 +24,22 @@ export default function RootLayout() {
   const user = useChaosStore((s) => s.user);
   const setIncomingInvite = useChaosStore((s) => s.setIncomingInvite);
   const refreshPendingAlerts = useChaosStore((s) => s.refreshPendingAlerts);
+  const appStateRef = useRef(AppState.currentState);
 
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      const prevState = appStateRef.current;
+      appStateRef.current = nextState;
+      if (prevState !== 'active' && nextState === 'active') {
+        resumeChaosSocket();
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;

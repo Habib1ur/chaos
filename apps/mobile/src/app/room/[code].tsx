@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   BackHandler,
   Keyboard,
   KeyboardAvoidingView,
@@ -46,7 +47,11 @@ import {
   type UnoState,
 } from '@chaos/shared';
 import { roomSessionKey, useChaosStore } from '../../stores/useChaosStore';
-import { getChaosSocket } from '../../lib/socket';
+import {
+  forceCycleChaosSocket,
+  getChaosSocket,
+  resumeChaosSocket,
+} from '../../lib/socket';
 import { getStoredItem, removeStoredItem } from '../../lib/storage';
 import { ArcadeButton, ArcadeCard } from '../../components/arcade/ArcadeUI';
 import { GameArtwork } from '../../components/arcade/GameArtwork';
@@ -143,48 +148,171 @@ export default function RoomScreen() {
 
   useEffect(() => {
     const socket = getChaosSocket();
+    let disposed = false;
+    let reconnectInFlight = false;
+    let reconnectPending = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let ackWatchdog: ReturnType<typeof setTimeout> | null = null;
+    let appState = AppState.currentState;
 
-    const tryReconnect = async () => {
-      if (!code) return;
-      if (useChaosStore.getState().room?.code === code) return;
+    const isTerminalRoomError = (error?: string): boolean => {
+      if (!error) return false;
+      return /room no longer exists|room not found|session expired|invalid or expired session|player no longer in room|player was removed|session does not match|missing reconnection credentials/i.test(
+        error
+      );
+    };
 
-      const raw = await getStoredItem(roomSessionKey(code));
-      if (!raw) {
-        router.replace({ pathname: '/room/join', params: { code } });
-        return;
+    const clearReconnectTimers = () => {
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
       }
-      try {
-        const saved = JSON.parse(raw) as { playerId: string; sessionToken: string };
-        setReconnecting(true);
-        socket.emit(
-          'player:reconnect',
-          { roomCode: code, sessionToken: saved.sessionToken },
-          (res) => {
-            setReconnecting(false);
-            if (res.ok && res.data) {
-              setSession({
-                room: res.data.room,
-                playerId: res.data.playerId,
-                sessionToken: saved.sessionToken,
-              });
-              setGameState(res.data.gameState);
-              if (res.data.kingsPrivate) setKingsPrivate(res.data.kingsPrivate);
-              if (res.data.imposterPrivate) setImposterPrivate(res.data.imposterPrivate);
-              if (res.data.doodlPrivate) setDoodlPrivate(res.data.doodlPrivate);
-              if (res.data.unoPrivate) setUnoPrivate(res.data.unoPrivate);
-            } else {
-              router.replace({ pathname: '/room/join', params: { code } });
-            }
-          }
-        );
-      } catch {
-        router.replace({ pathname: '/room/join', params: { code } });
+      if (ackWatchdog) {
+        clearTimeout(ackWatchdog);
+        ackWatchdog = null;
       }
     };
 
-    void tryReconnect();
+    const getSessionToken = async (): Promise<string | null> => {
+      const store = useChaosStore.getState();
+      if (store.room?.code === code && store.sessionToken) {
+        return store.sessionToken;
+      }
+      const raw = await getStoredItem(roomSessionKey(code));
+      if (!raw) return null;
+      try {
+        const saved = JSON.parse(raw) as { playerId?: string; sessionToken?: string };
+        return typeof saved.sessionToken === 'string' && saved.sessionToken.trim()
+          ? saved.sessionToken
+          : null;
+      } catch {
+        return null;
+      }
+    };
 
-    const onConnect = () => void tryReconnect();
+    const scheduleRetry = (delayMs = 2000) => {
+      if (disposed || retryTimer) return;
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        if (disposed) return;
+        if (AppState.currentState === 'active') {
+          resumeChaosSocket();
+          void tryReconnect({ force: true });
+        }
+      }, delayMs);
+    };
+
+    const tryReconnect = async (opts: { force?: boolean } = {}) => {
+      if (disposed || !code) return;
+      const store = useChaosStore.getState();
+      if (!opts.force && store.room?.code === code && socket.connected) {
+        return;
+      }
+      if (reconnectInFlight) {
+        reconnectPending = true;
+        return;
+      }
+
+      const sessionToken = await getSessionToken();
+      if (disposed) return;
+      if (!sessionToken) {
+        if (!useChaosStore.getState().room) {
+          router.replace({ pathname: '/room/join', params: { code } });
+        }
+        return;
+      }
+
+      reconnectInFlight = true;
+      reconnectPending = false;
+      const hadRoom = useChaosStore.getState().room?.code === code;
+      if (!hadRoom) {
+        setReconnecting(true);
+      }
+
+      if (ackWatchdog) {
+        clearTimeout(ackWatchdog);
+      }
+      let settled = false;
+      ackWatchdog = setTimeout(() => {
+        ackWatchdog = null;
+        if (disposed || settled) return;
+        settled = true;
+        reconnectInFlight = false;
+        // Half-open zombie socket after OS backgrounding: force a fresh transport
+        forceCycleChaosSocket();
+        scheduleRetry(2500);
+      }, 5500);
+
+      socket.emit(
+        'player:reconnect',
+        { roomCode: code, sessionToken },
+        (res) => {
+          if (ackWatchdog) {
+            clearTimeout(ackWatchdog);
+            ackWatchdog = null;
+          }
+          if (disposed || settled) return;
+          settled = true;
+          reconnectInFlight = false;
+          setReconnecting(false);
+
+          if (res?.ok && res.data) {
+            if (retryTimer) {
+              clearTimeout(retryTimer);
+              retryTimer = null;
+            }
+            reconnectPending = false;
+            setBannerError(null);
+            setSession({
+              room: res.data.room,
+              playerId: res.data.playerId,
+              sessionToken,
+            });
+            setGameState(res.data.gameState);
+            if (res.data.kingsPrivate) setKingsPrivate(res.data.kingsPrivate);
+            if (res.data.imposterPrivate) setImposterPrivate(res.data.imposterPrivate);
+            if (res.data.doodlPrivate) setDoodlPrivate(res.data.doodlPrivate);
+            if (res.data.unoPrivate) setUnoPrivate(res.data.unoPrivate);
+            return;
+          }
+
+          if (isTerminalRoomError(res?.error)) {
+            reconnectPending = false;
+            clearReconnectTimers();
+            void removeStoredItem(roomSessionKey(code));
+            clearRoom();
+            useToastStore
+              .getState()
+              .push(res?.error || 'This room is no longer active.', 'error');
+            router.replace({ pathname: '/room/join', params: { code } });
+            return;
+          }
+
+          // Transient disconnect/timeout: keep room mounted and retry automatically
+          scheduleRetry(2000);
+          if (reconnectPending && !disposed) {
+            reconnectPending = false;
+            void tryReconnect({ force: true });
+          }
+        }
+      );
+    };
+
+    void tryReconnect({ force: false });
+
+    const onConnect = () => {
+      void tryReconnect({ force: true });
+    };
+
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      const prevState = appState;
+      appState = nextState;
+      if (prevState !== 'active' && nextState === 'active') {
+        resumeChaosSocket();
+        void tryReconnect({ force: true });
+      }
+    });
+
     const onRoomUpdated = (nextRoom: Parameters<typeof setRoom>[0]) => {
       setRoom(nextRoom);
       if (nextRoom?.status === 'lobby') {
@@ -253,6 +381,8 @@ export default function RoomScreen() {
       }
     };
     const onKicked = ({ reason }: { reason: string }) => {
+      disposed = true;
+      clearReconnectTimers();
       useToastStore.getState().push(reason || 'Removed by the host.', 'error');
       void removeStoredItem(roomSessionKey(code));
       clearRoom();
@@ -277,6 +407,9 @@ export default function RoomScreen() {
     socket.on('room:error', onRoomError);
 
     return () => {
+      disposed = true;
+      clearReconnectTimers();
+      appStateSub.remove();
       socket.off('connect', onConnect);
       socket.off('room:updated', onRoomUpdated);
       socket.off('game:started', onGameStarted);
@@ -325,6 +458,9 @@ export default function RoomScreen() {
           style: 'destructive',
           onPress: () => {
             triggerHaptic('light');
+            if (code) {
+              void removeStoredItem(roomSessionKey(code));
+            }
             socket.emit('room:leave', () => {
               clearRoom();
               router.replace('/(tabs)');
@@ -339,7 +475,7 @@ export default function RoomScreen() {
         },
       ],
     });
-  }, [clearRoom, socket]);
+  }, [clearRoom, code, socket]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;

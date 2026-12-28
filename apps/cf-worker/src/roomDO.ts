@@ -47,10 +47,18 @@ const DEFAULT_SETTINGS: RoomSettings = {
 
 const BOT_NAMES = ['ChaosBot', 'NovaAI', 'PixelBot', 'GlitchAI', 'TurboBot', 'EchoAI'];
 const BOT_AVATARS = ['robot', 'alien', 'ghost', 'cyber', 'dragon', 'cat'];
-const EMPTY_ROOM_TTL_MS = 5 * 60_000;
+const EMPTY_ROOM_TTL_MS = 15 * 60_000;
 const INACTIVE_ROOM_TTL_MS = 20 * 60_000;
 const DIRECTORY_HEARTBEAT_MS = 5 * 60_000;
 const ALARM_THROTTLE_MS = 30_000;
+const SNAPSHOT_KEY = 'room_snapshot';
+
+interface PersistedRoomSnapshot {
+  room: RoomState;
+  passwordHash: string | null;
+  playerSessions: Array<[string, string]>;
+  lastActivityAt: number;
+}
 
 interface ConnectedPeer {
   ws: WebSocket;
@@ -67,6 +75,7 @@ export class RoomDurableObject extends DurableObject<Env> {
   private room: RoomState | null = null;
   private passwordHash: string | null = null;
   private engine: GameEngine | null = null;
+  private lastResults: GameResultSummary | null = null;
   private readonly peers = new Map<WebSocket, ConnectedPeer>();
   private readonly playerSessions = new Map<string, string>(); // playerId -> sessionId (never sessionToken!)
   private readonly voiceParticipants = new Map<string, VoiceParticipant>(); // playerId -> VoiceParticipant
@@ -75,6 +84,58 @@ export class RoomDurableObject extends DurableObject<Env> {
   private lastActivityAt = 0;
   private lastAlarmSetAt = 0;
   private lastDirectorySyncAt = 0;
+
+  private async restoreSnapshot(): Promise<void> {
+    try {
+      const snap = await this.ctx.storage.get<PersistedRoomSnapshot>(SNAPSHOT_KEY);
+      if (!snap || !snap.room) return;
+      const now = Date.now();
+      const lastAct = snap.lastActivityAt || snap.room.createdAt || now;
+      if (now - lastAct >= EMPTY_ROOM_TTL_MS) {
+        await this.ctx.storage.delete(SNAPSHOT_KEY);
+        await this.ctx.storage.deleteAlarm();
+        return;
+      }
+      const restoredRoom: RoomState = {
+        ...snap.room,
+        status: snap.room.status === 'playing' ? 'lobby' : snap.room.status,
+        players: snap.room.players.map((p) => ({
+          ...p,
+          presence: p.isBot ? 'online' : 'disconnected',
+        })),
+      };
+      this.room = restoredRoom;
+      this.passwordHash = snap.passwordHash ?? null;
+      this.lastActivityAt = lastAct;
+      this.playerSessions.clear();
+      if (Array.isArray(snap.playerSessions)) {
+        for (const [pid, sid] of snap.playerSessions) {
+          this.playerSessions.set(pid, sid);
+        }
+      }
+      await this.scheduleInactivityAlarm(true);
+    } catch {
+      // ignore storage errors in restricted environments
+    }
+  }
+
+  private async persistSnapshot(): Promise<void> {
+    try {
+      if (!this.room) {
+        await this.ctx.storage.delete(SNAPSHOT_KEY);
+        return;
+      }
+      const snap: PersistedRoomSnapshot = {
+        room: this.room,
+        passwordHash: this.passwordHash,
+        playerSessions: Array.from(this.playerSessions.entries()),
+        lastActivityAt: this.lastActivityAt || Date.now(),
+      };
+      await this.ctx.storage.put(SNAPSHOT_KEY, snap);
+    } catch {
+      // ignore storage errors in restricted environments
+    }
+  }
 
   private hasConnectedHuman(): boolean {
     return Boolean(
@@ -121,6 +182,7 @@ export class RoomDurableObject extends DurableObject<Env> {
     }
     this.engine?.cleanup?.();
     this.engine = null;
+    this.lastResults = null;
 
     const kickFrame = JSON.stringify({ e: 'room:kicked', d: { reason } });
     for (const [sock, info] of Array.from(this.peers.entries())) {
@@ -148,6 +210,7 @@ export class RoomDurableObject extends DurableObject<Env> {
     this.lastDirectorySyncAt = 0;
 
     try {
+      await this.ctx.storage.delete(SNAPSHOT_KEY);
       await this.ctx.storage.deleteAlarm();
     } catch {
       // ignore
@@ -224,6 +287,9 @@ export class RoomDurableObject extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.ctx.blockConcurrencyWhile(async () => {
+      await this.restoreSnapshot();
+    });
   }
 
   private send(ws: WebSocket, frame: WsServerFrame): void {
@@ -256,6 +322,7 @@ export class RoomDurableObject extends DurableObject<Env> {
   private broadcastRoomUpdated(): void {
     if (this.room) {
       this.broadcast('room:updated', this.room);
+      void this.persistSnapshot();
     }
   }
 
@@ -319,6 +386,7 @@ export class RoomDurableObject extends DurableObject<Env> {
         this.touchActivity();
         clearBotTimers(room.code);
         room.status = 'results';
+        this.lastResults = summary;
         this.broadcastRoomUpdated();
         this.broadcast('game:results', summary);
         void this.syncDirectory();
@@ -343,17 +411,24 @@ export class RoomDurableObject extends DurableObject<Env> {
       const peer = this.peers.get(server);
       this.peers.delete(server);
       if (peer?.playerId && this.room) {
+        // Ignore stale socket closes if the player already reconnected on a newer WebSocket
+        const stillConnectedElsewhere = Array.from(this.peers.values()).some(
+          (p) => p.playerId === peer.playerId
+        );
+        if (stillConnectedElsewhere) {
+          return;
+        }
         this.removeVoiceParticipant(peer.playerId);
         const pl = this.room.players.find((p) => p.id === peer.playerId);
         if (pl) {
           pl.presence = 'disconnected';
-          this.broadcastRoomUpdated();
         }
         if (!this.hasConnectedHuman()) {
           this.lastActivityAt = Date.now();
           void this.scheduleInactivityAlarm(true);
           void this.syncDirectory();
         }
+        this.broadcastRoomUpdated();
       }
     });
 
@@ -381,6 +456,15 @@ export class RoomDurableObject extends DurableObject<Env> {
 
     const e = frame.e;
     const d = (frame.d && typeof frame.d === 'object' ? frame.d : {}) as Record<string, unknown>;
+
+    if (e === 'ping') {
+      if (peer.playerId && this.room) {
+        this.touchActivity();
+      }
+      this.send(ws, { e: 'pong', d: { t: Date.now() } });
+      reply({ ok: true, t: Date.now() });
+      return;
+    }
 
     if (e === 'auth:identify') {
       const token = typeof d.token === 'string' ? d.token.trim() : '';
@@ -599,7 +683,19 @@ export class RoomDurableObject extends DurableObject<Env> {
         reply({ ok: false, error: 'Player no longer in room.' });
         return;
       }
-      pl.presence = 'online';
+      // Replace any stale half-open WebSockets still bound to this player
+      for (const [oldWs, oldPeer] of Array.from(this.peers.entries())) {
+        if (oldWs !== ws && oldPeer.playerId === playerId) {
+          oldPeer.playerId = null;
+          this.peers.delete(oldWs);
+          try {
+            oldWs.close(4000, 'Replaced by newer connection');
+          } catch {
+            // ignore
+          }
+        }
+      }
+      pl.presence = this.room.status === 'playing' ? 'playing' : 'online';
       peer.playerId = playerId;
       if (pl.userId && !peer.userId) {
         peer.userId = pl.userId;
@@ -611,6 +707,7 @@ export class RoomDurableObject extends DurableObject<Env> {
       const engWithPriv = this.engine as {
         gameId?: string;
         getPrivateState?: (id: string) => unknown;
+        getStrokes?: () => unknown[];
       } | null;
       const kingsPrivate =
         engWithPriv?.gameId === 'kings-game' && typeof engWithPriv.getPrivateState === 'function'
@@ -628,6 +725,7 @@ export class RoomDurableObject extends DurableObject<Env> {
         engWithPriv?.gameId === 'uno' && typeof engWithPriv.getPrivateState === 'function'
           ? engWithPriv.getPrivateState(playerId)
           : null;
+      this.lastActivityAt = Date.now();
       reply({
         ok: true,
         data: {
@@ -641,8 +739,24 @@ export class RoomDurableObject extends DurableObject<Env> {
           unoPrivate,
         },
       });
+      this.send(ws, {
+        e: 'voice:participants',
+        d: Array.from(this.voiceParticipants.values()),
+      });
+      if (
+        engWithPriv?.gameId === 'doodl' &&
+        typeof engWithPriv.getStrokes === 'function' &&
+        this.room.status === 'playing'
+      ) {
+        this.send(ws, {
+          e: 'doodl:drawing:sync',
+          d: { strokes: engWithPriv.getStrokes() },
+        });
+      }
+      if (this.room.status === 'results' && this.lastResults) {
+        this.send(ws, { e: 'game:results', d: this.lastResults });
+      }
       this.broadcastRoomUpdated();
-      this.lastActivityAt = Date.now();
       void this.scheduleInactivityAlarm(true);
       void this.syncDirectory();
       if (this.engine && this.room.status === 'playing') {
@@ -944,6 +1058,7 @@ export class RoomDurableObject extends DurableObject<Env> {
       clearBotTimers(room.code);
       this.engine?.cleanup?.();
       this.engine = createGameEngine(room.selectedGame);
+      this.lastResults = null;
       room.status = 'playing';
       for (const pl of room.players) {
         pl.score = 0;
@@ -1082,6 +1197,7 @@ export class RoomDurableObject extends DurableObject<Env> {
       clearBotTimers(room.code);
       this.engine?.cleanup?.();
       this.engine = createGameEngine(room.selectedGame);
+      this.lastResults = null;
       room.status = 'playing';
       this.broadcastRoomUpdated();
       const state = this.engine.start(this.buildRuntimeContext());
@@ -1103,6 +1219,7 @@ export class RoomDurableObject extends DurableObject<Env> {
       clearBotTimers(room.code);
       this.engine?.cleanup?.();
       this.engine = null;
+      this.lastResults = null;
       room.status = 'lobby';
       this.broadcastRoomUpdated();
       void this.syncDirectory();

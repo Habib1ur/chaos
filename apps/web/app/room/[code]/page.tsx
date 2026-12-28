@@ -38,7 +38,11 @@ import {
   type GameId,
   type UnoPrivateState,
 } from '@chaos/shared';
-import { getChaosSocket } from '@/lib/socket';
+import {
+  forceCycleChaosSocket,
+  getChaosSocket,
+  resumeChaosSocket,
+} from '@/lib/socket';
 import {
   announceArenaEntry,
   announceWinner,
@@ -336,42 +340,145 @@ export default function RoomPage() {
     const socket = getChaosSocket();
     setSocketConnected(socket.connected);
 
-    const attemptReconnect = () => {
-      setSocketConnected(true);
-      if (!code) return;
-      const savedRaw = sessionStorage.getItem(`chaos_room_${code}`);
-      if (!savedRaw) return;
-      try {
-        const saved = JSON.parse(savedRaw) as { playerId: string; sessionToken: string };
-        if (!room) setReconnecting(true);
-        socket.emit(
-          'player:reconnect',
-          { roomCode: code, sessionToken: saved.sessionToken },
-          (res) => {
-            setReconnecting(false);
-            if (res.ok && res.data) {
-              setSession({
-                room: res.data.room,
-                playerId: res.data.playerId,
-                sessionToken: saved.sessionToken,
-              });
-              if (res.data.gameState) setGameState(res.data.gameState);
-              if (res.data.kingsPrivate) setKingsPrivate(res.data.kingsPrivate);
-              if (res.data.imposterPrivate) setImposterPrivate(res.data.imposterPrivate);
-              if (res.data.doodlPrivate) setDoodlPrivate(res.data.doodlPrivate);
-              if (res.data.unoPrivate) setUnoPrivate(res.data.unoPrivate);
-            } else {
-              sessionStorage.removeItem(`chaos_room_${code}`);
-              clearRoom();
-            }
-          }
-        );
-      } catch {
-        setReconnecting(false);
+    let disposed = false;
+    let reconnectInFlight = false;
+    let reconnectPending = false;
+    let retryTimer: number | null = null;
+    let ackWatchdog: number | null = null;
+
+    const isTerminalRoomError = (error?: string): boolean => {
+      if (!error) return false;
+      return /room no longer exists|room not found|session expired|invalid or expired session|player no longer in room|player was removed|session does not match|missing reconnection credentials/i.test(
+        error
+      );
+    };
+
+    const clearReconnectTimers = () => {
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+      if (ackWatchdog !== null) {
+        window.clearTimeout(ackWatchdog);
+        ackWatchdog = null;
       }
     };
 
+    const scheduleRetry = (delayMs = 2000) => {
+      if (disposed || retryTimer !== null) return;
+      retryTimer = window.setTimeout(() => {
+        retryTimer = null;
+        if (disposed || document.visibilityState !== 'visible') return;
+        resumeChaosSocket();
+        attemptReconnect();
+      }, delayMs);
+    };
+
+    const attemptReconnect = () => {
+      if (disposed || !code) return;
+      if (reconnectInFlight) {
+        reconnectPending = true;
+        return;
+      }
+      const store = useChaosStore.getState();
+      let sessionToken: string | null =
+        store.room?.code === code && store.sessionToken ? store.sessionToken : null;
+      if (!sessionToken) {
+        const savedRaw = sessionStorage.getItem(`chaos_room_${code}`);
+        if (!savedRaw) return;
+        try {
+          const saved = JSON.parse(savedRaw) as { playerId?: string; sessionToken?: string };
+          sessionToken = saved.sessionToken ?? null;
+        } catch {
+          return;
+        }
+      }
+      if (!sessionToken) return;
+
+      reconnectInFlight = true;
+      reconnectPending = false;
+      if (!useChaosStore.getState().room) setReconnecting(true);
+
+      if (ackWatchdog !== null) {
+        window.clearTimeout(ackWatchdog);
+      }
+      let settled = false;
+      ackWatchdog = window.setTimeout(() => {
+        ackWatchdog = null;
+        if (disposed || settled) return;
+        settled = true;
+        reconnectInFlight = false;
+        setSocketConnected(false);
+        forceCycleChaosSocket();
+        scheduleRetry(2500);
+      }, 5500);
+
+      socket.emit(
+        'player:reconnect',
+        { roomCode: code, sessionToken },
+        (res) => {
+          if (ackWatchdog !== null) {
+            window.clearTimeout(ackWatchdog);
+            ackWatchdog = null;
+          }
+          if (disposed || settled) return;
+          settled = true;
+          reconnectInFlight = false;
+          setReconnecting(false);
+
+          if (res?.ok && res.data) {
+            if (retryTimer !== null) {
+              window.clearTimeout(retryTimer);
+              retryTimer = null;
+            }
+            reconnectPending = false;
+            setSocketConnected(true);
+            setSession({
+              room: res.data.room,
+              playerId: res.data.playerId,
+              sessionToken,
+            });
+            if (res.data.gameState) setGameState(res.data.gameState);
+            if (res.data.kingsPrivate) setKingsPrivate(res.data.kingsPrivate);
+            if (res.data.imposterPrivate) setImposterPrivate(res.data.imposterPrivate);
+            if (res.data.doodlPrivate) setDoodlPrivate(res.data.doodlPrivate);
+            if (res.data.unoPrivate) setUnoPrivate(res.data.unoPrivate);
+            return;
+          }
+
+          if (isTerminalRoomError(res?.error)) {
+            reconnectPending = false;
+            clearReconnectTimers();
+            sessionStorage.removeItem(`chaos_room_${code}`);
+            clearRoom();
+            return;
+          }
+
+          // Transient error: preserve session and retry
+          scheduleRetry(2000);
+          if (reconnectPending && !disposed) {
+            reconnectPending = false;
+            attemptReconnect();
+          }
+        }
+      );
+    };
+
+    const onConnect = () => {
+      setSocketConnected(true);
+      attemptReconnect();
+    };
     const onDisconnect = () => setSocketConnected(false);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        resumeChaosSocket();
+        attemptReconnect();
+      }
+    };
+    const onOnline = () => {
+      resumeChaosSocket();
+      attemptReconnect();
+    };
     const onRoomUpdated = (updated: typeof room) => {
       if (updated) {
         setRoom(updated);
@@ -418,13 +525,15 @@ export default function RoomPage() {
       addReaction(rx);
     };
     const onKicked = (payload?: { reason?: string }) => {
+      disposed = true;
+      clearReconnectTimers();
       toast(payload?.reason || 'Removed from room by host.', 'error');
       sessionStorage.removeItem(`chaos_room_${code}`);
       clearRoom();
       router.push('/room/join');
     };
 
-    socket.on('connect', attemptReconnect);
+    socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
     socket.on('room:updated', onRoomUpdated);
     socket.on('room:player:joined', onPlayerJoined);
@@ -438,13 +547,19 @@ export default function RoomPage() {
     socket.on('chat:message', onChatMessage);
     socket.on('reaction:received', onReaction);
     socket.on('room:kicked', onKicked);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('online', onOnline);
 
-    if (!room && socket.connected) {
+    if (!useChaosStore.getState().room) {
       attemptReconnect();
     }
 
     return () => {
-      socket.off('connect', attemptReconnect);
+      disposed = true;
+      clearReconnectTimers();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('online', onOnline);
+      socket.off('connect', onConnect);
       socket.off('disconnect', onDisconnect);
       socket.off('room:updated', onRoomUpdated);
       socket.off('room:player:joined', onPlayerJoined);

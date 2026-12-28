@@ -33,8 +33,10 @@ function createRealSocket(targetUrl: string): ChaosSocket {
       : io(targetUrl, {
           autoConnect: true,
           transports: ['websocket', 'polling'],
-          reconnectionAttempts: 15,
+          reconnection: true,
+          reconnectionAttempts: Infinity,
           reconnectionDelay: 1000,
+          reconnectionDelayMax: 8000,
         });
 
   sock.on('connect', () => {
@@ -176,6 +178,33 @@ export function getChaosSocket(): ChaosSocket {
   }
   ensureRealSocket();
   return proxyInstance;
+}
+
+export function resumeChaosSocket(): void {
+  const sock = ensureRealSocket();
+  const maybeCf: unknown = sock;
+  if (maybeCf instanceof CfWebSocketAdapter) {
+    maybeCf.resumeConnection();
+    return;
+  }
+  if (!sock.connected) {
+    sock.connect();
+  }
+}
+
+export function forceCycleChaosSocket(): void {
+  const sock = ensureRealSocket();
+  const maybeCf: unknown = sock;
+  if (maybeCf instanceof CfWebSocketAdapter) {
+    maybeCf.forceReconnect();
+    return;
+  }
+  try {
+    sock.disconnect();
+  } catch {
+    // ignore
+  }
+  sock.connect();
 }
 
 export function reconnectChaosSocket(): ChaosSocket {

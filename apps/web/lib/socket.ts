@@ -38,12 +38,41 @@ export function getChaosSocket(): ChaosSocket {
       socketInstance = io(targetUrl, {
         autoConnect: true,
         transports: ['websocket', 'polling'],
-        reconnectionAttempts: 10,
+        reconnection: true,
+        reconnectionAttempts: Infinity,
         reconnectionDelay: 1000,
+        reconnectionDelayMax: 8000,
       });
     }
   }
   return socketInstance;
+}
+
+export function resumeChaosSocket(): void {
+  const sock = getChaosSocket();
+  const maybeCf: unknown = sock;
+  if (maybeCf instanceof CfWebSocketAdapter) {
+    maybeCf.resumeConnection();
+    return;
+  }
+  if (!sock.connected) {
+    sock.connect();
+  }
+}
+
+export function forceCycleChaosSocket(): void {
+  const sock = getChaosSocket();
+  const maybeCf: unknown = sock;
+  if (maybeCf instanceof CfWebSocketAdapter) {
+    maybeCf.forceReconnect();
+    return;
+  }
+  try {
+    sock.disconnect();
+  } catch {
+    // ignore
+  }
+  sock.connect();
 }
 
 /** Pre-wake Primary (Render) or automatically fail over to Cloudflare Workers. */
