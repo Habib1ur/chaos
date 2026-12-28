@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Share, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { GameResultSummary } from '@chaos/shared';
 import { AvatarBadge } from './AvatarBadge';
@@ -44,8 +44,8 @@ export function ResultsView({ results, isHost, myPlayerId }: ResultsViewProps) {
   };
 
   return (
-    <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={styles.container}>
+    <View>
+      <View style={styles.container}>
         <ArcadeCard accentBorder="rgba(197,243,106,0.35)" style={styles.heroCard}>
           <View style={styles.trophyCircle}>
             <Text style={{ fontSize: 28 }}>🏆</Text>
@@ -176,7 +176,7 @@ export function ResultsView({ results, isHost, myPlayerId }: ResultsViewProps) {
             Waiting for host to start another match or switch games…
           </Text>
         )}
-      </ScrollView>
+      </View>
 
       <ChaosReceiptModal
         open={receiptOpen}

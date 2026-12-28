@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G, Line, Rect } from 'react-native-svg';
 import type { RoomState, TicTacToeState } from '@chaos/shared';
 import { getChaosSocket } from '../../lib/socket';
@@ -52,7 +52,7 @@ export function TicTacToeView({ room, state, playerId, isHost }: Props) {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <View style={styles.container}>
       {/* Scoreboard */}
       <ArcadeCard style={{ gap: 10 }}>
         <View style={styles.metaRow}>
@@ -276,7 +276,7 @@ export function TicTacToeView({ room, state, playerId, isHost }: Props) {
       )}
 
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
-    </ScrollView>
+    </View>
   );
 }
 

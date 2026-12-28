@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CheckersState, RoomState } from '@chaos/shared';
 import { getChaosSocket } from '../../lib/socket';
 import { ArcadeButton, ArcadeCard } from '../arcade/ArcadeUI';
@@ -56,7 +56,7 @@ export function CheckersView({
   const indices = Array.from({ length: 64 }, (_, i) => (flipped ? 63 - i : i));
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <View style={styles.container}>
       <ArcadeCard style={{ gap: 8 }}>
         <View style={styles.metaRow}>
           <Text style={[styles.meta, { color: colors.orange }]}>● {redName}: {state.redCount}</Text>
@@ -102,7 +102,7 @@ export function CheckersView({
       {state.phase === 'round-over' && (isHost || myColor !== null) && (
         <ArcadeButton label="Next Round →" fullWidth onPress={() => socket.emit('game:action', { action: 'next-round' })} />
       )}
-    </ScrollView>
+    </View>
   );
 }
 

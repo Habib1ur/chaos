@@ -84,6 +84,7 @@ interface Props {
   priv: DoodlPrivateState | null;
   playerId: string | null;
   isHost: boolean;
+  header?: React.ReactNode;
 }
 
 const VIRTUAL_W = 800;
@@ -327,7 +328,7 @@ function renderSingleSvgStroke(st: DoodlStroke, key: string) {
   );
 }
 
-export function DoodlView({ room, state, priv, playerId, isHost }: Props) {
+export function DoodlView({ room, state, priv, playerId, isHost, header }: Props) {
   const socket = getChaosSocket();
   const { width, height } = useWindowDimensions();
 
@@ -1227,13 +1228,18 @@ export function DoodlView({ room, state, priv, playerId, isHost }: Props) {
         <ScrollView
           ref={scrollRef}
           style={{ flex: 1 }}
-          contentContainerStyle={[
-            styles.container,
-            showGuessDock && { paddingBottom: 14 },
-          ]}
+          contentContainerStyle={{ flexGrow: 1 }}
           scrollEnabled={!drawingActive}
           keyboardShouldPersistTaps="always"
         >
+          {header}
+          <View
+            style={[
+              styles.container,
+              { width: '100%' },
+              showGuessDock && { paddingBottom: 14 },
+            ]}
+          >
           <View style={styles.topRow}>
             <View style={{ flex: 1 }}>
               <Text style={styles.roundLabel}>
@@ -1349,6 +1355,7 @@ export function DoodlView({ room, state, priv, playerId, isHost }: Props) {
               onPress={() => socket.emit('game:action', { action: 'skip-drawer' })}
             />
           )}
+          </View>
         </ScrollView>
 
         {/* Pinned Bottom Guess Dock (always focused & above keyboard) */}

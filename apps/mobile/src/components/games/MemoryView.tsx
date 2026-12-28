@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { MemoryMatchState, RoomState } from '@chaos/shared';
 import { getChaosSocket } from '../../lib/socket';
 import { AvatarBadge } from '../AvatarBadge';
@@ -39,7 +39,7 @@ export function MemoryView({ room, state, playerId }: Props) {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <View style={styles.container}>
       <ArcadeCard style={{ gap: 10 }}>
         <View style={styles.metaRow}>
           <Text style={[styles.metaText, { color: state.themeAccent }]}>
@@ -150,7 +150,7 @@ export function MemoryView({ room, state, playerId }: Props) {
       </ArcadeCard>
 
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
-    </ScrollView>
+    </View>
   );
 }
 

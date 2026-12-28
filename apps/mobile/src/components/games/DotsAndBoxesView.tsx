@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import type { DotsAndBoxesState, RoomState } from '@chaos/shared';
 import { getChaosSocket } from '../../lib/socket';
@@ -40,7 +40,7 @@ export function DotsAndBoxesView({ room, state, playerId }: Props) {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <View style={styles.container}>
       <ArcadeCard style={{ gap: 10 }}>
         <View style={styles.playersGrid}>
           {state.turnOrder.map((pid) => {
@@ -213,7 +213,7 @@ export function DotsAndBoxesView({ room, state, playerId }: Props) {
       </ArcadeCard>
 
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
-    </ScrollView>
+    </View>
   );
 }
 

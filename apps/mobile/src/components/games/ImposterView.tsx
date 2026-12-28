@@ -98,10 +98,10 @@ export function ImposterView({ room, state, priv, playerId, isHost }: Props) {
   const clueRoundsList = Array.from({ length: state.round }, (_, i) => i + 1);
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ width: '100%' }}>
       {state.phase === 'RESULTS_PHASE' && <ConfettiBurst trigger />}
 
-      <ScrollView contentContainerStyle={styles.container}>
+      <View style={styles.container}>
         <View style={styles.topRow}>
           <ArcadeBadge
             label={`${state.categoryLabel} • R${state.round}/${state.totalClueRounds}`}
@@ -542,7 +542,7 @@ export function ImposterView({ room, state, priv, playerId, isHost }: Props) {
         )}
 
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
-      </ScrollView>
+      </View>
     </View>
   );
 }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { HangmanState, RoomState } from '@chaos/shared';
 import { getChaosSocket } from '../../lib/socket';
 import { ArcadeButton, ArcadeCard } from '../arcade/ArcadeUI';
@@ -37,7 +37,7 @@ export function HangmanView({
   const letters = state.revealedWord ? state.revealedWord.split('') : state.maskedWord;
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <View style={styles.container}>
       <ArcadeCard style={{ gap: 12, alignItems: 'center' }}>
         <View style={styles.metaRow}>
           <Text style={styles.meta}>R{state.round}</Text>
@@ -108,7 +108,7 @@ export function HangmanView({
       {state.phase === 'round-over' && (isHost || state.turnOrder.includes(playerId ?? '')) && (
         <ArcadeButton label="Next Word →" fullWidth onPress={() => socket.emit('game:action', { action: 'next-round' })} />
       )}
-    </ScrollView>
+    </View>
   );
 }
 

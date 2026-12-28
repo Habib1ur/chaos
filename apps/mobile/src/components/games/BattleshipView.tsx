@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { BattleshipState, RoomState } from '@chaos/shared';
 import { getChaosSocket } from '../../lib/socket';
 import { ArcadeCard } from '../arcade/ArcadeUI';
@@ -31,7 +31,7 @@ export function BattleshipView({
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <View style={styles.container}>
       <ArcadeCard style={{ gap: 8, alignItems: 'center' }}>
         <Text style={styles.meta}>
           TARGET: {state.shipsRemaining[playerId ?? ''] ?? 4} SHIPS LEFT
@@ -66,7 +66,7 @@ export function BattleshipView({
           })}
         </View>
       </ArcadeCard>
-    </ScrollView>
+    </View>
   );
 }
 

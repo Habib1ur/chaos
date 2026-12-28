@@ -109,7 +109,7 @@ export function WhoSaidThatView({ room, state, playerId, isHost }: Props) {
   const spotCandidate = room.players[spotIdx % Math.max(1, room.players.length)];
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <View style={styles.container}>
       <View style={styles.topRow}>
         <ArcadeBadge
           label={
@@ -349,7 +349,7 @@ export function WhoSaidThatView({ room, state, playerId, isHost }: Props) {
         )}
 
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
-    </ScrollView>
+    </View>
   );
 }
 

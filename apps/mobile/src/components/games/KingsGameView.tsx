@@ -163,7 +163,7 @@ export function KingsGameView({ room, state, priv, playerId, isHost }: Props) {
   const shuffleCandidate = room.players[shuffleIdx % Math.max(1, room.players.length)];
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <View style={styles.container}>
       <View style={styles.topRow}>
         <ArcadeBadge
           label={`King's Game • R${state.round}/${state.totalRounds}`}
@@ -702,7 +702,7 @@ export function KingsGameView({ room, state, priv, playerId, isHost }: Props) {
       )}
 
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
-    </ScrollView>
+    </View>
   );
 }
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   PermissionsAndroid,
@@ -49,6 +49,18 @@ interface WebRtcModule {
   };
 }
 
+interface MobileVoiceContextValue {
+  status: 'idle' | 'connecting' | 'connected';
+  isMuted: boolean;
+  participants: VoiceParticipant[];
+  handleJoin: () => void;
+  handleLeave: () => void;
+  handleCancel: () => void;
+  handleToggleMute: () => void;
+}
+
+const MobileVoiceContext = createContext<MobileVoiceContextValue | null>(null);
+
 function loadWebRtc(): WebRtcModule | null {
   try {
     // Dynamically loaded so Expo Go / web previews don't crash without the native module
@@ -76,7 +88,7 @@ async function requestMicPermission(): Promise<boolean> {
   }
 }
 
-export function MobileVoiceBar() {
+export function MobileVoiceProvider({ children }: { children: React.ReactNode }) {
   const playerId = useChaosStore((s) => s.playerId);
   const [status, setStatus] = useState<'idle' | 'connecting' | 'connected'>('idle');
   const [isMuted, setIsMuted] = useState(true);
@@ -89,6 +101,7 @@ export function MobileVoiceBar() {
   const sessionIdRef = useRef<string | null>(null);
   const subscribedRef = useRef<Set<string>>(new Set());
   const pullChainRef = useRef<Promise<void>>(Promise.resolve());
+  const attemptSeqRef = useRef(0);
 
   const postSfu = useCallback(async <T,>(path: string, method: 'POST' | 'PUT', body?: unknown): Promise<T> => {
     const base = getActiveBackendUrl().replace(/\/+$/, '');
@@ -193,15 +206,25 @@ export function MobileVoiceBar() {
     }
 
     triggerHaptic('medium');
+    const attemptId = ++attemptSeqRef.current;
     setStatus('connecting');
 
     try {
       const stream = await webrtc.mediaDevices.getUserMedia({ audio: true, video: false });
+      if (attemptSeqRef.current !== attemptId) {
+        try {
+          for (const t of stream.getTracks()) t.stop();
+        } catch {
+          // ignore
+        }
+        return;
+      }
       for (const t of stream.getAudioTracks()) t.enabled = false;
       streamRef.current = stream;
 
       const socket = getChaosSocket();
       socket.emit('voice:join', async (res) => {
+        if (attemptSeqRef.current !== attemptId) return;
         if (!res.ok || !res.data) {
           cleanup();
           showArcadeAlert({
@@ -233,6 +256,7 @@ export function MobileVoiceBar() {
 
         try {
           const sess = await postSfu<{ sessionId?: string }>('/sessions/new', 'POST');
+          if (attemptSeqRef.current !== attemptId) return;
           if (!sess.sessionId) throw new Error('No SFU session id');
           sessionIdRef.current = sess.sessionId;
 
@@ -257,6 +281,7 @@ export function MobileVoiceBar() {
             sessionDescription: { type: offer.type, sdp: offer.sdp },
             tracks: [{ location: 'local', mid: trans.mid, trackName }],
           });
+          if (attemptSeqRef.current !== attemptId) return;
           if (pubRes.sessionDescription) {
             await pc.setRemoteDescription(
               new webrtc.RTCSessionDescription(pubRes.sessionDescription)
@@ -272,28 +297,40 @@ export function MobileVoiceBar() {
           setStatus('connected');
           triggerHaptic('success');
         } catch {
-          cleanup();
-          showArcadeAlert({
-            title: 'Voice Connection Failed',
-            message: 'Could not connect to Cloudflare voice server.',
-            tone: 'danger',
-            icon: 'wifi-outline',
-          });
+          if (attemptSeqRef.current === attemptId) {
+            cleanup();
+            showArcadeAlert({
+              title: 'Voice Connection Failed',
+              message: 'Could not connect to Cloudflare voice server.',
+              tone: 'danger',
+              icon: 'wifi-outline',
+            });
+          }
         }
       });
     } catch {
-      cleanup();
-      showArcadeAlert({
-        title: 'Microphone Error',
-        message: 'Could not start microphone.',
-        tone: 'danger',
-        icon: 'mic-off-outline',
-      });
+      if (attemptSeqRef.current === attemptId) {
+        cleanup();
+        showArcadeAlert({
+          title: 'Microphone Error',
+          message: 'Could not start microphone.',
+          tone: 'danger',
+          icon: 'mic-off-outline',
+        });
+      }
     }
   }, [cleanup, playerId, postSfu, status, subscribeTrack]);
 
   const handleLeave = useCallback(() => {
     triggerHaptic('light');
+    attemptSeqRef.current += 1;
+    getChaosSocket().emit('voice:leave');
+    cleanup();
+  }, [cleanup]);
+
+  const handleCancel = useCallback(() => {
+    triggerHaptic('light');
+    attemptSeqRef.current += 1;
     getChaosSocket().emit('voice:leave');
     cleanup();
   }, [cleanup]);
@@ -317,6 +354,13 @@ export function MobileVoiceBar() {
           : [...prev, p]
       );
     };
+    const onUpdated = (p: VoiceParticipant) => {
+      setParticipants((prev) =>
+        prev.some((x) => x.playerId === p.playerId)
+          ? prev.map((x) => (x.playerId === p.playerId ? p : x))
+          : [...prev, p]
+      );
+    };
     const onLeft = ({ playerId: leftId }: { playerId: string }) => {
       subscribedRef.current.delete(leftId);
       setParticipants((prev) => prev.filter((x) => x.playerId !== leftId));
@@ -332,6 +376,7 @@ export function MobileVoiceBar() {
 
     socket.on('voice:participants', onParticipants);
     socket.on('voice:participant:joined', onJoined);
+    socket.on('voice:participant:updated', onUpdated);
     socket.on('voice:participant:left', onLeft);
     socket.on('voice:sfu:track', onSfuTrack);
     socket.on('voice:sfu:removed', onSfuRemoved);
@@ -339,6 +384,7 @@ export function MobileVoiceBar() {
     return () => {
       socket.off('voice:participants', onParticipants);
       socket.off('voice:participant:joined', onJoined);
+      socket.off('voice:participant:updated', onUpdated);
       socket.off('voice:participant:left', onLeft);
       socket.off('voice:sfu:track', onSfuTrack);
       socket.off('voice:sfu:removed', onSfuRemoved);
@@ -347,100 +393,359 @@ export function MobileVoiceBar() {
 
   useEffect(() => {
     return () => {
+      attemptSeqRef.current += 1;
       if (sessionIdRef.current) getChaosSocket().emit('voice:leave');
       cleanup();
     };
   }, [cleanup]);
 
+  return (
+    <MobileVoiceContext.Provider
+      value={{
+        status,
+        isMuted,
+        participants,
+        handleJoin,
+        handleLeave,
+        handleCancel,
+        handleToggleMute,
+      }}
+    >
+      {children}
+    </MobileVoiceContext.Provider>
+  );
+}
+
+function useMobileVoice(): MobileVoiceContextValue {
+  const ctx = useContext(MobileVoiceContext);
+  if (!ctx) {
+    throw new Error('MobileVoiceBar must be rendered inside MobileVoiceProvider');
+  }
+  return ctx;
+}
+
+export function MobileVoiceBar() {
+  const {
+    status,
+    isMuted,
+    participants,
+    handleJoin,
+    handleLeave,
+    handleCancel,
+    handleToggleMute,
+  } = useMobileVoice();
+
   if (status === 'idle') {
+    const activeCount = participants.length;
     return (
-      <Pressable style={styles.joinBtn} onPress={handleJoin}>
-        <Ionicons name="mic-outline" size={14} color={colors.lime} />
-        <Text style={styles.joinText}>
-          Voice{participants.length > 0 ? ` (${participants.length})` : ''}
-        </Text>
+      <Pressable
+        style={({ pressed }) => [styles.idleCard, pressed && styles.cardPressed]}
+        onPress={handleJoin}
+        accessibilityRole="button"
+        accessibilityLabel="Join Voice Chat"
+      >
+        <View style={styles.idleLeft}>
+          <View style={styles.micBadge}>
+            <Ionicons name="mic" size={20} color="#101014" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.voiceTitle}>Voice Chat</Text>
+            <Text
+              style={[
+                styles.voiceSub,
+                activeCount > 0 && { color: colors.lime, fontWeight: '800' },
+              ]}
+              numberOfLines={1}
+            >
+              {activeCount > 0
+                ? `● ${activeCount} ${activeCount === 1 ? 'player' : 'players'} in voice — Tap to join`
+                : 'Talk live with your squad'}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.joinPill}>
+          <Ionicons name="headset-outline" size={16} color="#101014" />
+          <Text style={styles.joinPillText}>Join</Text>
+        </View>
       </Pressable>
     );
   }
 
   if (status === 'connecting') {
     return (
-      <View style={styles.connectedWrap}>
-        <ActivityIndicator size="small" color={colors.lime} />
-        <Text style={styles.joinText}>Joining…</Text>
+      <View style={styles.connectingCard}>
+        <View style={styles.idleLeft}>
+          <ActivityIndicator size="small" color={colors.lime} />
+          <Text style={styles.connectingText}>Connecting to Voice…</Text>
+        </View>
+        <Pressable
+          style={styles.cancelBtn}
+          onPress={handleCancel}
+          accessibilityRole="button"
+          accessibilityLabel="Cancel voice connection"
+        >
+          <Text style={styles.cancelText}>Cancel</Text>
+        </Pressable>
       </View>
     );
   }
 
   const anySpeaking = participants.some((p) => p.isSpeaking);
+  const deckActive = !isMuted || anySpeaking;
 
   return (
     <View
       style={[
-        styles.connectedWrap,
-        anySpeaking && { borderColor: colors.lime, backgroundColor: 'rgba(197,243,106,0.14)' },
+        styles.connectedDeck,
+        deckActive && styles.connectedDeckActive,
       ]}
     >
-      <Pressable
-        style={[styles.iconBtn, isMuted ? styles.mutedBtn : styles.liveBtn]}
-        onPress={handleToggleMute}
-      >
-        <Ionicons
-          name={isMuted ? 'mic-off' : 'mic'}
-          size={14}
-          color={isMuted ? colors.textSecondary : '#101014'}
-        />
-      </Pressable>
-      <Text style={[styles.countText, anySpeaking && { color: colors.lime }]}>
-        {anySpeaking ? '● ' : ''}{participants.length}
-      </Text>
-      <Pressable style={styles.leaveBtn} onPress={handleLeave}>
-        <Ionicons name="call" size={13} color="#FFF" />
-      </Pressable>
+      <View style={styles.deckHeader}>
+        <View style={styles.statusRow}>
+          <View
+            style={[
+              styles.statusDot,
+              { backgroundColor: isMuted ? colors.warning : colors.lime },
+            ]}
+          />
+          <Text
+            style={[
+              styles.statusLabel,
+              { color: isMuted ? colors.warning : colors.lime },
+            ]}
+          >
+            {isMuted ? 'MIC MUTED' : 'VOICE LIVE'}
+          </Text>
+        </View>
+        <View style={styles.countBadge}>
+          <Ionicons name="people" size={12} color={colors.lime} />
+          <Text style={styles.countBadgeText}>{participants.length} in voice</Text>
+        </View>
+      </View>
+
+      <View style={styles.controlsRow}>
+        <Pressable
+          style={({ pressed }) => [
+            styles.muteBtn,
+            isMuted ? styles.muteBtnMuted : styles.muteBtnLive,
+            pressed && styles.cardPressed,
+          ]}
+          onPress={handleToggleMute}
+          accessibilityRole="button"
+          accessibilityLabel={isMuted ? 'Unmute microphone' : 'Mute microphone'}
+        >
+          <Ionicons
+            name={isMuted ? 'mic-off' : 'mic'}
+            size={20}
+            color={isMuted ? colors.warning : '#101014'}
+          />
+          <Text
+            style={[
+              styles.muteBtnText,
+              { color: isMuted ? colors.text : '#101014' },
+            ]}
+          >
+            {isMuted ? 'Unmute Mic' : 'Mic On • Mute'}
+          </Text>
+        </Pressable>
+
+        <Pressable
+          style={({ pressed }) => [styles.leaveBtn, pressed && styles.cardPressed]}
+          onPress={handleLeave}
+          accessibilityRole="button"
+          accessibilityLabel="Leave voice chat"
+        >
+          <Ionicons name="call" size={19} color="#FFFFFF" />
+          <Text style={styles.leaveBtnText}>Leave</Text>
+        </Pressable>
+      </View>
+
+      {participants.length > 0 && (
+        <View style={styles.participantsRow}>
+          {participants.map((p) => (
+            <View
+              key={p.playerId}
+              style={[
+                styles.participantChip,
+                p.isSpeaking && styles.participantChipSpeaking,
+              ]}
+            >
+              <Ionicons
+                name={p.isMuted ? 'mic-off' : 'mic'}
+                size={12}
+                color={
+                  p.isSpeaking
+                    ? colors.lime
+                    : p.isMuted
+                      ? colors.textMuted
+                      : colors.text
+                }
+              />
+              <Text
+                style={[
+                  styles.participantName,
+                  p.isSpeaking && { color: colors.lime },
+                ]}
+                numberOfLines={1}
+              >
+                {p.nickname}
+              </Text>
+            </View>
+          ))}
+        </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  joinBtn: {
+  idleCard: {
+    width: '100%',
+    minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 9,
-    backgroundColor: 'rgba(197,243,106,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(197,243,106,0.35)',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: 'rgba(197, 243, 106, 0.10)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(197, 243, 106, 0.50)',
   },
-  joinText: { color: colors.lime, fontSize: 11, fontWeight: '800' },
-  connectedWrap: {
+  cardPressed: { opacity: 0.88, transform: [{ scale: 0.99 }] },
+  idleLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 11 },
+  micBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    backgroundColor: colors.lime,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  voiceTitle: { color: colors.text, fontSize: 14.5, fontWeight: '900' },
+  voiceSub: { color: colors.textSecondary, fontSize: 12, marginTop: 1 },
+  joinPill: {
+    minHeight: 38,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 3,
+    paddingHorizontal: 15,
     borderRadius: 10,
-    backgroundColor: '#191922',
+    backgroundColor: colors.lime,
+  },
+  joinPillText: { color: '#101014', fontSize: 13.5, fontWeight: '900' },
+  connectingCard: {
+    width: '100%',
+    minHeight: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: '#191B24',
+    borderWidth: 1.5,
+    borderColor: 'rgba(197, 243, 106, 0.45)',
+  },
+  connectingText: { color: colors.lime, fontSize: 14, fontWeight: '800' },
+  cancelBtn: {
+    minHeight: 38,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: '#2A2936',
     borderWidth: 1,
-    borderColor: 'rgba(197,243,106,0.4)',
+    borderColor: colors.border,
   },
-  iconBtn: {
-    width: 24,
-    height: 24,
-    borderRadius: 99,
+  cancelText: { color: colors.text, fontSize: 13, fontWeight: '800' },
+  connectedDeck: {
+    width: '100%',
+    borderRadius: 14,
+    padding: 12,
+    gap: 10,
+    backgroundColor: '#191B24',
+    borderWidth: 1.5,
+    borderColor: 'rgba(197, 243, 106, 0.45)',
+  },
+  connectedDeckActive: {
+    borderColor: colors.lime,
+    backgroundColor: 'rgba(197, 243, 106, 0.08)',
+  },
+  deckHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
+  statusLabel: { fontSize: 11.5, fontWeight: '900', letterSpacing: 0.8 },
+  countBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(197, 243, 106, 0.14)',
+  },
+  countBadgeText: { color: colors.lime, fontSize: 11.5, fontWeight: '800' },
+  controlsRow: { flexDirection: 'row', gap: 10 },
+  muteBtn: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: 12,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
   },
-  mutedBtn: { backgroundColor: '#2A2936' },
-  liveBtn: { backgroundColor: colors.lime },
-  countText: { color: colors.text, fontSize: 11, fontWeight: '900' },
+  muteBtnMuted: {
+    backgroundColor: '#2A2936',
+    borderWidth: 1.5,
+    borderColor: 'rgba(244, 189, 104, 0.65)',
+  },
+  muteBtnLive: {
+    backgroundColor: colors.lime,
+    borderWidth: 1.5,
+    borderColor: '#E1FF9C',
+  },
+  muteBtnText: { fontSize: 14.5, fontWeight: '900' },
   leaveBtn: {
-    width: 24,
-    height: 24,
-    borderRadius: 99,
+    minHeight: 46,
+    borderRadius: 12,
     backgroundColor: colors.error,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 18,
   },
+  leaveBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
+  participantsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  participantChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    maxWidth: 140,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: '#15151B',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  participantChipSpeaking: {
+    borderColor: colors.lime,
+    backgroundColor: 'rgba(197, 243, 106, 0.14)',
+  },
+  participantName: { color: colors.textSecondary, fontSize: 11.5, fontWeight: '800' },
 });

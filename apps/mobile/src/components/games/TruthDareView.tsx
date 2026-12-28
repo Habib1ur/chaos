@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { RoomState, TruthDareState } from '@chaos/shared';
 import { ArcadeBadge, ArcadeButton, ArcadeCard } from '../arcade/ArcadeUI';
 import { CountdownTimer } from '../arcade/CountdownTimer';
@@ -79,7 +79,7 @@ export function TruthDareView({ room, state, playerId, isHost }: Props) {
   const skipsRemaining = Math.max(0, room.settings.maxSkips - skipsUsed);
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <View style={styles.container}>
       <View style={styles.headerRow}>
         <ArcadeBadge
           label={`Classic Truth or Dare • R${state.round}/${state.totalRounds}`}
@@ -326,7 +326,7 @@ export function TruthDareView({ room, state, playerId, isHost }: Props) {
       )}
 
       {feedback ? <Text style={styles.feedback}>{feedback}</Text> : null}
-    </ScrollView>
+    </View>
   );
 }
 

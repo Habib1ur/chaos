@@ -240,7 +240,7 @@ export function UnoView({ room, state, priv, playerId }: Props) {
   if (sevenZeroEnabled) houseRulesList.push('7-0 Swap');
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <View style={styles.container}>
       {/* Top Toolbar: Rules + Hand Controls + Timer */}
       <View style={styles.toolbarRow}>
         <View style={styles.toolbarLeft}>
@@ -730,7 +730,7 @@ export function UnoView({ room, state, priv, playerId }: Props) {
           </View>
         </View>
       </Modal>
-    </ScrollView>
+    </View>
   );
 }
 

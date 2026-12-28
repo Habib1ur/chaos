@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -175,7 +174,7 @@ export function ChessView({ room, state, playerId, isHost }: Props) {
   const bottomWins = bottomPlayer ? state.wins[bottomPlayer.id] ?? 0 : 0;
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <View style={styles.container}>
       {/* Meta Bar */}
       <ArcadeCard style={styles.metaBar}>
         <Text style={styles.metaText}>R{state.round}</Text>
@@ -384,7 +383,7 @@ export function ChessView({ room, state, playerId, isHost }: Props) {
           </View>
         </View>
       </Modal>
-    </ScrollView>
+    </View>
   );
 }
 

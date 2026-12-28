@@ -3,7 +3,6 @@ import {
   Animated,
   Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -487,7 +486,7 @@ export function LudoView({ state, playerId, isHost }: Props) {
 
   return (
     <>
-      <ScrollView contentContainerStyle={styles.container}>
+      <View style={styles.container}>
         <View style={styles.hudGrid}>
           {state.players.map((pl) => {
             const active = pl.playerId === state.activePlayerId;
@@ -518,7 +517,7 @@ export function LudoView({ state, playerId, isHost }: Props) {
         {renderBoard()}
         {renderControls()}
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
-      </ScrollView>
+      </View>
 
       <Modal
         visible={fullscreen}

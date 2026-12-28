@@ -59,7 +59,7 @@ import { AvatarBadge } from '../../components/AvatarBadge';
 import { ResultsView } from '../../components/ResultsView';
 import { LaunchCountdownOverlay } from '../../components/room/LaunchCountdownOverlay';
 import { VictoryCelebration } from '../../components/room/VictoryCelebration';
-import { MobileVoiceBar } from '../../components/room/MobileVoiceBar';
+import { MobileVoiceBar, MobileVoiceProvider } from '../../components/room/MobileVoiceBar';
 import { QrInviteModal } from '../../components/room/QrInviteModal';
 import { InviteFriendsModal } from '../../components/room/InviteFriendsModal';
 import { LobbyGameSwitcher } from '../../components/room/LobbyGameSwitcher';
@@ -544,7 +544,7 @@ export default function RoomScreen() {
   const celebrationEvent =
     detectWinFromResults(results) ?? detectWinFromGameState(gameState, room);
 
-  const renderActiveGame = () => {
+  const renderActiveGame = (header?: React.ReactNode) => {
     if (!gameState) {
       return (
         <View style={styles.loadingWrap}>
@@ -618,6 +618,7 @@ export default function RoomScreen() {
             priv={doodlPrivate}
             playerId={playerId}
             isHost={isHost}
+            header={header}
           />
         );
       case 'tic-tac-toe':
@@ -710,31 +711,12 @@ export default function RoomScreen() {
     }
   };
 
-  return (
-    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-      {/* 3-2-1 CHAOS! Launch Countdown Overlay */}
-      <LaunchCountdownOverlay
-        active={launchSplash}
-        gameName={selectedGameMeta?.name}
-        onDone={() => setLaunchSplash(false)}
-      />
+  const isDoodlStage =
+    tab === 'stage' && room.status === 'playing' && gameState?.gameId === 'doodl';
 
-      {/* Global Victory Celebration Overlay (all games) */}
-      <VictoryCelebration event={celebrationEvent} />
-
-      {/* QR & Invite Friends Modals */}
-      <QrInviteModal
-        code={room.code}
-        open={qrOpen}
-        onClose={() => setQrOpen(false)}
-      />
-      <InviteFriendsModal
-        open={inviteOpen}
-        roomCode={room.code}
-        onClose={() => setInviteOpen(false)}
-      />
-
-      {/* Top Room Header */}
+  const roomHeader = (
+    <>
+      {/* Top Room Header (scrolls naturally with content) */}
       <View style={styles.topBar}>
         <View style={{ flex: 1 }}>
           <Text style={styles.roomTitle} numberOfLines={1}>
@@ -746,7 +728,6 @@ export default function RoomScreen() {
                 {copied ? '✓ COPIED' : `#${room.code}`}
               </Text>
             </Pressable>
-            <MobileVoiceBar />
             <Pressable
               style={styles.miniActionBtn}
               onPress={() => {
@@ -812,6 +793,11 @@ export default function RoomScreen() {
         </Pressable>
       </View>
 
+      {/* Prominent Full-Width Voice Chat Section */}
+      <View style={styles.voiceSection}>
+        <MobileVoiceBar />
+      </View>
+
       {/* Segment Switcher */}
       <View style={styles.tabBar}>
         <Pressable
@@ -850,6 +836,33 @@ export default function RoomScreen() {
           <Text style={styles.errorBannerText}>⚠️ {bannerError} (tap to dismiss)</Text>
         </Pressable>
       ) : null}
+    </>
+  );
+
+  return (
+    <MobileVoiceProvider>
+      <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+      {/* 3-2-1 CHAOS! Launch Countdown Overlay */}
+      <LaunchCountdownOverlay
+        active={launchSplash}
+        gameName={selectedGameMeta?.name}
+        onDone={() => setLaunchSplash(false)}
+      />
+
+      {/* Global Victory Celebration Overlay (all games) */}
+      <VictoryCelebration event={celebrationEvent} />
+
+      {/* QR & Invite Friends Modals */}
+      <QrInviteModal
+        code={room.code}
+        open={qrOpen}
+        onClose={() => setQrOpen(false)}
+      />
+      <InviteFriendsModal
+        open={inviteOpen}
+        roomCode={room.code}
+        onClose={() => setInviteOpen(false)}
+      />
 
       {/* Floating Reactions Overlay */}
       {reactions.length > 0 && (
@@ -866,10 +879,18 @@ export default function RoomScreen() {
 
       {/* MAIN STAGE */}
       <View style={{ flex: 1 }}>
-        {tab === 'stage' && (
-          <>
+        {isDoodlStage && renderActiveGame(roomHeader)}
+
+        {tab === 'stage' && !isDoodlStage && (
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={styles.roomScrollContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            {roomHeader}
+
             {room.status === 'lobby' && (
-              <ScrollView contentContainerStyle={styles.lobbyScroll}>
+              <View style={styles.lobbyScroll}>
                 {/* Selected Game Cartridge Card */}
                 <ArcadeCard noPadding accentBorder="rgba(255,101,72,0.45)">
                   <GameArtwork gameId={room.selectedGame} height={124} />
@@ -1278,7 +1299,7 @@ export default function RoomScreen() {
                     );
                   })}
                 </ArcadeCard>
-              </ScrollView>
+              </View>
             )}
 
             {room.status === 'playing' && renderActiveGame()}
@@ -1290,7 +1311,7 @@ export default function RoomScreen() {
                 myPlayerId={playerId}
               />
             )}
-          </>
+          </ScrollView>
         )}
 
         {tab === 'chat' && (
@@ -1304,12 +1325,14 @@ export default function RoomScreen() {
           >
             <ScrollView
               ref={chatScrollRef}
-              contentContainerStyle={styles.chatList}
+              contentContainerStyle={styles.roomScrollContent}
               keyboardShouldPersistTaps="handled"
               onContentSizeChange={() =>
                 chatScrollRef.current?.scrollToEnd({ animated: true })
               }
             >
+              {roomHeader}
+              <View style={styles.chatList}>
               {chatMessages.length === 0 ? (
                 <Text style={styles.emptyChat}>
                   No messages yet. Say hi or talk trash!
@@ -1334,6 +1357,7 @@ export default function RoomScreen() {
                   )
                 )
               )}
+              </View>
             </ScrollView>
 
             <View style={styles.chatComposer}>
@@ -1366,7 +1390,13 @@ export default function RoomScreen() {
         )}
 
         {tab === 'players' && (
-          <ScrollView contentContainerStyle={styles.lobbyScroll}>
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={styles.roomScrollContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            {roomHeader}
+            <View style={styles.lobbyScroll}>
             <ArcadeCard style={{ gap: 10 }}>
               <View style={styles.rosterTop}>
                 <Text style={styles.sectionHeader}>
@@ -1467,6 +1497,7 @@ export default function RoomScreen() {
                 </View>
               ))}
             </ArcadeCard>
+            </View>
           </ScrollView>
         )}
       </View>
@@ -1488,7 +1519,8 @@ export default function RoomScreen() {
           ))}
         </View>
       )}
-    </SafeAreaView>
+      </SafeAreaView>
+    </MobileVoiceProvider>
   );
 }
 
@@ -1564,10 +1596,21 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.error,
   },
+  voiceSection: {
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    backgroundColor: '#15151B',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  roomScrollContent: {
+    flexGrow: 1,
+  },
   tabBar: {
     flexDirection: 'row',
     backgroundColor: '#15151B',
     paddingHorizontal: 13,
+    paddingTop: 8,
     paddingBottom: 8,
     gap: 8,
     borderBottomWidth: 1,

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GAME_CATALOG, type PartyGameState, type RoomState } from '@chaos/shared';
 import { ArcadeBadge, ArcadeButton, ArcadeCard } from '../arcade/ArcadeUI';
 import { CountdownTimer } from '../arcade/CountdownTimer';
@@ -81,7 +81,7 @@ export function PartyGameView({ room, state, playerId, isHost }: Props) {
   const myAward = playerId && state.roundPoints ? state.roundPoints[playerId] : null;
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <View style={styles.container}>
       <View style={styles.topRow}>
         <ArcadeBadge
           label={`${gameMeta?.name ?? state.gameId} • R${state.round}/${state.totalRounds}`}
@@ -296,7 +296,7 @@ export function PartyGameView({ room, state, playerId, isHost }: Props) {
           />
         )}
       </ArcadeCard>
-    </ScrollView>
+    </View>
   );
 }
 

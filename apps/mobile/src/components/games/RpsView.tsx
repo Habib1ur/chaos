@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { RockPaperScissorsState, RoomState, RpsChoice } from '@chaos/shared';
 import { getChaosSocket } from '../../lib/socket';
 import { AvatarBadge } from '../AvatarBadge';
@@ -73,7 +73,7 @@ export function RpsView({ room, state, playerId, isHost }: Props) {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <View style={styles.container}>
       <ArcadeCard style={{ gap: 10 }}>
         <View style={styles.metaRow}>
           <Text style={styles.metaText}>ROUND {state.round}</Text>
@@ -208,7 +208,7 @@ export function RpsView({ room, state, playerId, isHost }: Props) {
       )}
 
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
-    </ScrollView>
+    </View>
   );
 }
 
