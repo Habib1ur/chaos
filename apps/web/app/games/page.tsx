@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Dices, Heart, Search, Users, X } from 'lucide-react';
 import { GAME_CATALOG, type GameCatalogCategory, type GameCatalogItem } from '@chaos/shared';
 import { GameArtwork } from '@/components/shared/GameArtwork';
+import { NativeModalDialog } from '@/components/shared/NativeModalDialog';
 
 const CATEGORY_TABS: Array<{ id: 'all' | GameCatalogCategory; label: string }> = [
   { id: 'all', label: 'ALL' },
@@ -33,15 +34,6 @@ export default function GamesPage() {
       // ignore
     }
   }, []);
-
-  useEffect(() => {
-    if (!selectedGame) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelectedGame(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [selectedGame]);
 
   const filteredGames = useMemo(() => {
     return GAME_CATALOG.filter((g) => {
@@ -145,7 +137,7 @@ export default function GamesPage() {
             return (
               <div
                 key={game.id}
-                className="arcade-card arcade-card-interactive aspect-[4/4.35] sm:aspect-square flex flex-col justify-between text-left overflow-hidden relative group"
+                className="arcade-card arcade-card-interactive [container-type:inline-size] aspect-[4/4.35] sm:aspect-square flex flex-col justify-between text-left overflow-hidden relative group"
               >
                 <div className="relative h-[52%] w-full overflow-hidden shrink-0">
                   <button
@@ -159,8 +151,13 @@ export default function GamesPage() {
                   <button
                     type="button"
                     onClick={(e) => toggleFavorite(e, game.id)}
-                    aria-label={isFav ? 'Remove from favorites' : 'Add to favorites'}
-                    className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/55 backdrop-blur-sm border border-white/15 flex items-center justify-center hover:bg-black/80 transition-colors"
+                    aria-pressed={isFav}
+                    aria-label={
+                      isFav
+                        ? `Remove ${game.name} from favorites`
+                        : `Add ${game.name} to favorites`
+                    }
+                    className="absolute top-2 right-2 w-9 h-9 rounded-full bg-black/55 backdrop-blur-sm border border-white/15 flex items-center justify-center hover:bg-black/80 transition-colors"
                   >
                     <Heart
                       className={`w-3.5 h-3.5 ${
@@ -193,6 +190,7 @@ export default function GamesPage() {
                     </div>
                     <Link
                       href={`/room/create?game=${game.id}`}
+                      aria-label={`Play ${game.name}`}
                       className="arcade-btn-primary text-xs px-3.5 py-2 shrink-0"
                     >
                       Play
@@ -206,18 +204,14 @@ export default function GamesPage() {
       )}
 
       {/* Game Details Modal */}
-      {selectedGame && (
-        <div
-          className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={selectedGame.name}
-          onClick={() => setSelectedGame(null)}
-        >
-          <div
-            className="w-full sm:max-w-lg bg-arcade-surface border border-arcade-border rounded-t-container sm:rounded-card overflow-hidden shadow-chaos"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <NativeModalDialog
+        open={Boolean(selectedGame)}
+        onClose={() => setSelectedGame(null)}
+        ariaLabelledBy="game-details-title"
+        contentClassName="w-full sm:max-w-lg bg-arcade-surface border border-arcade-border rounded-t-container sm:rounded-card overflow-hidden shadow-chaos"
+      >
+        {selectedGame && (
+          <>
             <div className="relative">
               <GameArtwork gameId={selectedGame.id} />
               <button
@@ -242,7 +236,7 @@ export default function GamesPage() {
               </div>
 
               <div>
-                <h2 className="font-display font-bold text-2xl text-arcade-text">
+                <h2 id="game-details-title" className="font-display font-bold text-2xl text-arcade-text">
                   {selectedGame.name}
                 </h2>
                 <p className="text-sm text-arcade-orange font-semibold mt-0.5">
@@ -270,9 +264,9 @@ export default function GamesPage() {
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </NativeModalDialog>
     </div>
   );
 }

@@ -72,13 +72,11 @@ function setActive(kind: BackendKind, url: string): void {
 }
 
 async function isHealthyJson(url: string, timeoutMs = 4500): Promise<boolean> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(`${url}/health`, {
       method: 'GET',
       mode: 'cors',
-      signal: controller.signal,
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return false;
     const contentType = res.headers.get('content-type') || '';
@@ -87,8 +85,6 @@ async function isHealthyJson(url: string, timeoutMs = 4500): Promise<boolean> {
     return json?.ok === true;
   } catch {
     return false;
-  } finally {
-    clearTimeout(timer);
   }
 }
 

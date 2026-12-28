@@ -65,7 +65,7 @@ function MobileGoogleInner() {
           )}`;
         },
       });
-      btnRef.current.innerHTML = '';
+      btnRef.current.replaceChildren();
       win.google.accounts.id.renderButton(btnRef.current, {
         theme: 'filled_black',
         size: 'large',
@@ -121,7 +121,7 @@ function MobileGoogleInner() {
   }, [redirectParam]);
 
   return (
-    <main className="min-h-screen bg-[#101014] text-white flex items-center justify-center p-6">
+    <main className="min-h-dvh bg-[#101014] text-white flex items-center justify-center p-6">
       <div className="max-w-sm w-full rounded-2xl bg-[#19191F] border-2 border-white/10 p-6 text-center space-y-5 shadow-2xl">
         <div className="mx-auto w-12 h-12 rounded-2xl bg-[#FF6548] flex items-center justify-center font-black text-2xl text-[#101014]">
           C
@@ -157,7 +157,7 @@ export default function MobileGoogleAuthPage() {
   return (
     <Suspense
       fallback={
-        <main className="min-h-screen bg-[#101014] text-white flex items-center justify-center p-6">
+        <main className="min-h-dvh bg-[#101014] text-white flex items-center justify-center p-6">
           <p className="text-sm text-zinc-400">Loading...</p>
         </main>
       }

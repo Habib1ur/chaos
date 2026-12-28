@@ -367,7 +367,7 @@ export function UnoView({
   const sortedHand = useMemo(() => {
     if (!sortByColor) return hand;
     const order: Record<string, number> = { red: 0, yellow: 1, green: 2, blue: 3, wild: 4 };
-    return [...hand].sort((a, b) => {
+    return hand.toSorted((a, b) => {
       const diff = (order[a.color] ?? 5) - (order[b.color] ?? 5);
       if (diff !== 0) return diff;
       return a.value.localeCompare(b.value);

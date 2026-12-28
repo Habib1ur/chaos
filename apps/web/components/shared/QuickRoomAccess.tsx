@@ -50,6 +50,9 @@ export function QuickRoomAccess() {
               name="roomCode"
               type="text"
               maxLength={10}
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
               value={code}
               onChange={(e) => {
                 setError(null);

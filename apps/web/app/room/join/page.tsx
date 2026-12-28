@@ -162,6 +162,9 @@ function JoinRoomForm() {
               required
               minLength={4}
               maxLength={10}
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
               placeholder="X7K9P2"

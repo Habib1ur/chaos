@@ -12,7 +12,7 @@ export default function HomePage() {
   const otherFeatured = featured.filter((g) => g.id !== heroFeatured?.id).slice(0, 3);
 
   return (
-    <div className="min-h-screen overflow-x-hidden">
+    <div className="min-h-dvh overflow-x-clip">
       {/* Hero Game Stage */}
       <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 pt-8 pb-8 sm:pt-12 sm:pb-12">
         <div className="grid lg:grid-cols-12 gap-8 items-center">
@@ -183,7 +183,7 @@ export default function HomePage() {
             <Link
               key={game.id}
               href={`/room/create?game=${game.id}`}
-              className="arcade-card arcade-card-interactive aspect-square overflow-hidden flex flex-col justify-between group"
+              className="arcade-card arcade-card-interactive [container-type:inline-size] aspect-square overflow-hidden flex flex-col justify-between group"
             >
               <div className="relative h-[58%] w-full overflow-hidden shrink-0">
                 <GameArtwork gameId={game.id} />

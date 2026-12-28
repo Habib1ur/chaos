@@ -35,7 +35,7 @@ export function Navbar() {
           <ChaosLogo />
         </Link>
 
-        <nav className="hidden md:flex items-center gap-1" aria-label="Primary navigation">
+        <nav className="hidden md:flex items-center gap-1" aria-label="Primary">
           {navLinks.map((link) => {
             const active =
               link.href === '/'
@@ -47,6 +47,7 @@ export function Navbar() {
               <Link
                 key={link.href}
                 href={link.href}
+                aria-current={active ? 'page' : undefined}
                 className={`px-3.5 py-2 rounded-btn text-sm font-semibold transition-colors ${
                   active
                     ? 'text-arcade-orange bg-arcade-surface'
@@ -107,6 +108,7 @@ export function Navbar() {
               <Link
                 key={link.href}
                 href={link.href}
+                aria-current={active ? 'page' : undefined}
                 onClick={() => setMobileOpen(false)}
                 className={`block px-3.5 py-2.5 rounded-btn text-sm font-semibold ${
                   active
@@ -143,7 +145,7 @@ export function MobileBottomNav() {
     <>
       <div className="md:hidden h-20 shrink-0" aria-hidden="true" />
       <nav
-        aria-label="Mobile navigation"
+        aria-label="Mobile"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-arcade-border bg-arcade-bg/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-5 h-16">
@@ -158,6 +160,7 @@ export function MobileBottomNav() {
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? 'page' : undefined}
                 className={`flex flex-col items-center justify-center gap-0.5 text-xs font-semibold min-h-[44px] ${
                   active ? 'text-arcade-orange' : 'text-arcade-text-secondary'
                 }`}

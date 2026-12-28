@@ -51,8 +51,18 @@ export function VoiceFloatingBar() {
         setPillOpen(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setExpanded(false);
+        setPillOpen(false);
+      }
+    };
     document.addEventListener('pointerdown', handlePointerDown);
-    return () => document.removeEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, [pillOpen, settingsOpen]);
 
   // Show error toast/pill if permission denied or mic unavailable
@@ -230,6 +240,7 @@ export function VoiceFloatingBar() {
               type="button"
               onClick={toggleMute}
               disabled={status === 'connecting'}
+              aria-pressed={isMuted}
               aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
               className={`min-h-[40px] px-2.5 sm:px-3 rounded-btn font-display font-bold text-xs inline-flex items-center gap-1.5 transition-colors shrink-0 ${
                 isMuted
@@ -245,6 +256,7 @@ export function VoiceFloatingBar() {
             <button
               type="button"
               onClick={toggleDeafen}
+              aria-pressed={isDeafened}
               aria-label={isDeafened ? 'Undeafen audio' : 'Mute incoming audio'}
               title={isDeafened ? 'Unmute room audio' : 'Mute room audio'}
               className={`w-10 h-10 shrink-0 rounded-btn flex items-center justify-center border transition-colors ${
@@ -282,6 +294,7 @@ export function VoiceFloatingBar() {
             <button
               type="button"
               onClick={() => setExpanded((v) => !v)}
+              aria-expanded={expanded}
               aria-label={expanded ? 'Collapse voice panel' : 'Expand voice panel'}
               className="w-10 h-10 shrink-0 rounded-btn bg-arcade-surface-secondary border border-arcade-border flex items-center justify-center text-arcade-text-secondary hover:text-arcade-text"
             >

@@ -5,6 +5,7 @@ import { Check, Copy, RefreshCw, Send, Users, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getChaosSocket } from '@/lib/socket';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
+import { NativeModalDialog } from '@/components/shared/NativeModalDialog';
 
 interface FriendSummary {
   id: string;
@@ -45,7 +46,7 @@ export function InviteFriendsModal({
     })
       .then((res) => {
         if (res.ok) {
-          const sorted = [...res.friends].sort(
+          const sorted = res.friends.toSorted(
             (a, b) => Number(Boolean(b.isOnline)) - Number(Boolean(a.isOnline))
           );
           setFriends(sorted);
@@ -62,17 +63,6 @@ export function InviteFriendsModal({
     setStatusMsg(null);
     loadFriends();
   }, [open, loadFriends]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
 
   const sendInvite = (friend: FriendSummary) => {
     setErrorMsg(null);
@@ -106,21 +96,17 @@ export function InviteFriendsModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Invite Friends"
-      onClick={onClose}
+    <NativeModalDialog
+      open={open}
+      onClose={onClose}
+      ariaLabelledBy="invite-friends-title"
+      align="center"
+      contentClassName="arcade-card w-full max-w-md p-5 sm:p-6 space-y-4"
     >
-      <div
-        className="arcade-card w-full max-w-md p-5 sm:p-6 space-y-4"
-        onClick={(e) => e.stopPropagation()}
-      >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Users className="w-5 h-5 text-arcade-orange" />
-            <h2 className="font-display text-lg font-bold text-arcade-text">
+            <h2 id="invite-friends-title" className="font-display text-lg font-bold text-arcade-text">
               Invite Friends
             </h2>
           </div>
@@ -236,7 +222,6 @@ export function InviteFriendsModal({
             })}
           </div>
         )}
-      </div>
-    </div>
+    </NativeModalDialog>
   );
 }

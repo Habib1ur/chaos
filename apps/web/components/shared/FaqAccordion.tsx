@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { GAME_CATALOG } from '@chaos/shared';
 
@@ -24,35 +23,26 @@ const FAQS = [
 ];
 
 export function FaqAccordion() {
-  const [openIdx, setOpenIdx] = useState<number | null>(0);
-
   return (
-    <div className="space-y-3">
-      {FAQS.map((item, idx) => {
-        const isOpen = openIdx === idx;
-        return (
-          <div key={item.q} className="arcade-card overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setOpenIdx(isOpen ? null : idx)}
-              className="w-full p-5 flex items-center justify-between gap-4 text-left font-display font-bold text-arcade-text hover:bg-arcade-surface-hover/50 transition-colors"
-              aria-expanded={isOpen}
-            >
-              <span>{item.q}</span>
-              <ChevronDown
-                className={`w-5 h-5 text-arcade-text-muted shrink-0 transition-transform ${
-                  isOpen ? 'rotate-180 text-arcade-orange' : ''
-                }`}
-              />
-            </button>
-            {isOpen && (
-              <div className="px-5 pb-5 text-sm text-arcade-text-secondary border-t border-arcade-divider pt-3">
-                {item.a}
-              </div>
-            )}
+    <section className="space-y-3" aria-label="Frequently asked questions">
+      {FAQS.map((item, idx) => (
+        <details
+          key={item.q}
+          open={idx === 0}
+          className="arcade-card arcade-faq overflow-hidden"
+        >
+          <summary className="w-full p-5 flex items-center gap-3 text-left font-display font-bold text-arcade-text cursor-pointer hover:bg-arcade-surface-hover/50 transition-colors">
+            <ChevronDown
+              aria-hidden="true"
+              className="faq-chevron w-5 h-5 text-arcade-text-muted shrink-0"
+            />
+            <span>{item.q}</span>
+          </summary>
+          <div className="px-5 pb-5 text-sm text-arcade-text-secondary border-t border-arcade-divider pt-3">
+            {item.a}
           </div>
-        );
-      })}
-    </div>
+        </details>
+      ))}
+    </section>
   );
 }

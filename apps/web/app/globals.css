@@ -7,7 +7,7 @@
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
     color-scheme: dark;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   body {
@@ -18,12 +18,17 @@
       radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px);
     background-size: 100% 100%, 100% 100%, 26px 26px;
     color: #F5F0E8;
-    overflow-x: hidden;
+    overflow-x: clip;
     padding-bottom: env(safe-area-inset-bottom);
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-space-grotesk), 'Space Grotesk', system-ui, sans-serif;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 
   input,
@@ -31,6 +36,40 @@
   select {
     font-size: 16px;
   }
+
+  :where(a:any-link, button, input, select, textarea, summary):focus-visible {
+    outline: 2px solid #FF6548;
+    outline-offset: 2px;
+  }
+}
+
+/* Skip link (visible only on keyboard focus) */
+.skip-link:where(:not(:focus-visible, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus-visible {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 100;
+  padding: 0.65rem 1rem;
+  border-radius: 12px;
+  background: #FF6548;
+  color: #101014;
+  font-weight: 800;
+  font-size: 0.875rem;
+  box-shadow: 0 4px 0 #B8351E, 0 12px 24px rgba(0, 0, 0, 0.5);
+  outline: 2px solid #F5F0E8;
+  outline-offset: 2px;
 }
 
 /* Tactile Arcade Card (chunky bottom lip instead of flat SaaS border) */
@@ -131,10 +170,128 @@
   color: #77747E;
 }
 
-.arcade-input:focus {
-  outline: none;
+.arcade-input:focus-visible {
   border-color: #FF6548;
   box-shadow: 0 0 0 3px rgba(255, 101, 72, 0.2);
+}
+
+.arcade-input:user-invalid {
+  border-color: #FF626A;
+  box-shadow: 0 0 0 3px rgba(255, 98, 106, 0.18);
+}
+
+.arcade-input:user-valid:not([placeholder='Optional']) {
+  border-color: rgba(197, 243, 106, 0.5);
+}
+
+/* Native <dialog> modal styling & backdrop scroll containment */
+dialog.arcade-dialog {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+}
+
+dialog.arcade-dialog:not([open]) {
+  display: none;
+}
+
+dialog.arcade-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.arcade-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.arcade-dialog {
+    opacity: 0;
+    transition: opacity 0.16s ease, display 0.16s ease, overlay 0.16s ease;
+    transition-behavior: allow-discrete;
+  }
+
+  dialog.arcade-dialog[open] {
+    opacity: 1;
+  }
+
+  @starting-style {
+    dialog.arcade-dialog[open] {
+      opacity: 0;
+    }
+  }
+
+  dialog.arcade-dialog::backdrop {
+    opacity: 0;
+    transition: opacity 0.16s ease, display 0.16s ease, overlay 0.16s ease;
+    transition-behavior: allow-discrete;
+  }
+
+  dialog.arcade-dialog[open]::backdrop {
+    opacity: 1;
+  }
+
+  @starting-style {
+    dialog.arcade-dialog[open]::backdrop {
+      opacity: 0;
+    }
+  }
+}
+
+/* Native <details> FAQ accordion */
+details.arcade-faq > summary {
+  list-style: none;
+}
+
+details.arcade-faq > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.arcade-faq > summary .faq-chevron {
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+
+details.arcade-faq[open] > summary .faq-chevron {
+  transform: rotate(180deg);
+  color: #FF6548;
+}
+
+details.arcade-faq::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+details.arcade-faq:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  details.arcade-faq::details-content {
+    transition: block-size 0.24s ease, content-visibility 0.24s ease;
+    transition-behavior: allow-discrete;
+  }
+}
+
+/* Native top-layer popover toast container */
+[popover].arcade-toast-layer {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  overflow: visible;
+  inset: auto;
+  color: inherit;
+}
+
+[popover].arcade-toast-layer:not(:popover-open) {
+  display: none;
 }
 
 /* Legacy aliases */
@@ -162,14 +319,14 @@
 
 .hero-title {
   font-family: var(--font-space-grotesk), 'Space Grotesk', system-ui, sans-serif;
-  font-size: clamp(2rem, 5.4vw, 4.25rem);
+  font-size: clamp(2rem, 1.2rem + 3.6vw, 4.25rem);
   line-height: 1.04;
   letter-spacing: -0.03em;
 }
 
 .page-title {
   font-family: var(--font-space-grotesk), 'Space Grotesk', system-ui, sans-serif;
-  font-size: clamp(1.875rem, 3.2vw, 2.5rem);
+  font-size: clamp(1.875rem, 1.35rem + 1.8vw, 2.5rem);
   line-height: 1.1;
   letter-spacing: -0.025em;
 }

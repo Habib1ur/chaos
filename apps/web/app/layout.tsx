@@ -65,10 +65,15 @@ export default function RootLayout({
       className={`dark ${inter.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
-      <body className="min-h-screen flex flex-col font-sans bg-arcade-bg text-arcade-text">
+      <body className="min-h-dvh flex flex-col font-sans bg-arcade-bg text-arcade-text">
+        <a href="#main-content" className="skip-link">
+          Skip to main content
+        </a>
         <Providers>
           <Navbar />
-          <main className="flex-1 min-w-0 w-full">{children}</main>
+          <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 w-full focus:outline-none">
+            {children}
+          </main>
           <MobileBottomNav />
           <ToastContainer />
         </Providers>

@@ -194,7 +194,7 @@ export default function ProfilePage() {
         }
       },
     });
-    googleBtnRef.current.innerHTML = '';
+    googleBtnRef.current.replaceChildren();
     const btnWidth = Math.max(
       240,
       Math.min(340, (googleBtnRef.current.clientWidth || 320) - 4)
@@ -836,49 +836,86 @@ export default function ProfilePage() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
-          <input
-            type="email"
-            required
-            aria-label="Email address"
-            placeholder="Email address"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="arcade-input w-full"
-          />
+          <div className="space-y-1">
+            <label htmlFor="auth-email" className="block text-xs font-semibold text-arcade-text-secondary">
+              Email address
+            </label>
+            <input
+              id="auth-email"
+              name="email"
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="arcade-input w-full"
+            />
+          </div>
 
           {mode === 'register' && (
             <>
-              <input
-                type="text"
-                required
-                aria-label="Username"
-                placeholder="Username (e.g. chaos_legend)"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="arcade-input w-full"
-              />
-              <input
-                type="text"
-                required
-                aria-label="Display name"
-                placeholder="Display name"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                className="arcade-input w-full"
-              />
+              <div className="space-y-1">
+                <label htmlFor="auth-username" className="block text-xs font-semibold text-arcade-text-secondary">
+                  Username
+                </label>
+                <input
+                  id="auth-username"
+                  name="username"
+                  type="text"
+                  required
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="chaos_legend"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  className="arcade-input w-full"
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="auth-display-name" className="block text-xs font-semibold text-arcade-text-secondary">
+                  Display name
+                </label>
+                <input
+                  id="auth-display-name"
+                  name="name"
+                  type="text"
+                  required
+                  autoComplete="name"
+                  placeholder="Alex"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="arcade-input w-full"
+                />
+              </div>
             </>
           )}
 
-          <input
-            type="password"
-            required
-            minLength={6}
-            aria-label="Password"
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="arcade-input w-full"
-          />
+          <div className="space-y-1">
+            <label htmlFor="auth-password" className="block text-xs font-semibold text-arcade-text-secondary">
+              Password
+            </label>
+            {mode === 'register' && (
+              <p id="auth-password-hint" className="text-[11px] text-arcade-text-muted">
+                At least 6 characters.
+              </p>
+            )}
+            <input
+              id="auth-password"
+              name="password"
+              type="password"
+              required
+              minLength={6}
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              aria-describedby={mode === 'register' ? 'auth-password-hint' : undefined}
+              placeholder="Enter password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="arcade-input w-full"
+            />
+          </div>
 
           {error && (
             <p className="text-xs text-arcade-error bg-arcade-error/15 px-3 py-2 rounded-btn">

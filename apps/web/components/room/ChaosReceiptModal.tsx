@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Download, Receipt, Share2, X } from 'lucide-react';
 import { AVATAR_PRESETS, type GameResultSummary } from '@chaos/shared';
+import { NativeModalDialog } from '@/components/shared/NativeModalDialog';
 
 function getAvatarEmoji(avatarId: string): string {
   return AVATAR_PRESETS.find((a) => a.id === avatarId)?.emoji ?? '😈';
@@ -190,8 +191,6 @@ export function ChaosReceiptModal({
     setDataUrl(canvas.toDataURL('image/png'));
   }, [open, results]);
 
-  if (!open) return null;
-
   const downloadPng = () => {
     if (!dataUrl) return;
     const link = document.createElement('a');
@@ -225,23 +224,19 @@ export function ChaosReceiptModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="chaos-receipt-title"
-      onClick={onClose}
+    <NativeModalDialog
+      open={open}
+      onClose={onClose}
+      ariaLabelledBy="chaos-receipt-title"
+      align="center"
+      contentClassName="arcade-card w-full max-w-md p-5 space-y-4 max-h-[92dvh] overflow-y-auto"
     >
-      <div
-        className="arcade-card w-full max-w-md p-5 space-y-4 max-h-[92vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Receipt className="w-5 h-5 text-arcade-orange" />
-            <h3 id="chaos-receipt-title" className="font-display font-bold text-lg text-arcade-text">
+            <h2 id="chaos-receipt-title" className="font-display font-bold text-lg text-arcade-text">
               Chaos Match Receipt
-            </h3>
+            </h2>
           </div>
           <button
             type="button"
@@ -276,7 +271,6 @@ export function ChaosReceiptModal({
             <span>Share Poster</span>
           </button>
         </div>
-      </div>
-    </div>
+    </NativeModalDialog>
   );
 }
