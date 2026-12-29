@@ -14,6 +14,7 @@ import {
   type RoomState,
   type RoomVisibility,
   type VoiceParticipant,
+  type VoiceSpoilerAlertPayload,
 } from '@chaos/shared';
 import type { GameEngine, GameRuntimeContext } from '../../server/src/games/engine';
 import { clearBotTimers, scheduleBotTurn } from '../../server/src/games/botRunner';
@@ -81,6 +82,8 @@ export class RoomDurableObject extends DurableObject<Env> {
   private readonly peers = new Map<WebSocket, ConnectedPeer>();
   private readonly playerSessions = new Map<string, string>(); // playerId -> sessionId (never sessionToken!)
   private readonly voiceParticipants = new Map<string, VoiceParticipant>(); // playerId -> VoiceParticipant
+  private readonly voiceBans = new Map<string, { reason: string; count: number; bannedAt: number }>();
+  private readonly voiceSpoilerCounts = new Map<string, number>();
   private readonly sfuTracks = new Map<string, { sessionId: string; trackName: string }>(); // playerId -> published SFU audio track
   private readonly rateHits = new Map<string, number[]>();
   private lastActivityAt = 0;
@@ -351,6 +354,80 @@ export class RoomDurableObject extends DurableObject<Env> {
     }
 
     return servers;
+  }
+
+  private broadcastSystemChat(content: string): void {
+    if (!this.room) return;
+    const msg: ChatMessage = {
+      id: `sys-${crypto.randomUUID().slice(0, 8)}`,
+      roomId: this.room.id,
+      senderId: null,
+      senderName: 'CHAOS',
+      senderAvatar: 'crown',
+      content,
+      type: 'system',
+      timestamp: Date.now(),
+    };
+    this.broadcast('chat:message', msg);
+  }
+
+  private applyVoiceSpoilerPenalty(
+    targetPlayerId: string,
+    reason: string,
+    source: 'auto' | 'host'
+  ): void {
+    const room = this.room;
+    if (!room) return;
+    const target = room.players.find((p) => p.id === targetPlayerId);
+    if (!target || target.isBot) return;
+
+    const nextCount = (this.voiceSpoilerCounts.get(targetPlayerId) ?? 0) + 1;
+    this.voiceSpoilerCounts.set(targetPlayerId, nextCount);
+    this.voiceBans.set(targetPlayerId, {
+      reason,
+      count: nextCount,
+      bannedAt: Date.now(),
+    });
+
+    const penaltyPoints = Math.min(150, 50 * nextCount);
+    target.score -= penaltyPoints;
+
+    const vp = this.voiceParticipants.get(targetPlayerId);
+    if (vp) {
+      vp.isMuted = true;
+      vp.isSpeaking = false;
+      vp.isVoiceBanned = true;
+      vp.voiceBanReason = reason;
+      vp.spoilerCount = nextCount;
+      this.broadcast('voice:participant:updated', { ...vp });
+    }
+    this.broadcast('voice:participants', Array.from(this.voiceParticipants.values()));
+
+    const spoilerEngine = this.engine as {
+      penalizeVoiceSpoiler?: (ctx: GameRuntimeContext, playerId: string) => void;
+    } | null;
+    if (spoilerEngine?.penalizeVoiceSpoiler) {
+      spoilerEngine.penalizeVoiceSpoiler(this.buildRuntimeContext(), targetPlayerId);
+    }
+
+    this.broadcast('room:updated', room);
+    const alert: VoiceSpoilerAlertPayload = {
+      id: `sp-${crypto.randomUUID().slice(0, 8)}`,
+      playerId: target.id,
+      nickname: target.nickname,
+      avatarId: target.avatarId,
+      gameId: room.status === 'playing' ? room.selectedGame : null,
+      penaltyPoints,
+      spoilerCount: nextCount,
+      reason,
+      source,
+      timestamp: Date.now(),
+    };
+    this.broadcast('voice:spoiler:alert', alert);
+    this.broadcastSystemChat(
+      `🚨 SPOILER PENALTY: ${target.nickname} said the answer in voice! Auto-muted & voice-banned (-${penaltyPoints} pts). Only the Host can unmute them.`
+    );
+    this.ctx.waitUntil(this.persistSnapshot());
   }
 
   private removeVoiceParticipant(playerId: string): void {
@@ -1580,6 +1657,8 @@ export class RoomDurableObject extends DurableObject<Env> {
         reply({ ok: false, error: 'Player not found.' });
         return;
       }
+      const ban = this.voiceBans.get(me.id);
+      const spoilerCount = this.voiceSpoilerCounts.get(me.id) ?? 0;
       const existing = this.voiceParticipants.get(me.id);
       const participant: VoiceParticipant = existing
         ? {
@@ -1587,6 +1666,11 @@ export class RoomDurableObject extends DurableObject<Env> {
             nickname: me.nickname,
             avatarId: me.avatarId,
             connectionState: 'connected',
+            isMuted: ban ? true : existing.isMuted,
+            isSpeaking: ban ? false : existing.isSpeaking,
+            isVoiceBanned: Boolean(ban),
+            voiceBanReason: ban?.reason ?? null,
+            spoilerCount,
           }
         : {
             playerId: me.id,
@@ -1595,6 +1679,9 @@ export class RoomDurableObject extends DurableObject<Env> {
             isMuted: true,
             isSpeaking: false,
             connectionState: 'connected',
+            isVoiceBanned: Boolean(ban),
+            voiceBanReason: ban?.reason ?? null,
+            spoilerCount,
           };
       this.voiceParticipants.set(me.id, participant);
       const list = Array.from(this.voiceParticipants.values());
@@ -1663,9 +1750,17 @@ export class RoomDurableObject extends DurableObject<Env> {
     }
 
     if (e === 'voice:mute') {
+      const nextMuted = Boolean(d.isMuted);
+      if (!nextMuted && this.voiceBans.has(peer.playerId)) {
+        reply({
+          ok: false,
+          error: 'You are voice-banned for spoiling the answer. Only the host can unmute you.',
+        });
+        return;
+      }
       const vp = this.voiceParticipants.get(peer.playerId);
       if (vp) {
-        vp.isMuted = Boolean(d.isMuted);
+        vp.isMuted = nextMuted;
         if (vp.isMuted) vp.isSpeaking = false;
         this.broadcast('voice:participant:updated', { ...vp });
       }
@@ -1674,11 +1769,85 @@ export class RoomDurableObject extends DurableObject<Env> {
     }
 
     if (e === 'voice:speaking') {
+      if (this.voiceBans.has(peer.playerId)) return;
       const vp = this.voiceParticipants.get(peer.playerId);
       if (vp) {
         vp.isSpeaking = vp.isMuted ? false : Boolean(d.isSpeaking);
         this.broadcastExcept(ws, 'voice:participant:updated', { ...vp });
       }
+      return;
+    }
+
+    if (e === 'voice:spoiler:check') {
+      if (!this.allowRate(`voice-spoiler:${peer.playerId}`, 25, 10_000)) {
+        reply({ ok: true, data: { spoiled: false } });
+        return;
+      }
+      const transcript = typeof d.transcript === 'string' ? d.transcript.trim().slice(0, 240) : '';
+      if (!transcript || this.voiceBans.has(peer.playerId)) {
+        reply({ ok: true, data: { spoiled: false } });
+        return;
+      }
+      const spoilerEngine = this.engine as {
+        checkVoiceSpoiler?: (playerId: string, text: string) => { spoiled: boolean; reason?: string };
+        penalizeVoiceSpoiler?: (ctx: GameRuntimeContext, playerId: string) => void;
+      } | null;
+      const check = spoilerEngine?.checkVoiceSpoiler?.(peer.playerId, transcript) ?? { spoiled: false };
+      if (check.spoiled) {
+        this.applyVoiceSpoilerPenalty(
+          peer.playerId,
+          check.reason || 'Said the secret answer out loud in voice!',
+          'auto'
+        );
+        reply({ ok: true, data: { spoiled: true } });
+        return;
+      }
+      reply({ ok: true, data: { spoiled: false } });
+      return;
+    }
+
+    if (e === 'voice:host:ban') {
+      if (room.hostId !== peer.playerId) {
+        reply({ ok: false, error: 'Only the host can voice-ban players.' });
+        return;
+      }
+      const targetId = typeof d.targetPlayerId === 'string' ? d.targetPlayerId : '';
+      const target = room.players.find((p) => p.id === targetId && !p.isBot);
+      if (!target) {
+        reply({ ok: false, error: 'Target player not found.' });
+        return;
+      }
+      const reason =
+        typeof d.reason === 'string' && d.reason.trim()
+          ? d.reason.trim().slice(0, 120)
+          : 'Spoiled the answer in voice chat!';
+      this.applyVoiceSpoilerPenalty(target.id, reason, 'host');
+      reply({ ok: true });
+      return;
+    }
+
+    if (e === 'voice:host:unmute') {
+      if (room.hostId !== peer.playerId) {
+        reply({ ok: false, error: 'Only the host can unmute a voice-banned player.' });
+        return;
+      }
+      const targetId = typeof d.targetPlayerId === 'string' ? d.targetPlayerId : '';
+      const target = room.players.find((p) => p.id === targetId);
+      if (!target) {
+        reply({ ok: false, error: 'Player not found.' });
+        return;
+      }
+      this.voiceBans.delete(target.id);
+      const vp = this.voiceParticipants.get(target.id);
+      if (vp) {
+        vp.isVoiceBanned = false;
+        vp.voiceBanReason = null;
+        vp.isMuted = false;
+        this.broadcast('voice:participant:updated', { ...vp });
+      }
+      this.broadcast('voice:participants', Array.from(this.voiceParticipants.values()));
+      this.broadcastSystemChat(`🎙️ Host unmuted ${target.nickname} and lifted their voice ban.`);
+      reply({ ok: true });
       return;
     }
 

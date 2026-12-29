@@ -17,6 +17,7 @@ import type {
   RoomState,
   UnoPrivateState,
   VoiceParticipant,
+  VoiceSpoilerAlertPayload,
 } from '../types';
 
 export interface AckResponse<T = unknown> {
@@ -80,6 +81,18 @@ export interface ClientToServerEvents {
   'voice:answer': (payload: { targetPlayerId: string; sdp: unknown }) => void;
   'voice:ice-candidate': (payload: { targetPlayerId: string; candidate: unknown }) => void;
   'voice:sfu:publish': (payload: { sessionId: string; trackName: string }) => void;
+  'voice:spoiler:check': (
+    payload: { transcript: string },
+    cb?: (res: AckResponse<{ spoiled?: boolean }>) => void
+  ) => void;
+  'voice:host:ban': (
+    payload: { targetPlayerId: string; reason?: string },
+    cb?: (res: AckResponse) => void
+  ) => void;
+  'voice:host:unmute': (
+    payload: { targetPlayerId: string },
+    cb?: (res: AckResponse) => void
+  ) => void;
   // Doodl Live Canvas Events
   'doodl:drawing:start': (payload: {
     id: string;
@@ -151,4 +164,5 @@ export interface ServerToClientEvents {
   'voice:ice-candidate': (payload: { fromPlayerId: string; candidate: unknown }) => void;
   'voice:sfu:track': (payload: { playerId: string; sessionId: string; trackName: string }) => void;
   'voice:sfu:removed': (payload: { playerId: string }) => void;
+  'voice:spoiler:alert': (alert: VoiceSpoilerAlertPayload) => void;
 }

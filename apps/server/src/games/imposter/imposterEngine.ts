@@ -185,6 +185,63 @@ export class ImposterEngine implements GameEngine<ImposterState> {
     this.sendPrivateState(ctx, playerId);
   }
 
+  /**
+   * Authoritative server-side voice spoiler check:
+   * Only punishes active Innocents who say the secret word aloud before FINAL_GUESS_PHASE.
+   */
+  public checkVoiceSpoiler(
+    playerId: string,
+    transcript: string
+  ): { spoiled: boolean; reason?: string } {
+    if (
+      this.ended ||
+      !this.secretWord ||
+      this.phase === 'FINAL_GUESS_PHASE' ||
+      this.phase === 'RESULTS_PHASE'
+    ) {
+      return { spoiled: false };
+    }
+    if (!this.activePlayerIds.includes(playerId)) {
+      return { spoiled: false };
+    }
+    if (this.roles.get(playerId) !== 'innocent') {
+      return { spoiled: false };
+    }
+    const normSecret = normalizeWord(this.secretWord);
+    const normTranscript = normalizeWord(transcript);
+    if (!normSecret || !normTranscript) return { spoiled: false };
+    const escaped = normSecret.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const wholeWordRe = new RegExp(`(?:^|\\s)${escaped}(?:$|\\s)`, 'i');
+    if (wholeWordRe.test(normTranscript)) {
+      return {
+        spoiled: true,
+        reason: 'Said the secret Imposter word out loud in voice!',
+      };
+    }
+    return { spoiled: false };
+  }
+
+  /** If the offending player is currently up to give a clue, skip their turn immediately. */
+  public penalizeVoiceSpoiler(ctx: GameRuntimeContext, playerId: string): void {
+    if (this.ended || this.phase !== 'CLUE_PHASE') return;
+    const currentTurnPlayerId = this.turnOrder[this.currentTurnIndex];
+    if (currentTurnPlayerId !== playerId) return;
+    const player = ctx.players.find((p) => p.id === playerId);
+    if (player) {
+      this.clues.push({
+        id: `clue-${crypto.randomUUID().slice(0, 8)}`,
+        round: this.round,
+        playerId: player.id,
+        playerName: player.nickname,
+        avatarId: player.avatarId,
+        clue: '(Muted — spoiled the answer!)',
+        skipped: true,
+        submittedAt: Date.now(),
+      });
+    }
+    this.advanceClueTurn(ctx);
+  }
+
   getPublicState(): ImposterState {
     const currentTurnPlayerId =
       this.phase === 'CLUE_PHASE' ? (this.turnOrder[this.currentTurnIndex] ?? null) : null;

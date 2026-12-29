@@ -832,6 +832,23 @@ export interface VoiceParticipant {
   isMuted: boolean;
   isSpeaking: boolean;
   connectionState: 'connected' | 'reconnecting' | 'disconnected';
+  /** True when auto-muted & voice-banned for spoiling the answer — only Host can unmute */
+  isVoiceBanned?: boolean;
+  voiceBanReason?: string | null;
+  spoilerCount?: number;
+}
+
+export interface VoiceSpoilerAlertPayload {
+  id: string;
+  playerId: string;
+  nickname: string;
+  avatarId: string;
+  gameId: GameId | null;
+  penaltyPoints: number;
+  spoilerCount: number;
+  reason: string;
+  source: 'auto' | 'host';
+  timestamp: number;
 }
 
 export interface IceServerConfig {

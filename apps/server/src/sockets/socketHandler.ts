@@ -17,6 +17,7 @@ import {
   type RoomInvitePayload,
   type ServerToClientEvents,
   type UnoSettings,
+  type VoiceSpoilerAlertPayload,
 } from '@chaos/shared';
 import { createEngineForGame, type InternalRoom, type RoomManager } from '../rooms/roomManager';
 import { KingsGameEngine } from '../games/kings-game/kingsGameEngine';
@@ -75,6 +76,7 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
   const reportLimiter = new SlidingWindowLimiter(5, 60_000);
   const authIdentifyLimiter = new SlidingWindowLimiter(15, 60_000);
   const voiceSignalLimiter = new SlidingWindowLimiter(80, 10_000);
+  const voiceSpoilerCheckLimiter = new SlidingWindowLimiter(25, 10_000);
   const allowSocketRate = (limiter: SlidingWindowLimiter, key: string): boolean =>
     env.NODE_ENV === 'test' || limiter.allow(key);
   const emitters = {
@@ -1133,17 +1135,172 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
         safeCb(cb, { ok: false, error: 'Not in a room.' });
         return;
       }
-      const updated = voiceManager.setMuted(
-        ctx.internal.state.code,
-        ctx.playerId,
-        Boolean(payload?.isMuted)
-      );
+      const nextMuted = Boolean(payload?.isMuted);
+      if (!nextMuted && voiceManager.isVoiceBanned(ctx.internal.state.code, ctx.playerId)) {
+        safeCb(cb, {
+          ok: false,
+          error: 'You are voice-banned for spoiling the answer. Only the host can unmute you.',
+        });
+        return;
+      }
+      const updated = voiceManager.setMuted(ctx.internal.state.code, ctx.playerId, nextMuted);
       if (!updated) {
         safeCb(cb, { ok: false, error: 'Not in voice chat.' });
         return;
       }
       roomManager.touchRoom(ctx.internal.state.code);
       io.to(ctx.internal.state.code).emit('voice:participant:updated', updated);
+      safeCb(cb, { ok: true });
+    });
+
+    const applyVoiceSpoilerPenalty = (
+      internal: InternalRoom,
+      targetPlayerId: string,
+      reason: string,
+      source: 'auto' | 'host'
+    ) => {
+      const code = internal.state.code;
+      const target = internal.state.players.find((p) => p.id === targetPlayerId);
+      if (!target || target.isBot) return null;
+
+      const { participant, spoilerCount } = voiceManager.banPlayer(code, targetPlayerId, reason);
+      const penaltyPoints = Math.min(150, 50 * spoilerCount);
+      target.score -= penaltyPoints;
+      roomManager.touchRoom(code);
+
+      // Apply game-engine turn penalty (skip Imposter clue turn / forfeit Doodl drawing turn)
+      if (internal.engine instanceof ImposterEngine) {
+        const gameCtx = roomManager.buildGameContext(internal, emitters);
+        internal.engine.penalizeVoiceSpoiler(gameCtx, targetPlayerId);
+      } else if (internal.engine instanceof DoodlEngine) {
+        const gameCtx = roomManager.buildGameContext(internal, emitters);
+        internal.engine.penalizeVoiceSpoiler(gameCtx, targetPlayerId);
+      }
+
+      if (participant) {
+        io.to(code).emit('voice:participant:updated', participant);
+      }
+      io.to(code).emit('voice:participants', voiceManager.getParticipants(code));
+      io.to(code).emit('room:updated', internal.state);
+
+      const alert: VoiceSpoilerAlertPayload = {
+        id: `sp-${crypto.randomUUID().slice(0, 8)}`,
+        playerId: target.id,
+        nickname: target.nickname,
+        avatarId: target.avatarId,
+        gameId: internal.state.status === 'playing' ? internal.state.selectedGame : null,
+        penaltyPoints,
+        spoilerCount,
+        reason,
+        source,
+        timestamp: Date.now(),
+      };
+      io.to(code).emit('voice:spoiler:alert', alert);
+      emitSystemChat(
+        internal,
+        `🚨 SPOILER PENALTY: ${target.nickname} said the answer in voice! Auto-muted & voice-banned (-${penaltyPoints} pts). Only the Host can unmute them.`
+      );
+      return alert;
+    };
+
+    socket.on('voice:spoiler:check', (payload, cb) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx) {
+        safeCb(cb, { ok: false, error: 'Not in a room.' });
+        return;
+      }
+      if (!allowSocketRate(voiceSpoilerCheckLimiter, ctx.playerId)) {
+        safeCb(cb, { ok: true, data: { spoiled: false } });
+        return;
+      }
+      const transcript =
+        payload && typeof payload === 'object' && typeof payload.transcript === 'string'
+          ? payload.transcript.trim().slice(0, 240)
+          : '';
+      if (!transcript || voiceManager.isVoiceBanned(ctx.internal.state.code, ctx.playerId)) {
+        safeCb(cb, { ok: true, data: { spoiled: false } });
+        return;
+      }
+
+      let check: { spoiled: boolean; reason?: string } = { spoiled: false };
+      if (ctx.internal.engine instanceof ImposterEngine) {
+        check = ctx.internal.engine.checkVoiceSpoiler(ctx.playerId, transcript);
+      } else if (ctx.internal.engine instanceof DoodlEngine) {
+        check = ctx.internal.engine.checkVoiceSpoiler(ctx.playerId, transcript);
+      }
+
+      if (check.spoiled) {
+        applyVoiceSpoilerPenalty(
+          ctx.internal,
+          ctx.playerId,
+          check.reason || 'Said the secret answer out loud in voice!',
+          'auto'
+        );
+        safeCb(cb, { ok: true, data: { spoiled: true } });
+        return;
+      }
+      safeCb(cb, { ok: true, data: { spoiled: false } });
+    });
+
+    socket.on('voice:host:ban', (payload, cb) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx) {
+        safeCb(cb, { ok: false, error: 'Not in a room.' });
+        return;
+      }
+      if (ctx.internal.state.hostId !== ctx.playerId) {
+        safeCb(cb, { ok: false, error: 'Only the host can voice-ban players.' });
+        return;
+      }
+      if (!payload || typeof payload !== 'object' || typeof payload.targetPlayerId !== 'string') {
+        safeCb(cb, { ok: false, error: 'Invalid player target.' });
+        return;
+      }
+      const target = ctx.internal.state.players.find((p) => p.id === payload.targetPlayerId);
+      if (!target || target.isBot) {
+        safeCb(cb, { ok: false, error: 'Target player not found.' });
+        return;
+      }
+      const reason =
+        typeof payload.reason === 'string' && payload.reason.trim()
+          ? sanitizeText(payload.reason.trim()).slice(0, 120)
+          : 'Spoiled the answer in voice chat!';
+      applyVoiceSpoilerPenalty(ctx.internal, target.id, reason, 'host');
+      safeCb(cb, { ok: true });
+    });
+
+    socket.on('voice:host:unmute', (payload, cb) => {
+      const ctx = roomManager.getBySocket(socket.id);
+      if (!ctx) {
+        safeCb(cb, { ok: false, error: 'Not in a room.' });
+        return;
+      }
+      if (ctx.internal.state.hostId !== ctx.playerId) {
+        safeCb(cb, { ok: false, error: 'Only the host can unmute a voice-banned player.' });
+        return;
+      }
+      if (!payload || typeof payload !== 'object' || typeof payload.targetPlayerId !== 'string') {
+        safeCb(cb, { ok: false, error: 'Invalid player target.' });
+        return;
+      }
+      const target = ctx.internal.state.players.find((p) => p.id === payload.targetPlayerId);
+      if (!target) {
+        safeCb(cb, { ok: false, error: 'Player not found.' });
+        return;
+      }
+      const updated = voiceManager.unbanPlayer(ctx.internal.state.code, target.id);
+      roomManager.touchRoom(ctx.internal.state.code);
+      if (updated) {
+        io.to(ctx.internal.state.code).emit('voice:participant:updated', updated);
+      }
+      io.to(ctx.internal.state.code).emit(
+        'voice:participants',
+        voiceManager.getParticipants(ctx.internal.state.code)
+      );
+      emitSystemChat(
+        ctx.internal,
+        `🎙️ Host unmuted ${target.nickname} and lifted their voice ban.`
+      );
       safeCb(cb, { ok: true });
     });
 

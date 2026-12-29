@@ -12,7 +12,11 @@ import {
 } from 'react-native';
 import { requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { IceServerConfig, VoiceParticipant } from '@chaos/shared';
+import type {
+  IceServerConfig,
+  VoiceParticipant,
+  VoiceSpoilerAlertPayload,
+} from '@chaos/shared';
 import { getChaosSocket } from '../../lib/socket';
 import { getActiveBackendUrl } from '../../lib/backendResolver';
 import { AUTH_TOKEN_KEY } from '../../lib/api';
@@ -20,6 +24,7 @@ import { getStoredItem } from '../../lib/storage';
 import { useChaosStore } from '../../stores/useChaosStore';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
+import { chaosSound } from '../../lib/sound';
 import { showArcadeAlert } from '../arcade/ArcadeAlertHost';
 
 interface SfuTrackRef {
@@ -104,6 +109,9 @@ interface MobileVoiceContextValue {
   iceState: 'connecting' | 'connected' | 'failed';
   transport: 'sfu' | 'p2p' | 'none';
   isMuted: boolean;
+  isVoiceBanned: boolean;
+  voiceBanReason: string | null;
+  spoilerAlert: VoiceSpoilerAlertPayload | null;
   speakerOn: boolean;
   participants: VoiceParticipant[];
   handleJoin: () => void;
@@ -111,6 +119,9 @@ interface MobileVoiceContextValue {
   handleCancel: () => void;
   handleToggleMute: () => void;
   handleToggleSpeaker: () => void;
+  handleHostBanSpoiler: (targetPlayerId: string) => void;
+  handleHostUnmute: (targetPlayerId: string) => void;
+  dismissSpoilerAlert: () => void;
 }
 
 const MobileVoiceContext = createContext<MobileVoiceContextValue | null>(null);
@@ -327,7 +338,12 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
   const [iceState, setIceState] = useState<'connecting' | 'connected' | 'failed'>('connecting');
   const [transport, setTransport] = useState<'sfu' | 'p2p' | 'none'>('none');
   const [isMuted, setIsMuted] = useState(true);
+  const [isVoiceBanned, setIsVoiceBanned] = useState(false);
+  const [voiceBanReason, setVoiceBanReason] = useState<string | null>(null);
+  const [spoilerAlert, setSpoilerAlert] = useState<VoiceSpoilerAlertPayload | null>(null);
   const [speakerOn, setSpeakerOn] = useState(true);
+  const isVoiceBannedRef = useRef(false);
+  isVoiceBannedRef.current = isVoiceBanned;
   const [participants, setParticipants] = useState<VoiceParticipant[]>([]);
 
   const pcRef = useRef<NativePeerConnection | null>(null);
@@ -1097,6 +1113,18 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
   const handleToggleMute = useCallback(() => {
     if (!streamRef.current) return;
     const nextMuted = !isMutedRef.current;
+    if (!nextMuted && isVoiceBannedRef.current) {
+      triggerHaptic('error');
+      showArcadeAlert({
+        title: 'Voice Banned',
+        message:
+          voiceBanReason ||
+          'You were auto-muted for spoiling the answer. Only the Host can unmute you.',
+        tone: 'danger',
+        icon: 'lock-closed-outline',
+      });
+      return;
+    }
     isMutedRef.current = nextMuted;
     for (const t of streamRef.current.getAudioTracks()) t.enabled = !nextMuted;
     setIsMuted(nextMuted);
@@ -1116,8 +1144,56 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
       getChaosSocket().emit('voice:speaking', { isSpeaking: false });
     }
     triggerHaptic('light', false);
-    getChaosSocket().emit('voice:mute', { isMuted: nextMuted });
+    getChaosSocket().emit('voice:mute', { isMuted: nextMuted }, (res) => {
+      if (res && !res.ok && !nextMuted && streamRef.current) {
+        isMutedRef.current = true;
+        for (const t of streamRef.current.getAudioTracks()) t.enabled = false;
+        setIsMuted(true);
+        if (res.error) {
+          showArcadeAlert({
+            title: 'Voice Banned',
+            message: res.error,
+            tone: 'danger',
+            icon: 'lock-closed-outline',
+          });
+        }
+      }
+    });
+  }, [voiceBanReason]);
+
+  const handleHostBanSpoiler = useCallback((targetPlayerId: string) => {
+    triggerHaptic('medium');
+    getChaosSocket().emit(
+      'voice:host:ban',
+      { targetPlayerId, reason: 'Said the secret answer in voice!' },
+      (res) => {
+        if (res && !res.ok && res.error) {
+          showArcadeAlert({
+            title: 'Action Failed',
+            message: res.error,
+            tone: 'danger',
+            icon: 'alert-circle-outline',
+          });
+        }
+      }
+    );
   }, []);
+
+  const handleHostUnmute = useCallback((targetPlayerId: string) => {
+    triggerHaptic('success');
+    getChaosSocket().emit('voice:host:unmute', { targetPlayerId }, (res) => {
+      if (res && !res.ok && res.error) {
+        showArcadeAlert({
+          title: 'Unmute Failed',
+          message: res.error,
+          tone: 'danger',
+          icon: 'alert-circle-outline',
+        });
+      }
+    });
+  }, []);
+
+  const dismissSpoilerAlert = useCallback(() => setSpoilerAlert(null), []);
 
   const handleToggleSpeaker = useCallback(() => {
     const nextSpeaker = !speakerOn;
@@ -1128,13 +1204,49 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
 
   useEffect(() => {
     const socket = getChaosSocket();
-    const onParticipants = (list: VoiceParticipant[]) => setParticipants(list);
+    let alertTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const syncLocalBan = (p?: VoiceParticipant) => {
+      if (!p) return;
+      const meId = useChaosStore.getState().playerId;
+      if (p.playerId !== meId) return;
+      const wasBanned = isVoiceBannedRef.current;
+      const nowBanned = Boolean(p.isVoiceBanned);
+      if (nowBanned) {
+        isVoiceBannedRef.current = true;
+        setIsVoiceBanned(true);
+        setVoiceBanReason(p.voiceBanReason ?? 'Spoiled the answer in voice!');
+        isMutedRef.current = true;
+        setIsMuted(true);
+        if (streamRef.current) {
+          for (const t of streamRef.current.getAudioTracks()) t.enabled = false;
+        }
+      } else if (wasBanned && !nowBanned) {
+        isVoiceBannedRef.current = false;
+        setIsVoiceBanned(false);
+        setVoiceBanReason(null);
+        const nextMuted = Boolean(p.isMuted);
+        isMutedRef.current = nextMuted;
+        setIsMuted(nextMuted);
+        if (streamRef.current) {
+          for (const t of streamRef.current.getAudioTracks()) t.enabled = !nextMuted;
+        }
+        triggerHaptic('success');
+      }
+    };
+
+    const onParticipants = (list: VoiceParticipant[]) => {
+      setParticipants(list);
+      const meId = useChaosStore.getState().playerId;
+      syncLocalBan(list.find((item) => item.playerId === meId));
+    };
     const onJoined = (p: VoiceParticipant) => {
       setParticipants((prev) =>
         prev.some((x) => x.playerId === p.playerId)
           ? prev.map((x) => (x.playerId === p.playerId ? p : x))
           : [...prev, p]
       );
+      syncLocalBan(p);
       if (
         modeRef.current === 'p2p' &&
         streamRef.current &&
@@ -1166,6 +1278,22 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
           ? prev.map((x) => (x.playerId === p.playerId ? p : x))
           : [...prev, p]
       );
+      syncLocalBan(p);
+    };
+    const onSpoilerAlert = (alert: VoiceSpoilerAlertPayload) => {
+      triggerHaptic('error');
+      chaosSound.error();
+      setSpoilerAlert(alert);
+      if (alertTimer) clearTimeout(alertTimer);
+      alertTimer = setTimeout(() => {
+        setSpoilerAlert((cur) => (cur?.id === alert.id ? null : cur));
+      }, 9000);
+      showArcadeAlert({
+        title: `🚨 ${alert.nickname} Spoiled the Answer!`,
+        message: `${alert.reason}\n\nPunishment: Auto-muted & voice-banned (-${alert.penaltyPoints} pts). Only the Host can unmute them.`,
+        tone: 'danger',
+        icon: 'warning-outline',
+      });
     };
     const onLeft = ({ playerId: leftId }: { playerId: string }) => {
       knownSfuTracksRef.current.delete(leftId);
@@ -1312,9 +1440,11 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
     socket.on('voice:offer', onOffer);
     socket.on('voice:answer', onAnswer);
     socket.on('voice:ice-candidate', onIce);
+    socket.on('voice:spoiler:alert', onSpoilerAlert);
     socket.on('connect', onSocketConnect);
 
     return () => {
+      if (alertTimer) clearTimeout(alertTimer);
       socket.off('voice:participants', onParticipants);
       socket.off('voice:participant:joined', onJoined);
       socket.off('voice:participant:updated', onUpdated);
@@ -1324,6 +1454,7 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
       socket.off('voice:offer', onOffer);
       socket.off('voice:answer', onAnswer);
       socket.off('voice:ice-candidate', onIce);
+      socket.off('voice:spoiler:alert', onSpoilerAlert);
       socket.off('connect', onSocketConnect);
     };
   }, [
@@ -1353,6 +1484,9 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
         iceState,
         transport,
         isMuted,
+        isVoiceBanned,
+        voiceBanReason,
+        spoilerAlert,
         speakerOn,
         participants,
         handleJoin,
@@ -1360,6 +1494,9 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
         handleCancel,
         handleToggleMute,
         handleToggleSpeaker,
+        handleHostBanSpoiler,
+        handleHostUnmute,
+        dismissSpoilerAlert,
       }}
     >
       {children}
@@ -1376,11 +1513,16 @@ function useMobileVoice(): MobileVoiceContextValue {
 }
 
 export function MobileVoiceBar() {
+  const playerId = useChaosStore((s) => s.playerId);
+  const room = useChaosStore((s) => s.room);
+  const isHost = Boolean(room && playerId && room.hostId === playerId);
   const {
     status,
     iceState,
     transport,
     isMuted,
+    isVoiceBanned,
+    spoilerAlert,
     speakerOn,
     participants,
     handleJoin,
@@ -1388,42 +1530,80 @@ export function MobileVoiceBar() {
     handleCancel,
     handleToggleMute,
     handleToggleSpeaker,
+    handleHostBanSpoiler,
+    handleHostUnmute,
+    dismissSpoilerAlert,
   } = useMobileVoice();
+
+  const renderSpoilerAlertCard = () =>
+    spoilerAlert ? (
+      <View style={styles.spoilerBanner}>
+        <View style={styles.spoilerHeader}>
+          <Ionicons name="warning" size={16} color={colors.error} />
+          <Text style={styles.spoilerTitle} numberOfLines={2}>
+            {spoilerAlert.nickname} said the answer! (-{spoilerAlert.penaltyPoints} pts)
+          </Text>
+          <Pressable onPress={dismissSpoilerAlert} hitSlop={8}>
+            <Ionicons name="close" size={16} color={colors.textSecondary} />
+          </Pressable>
+        </View>
+        <Text style={styles.spoilerSub}>
+          Auto-muted &amp; voice-banned. Only the Host can unmute them.
+        </Text>
+        {isHost && (
+          <Pressable
+            style={styles.hostUnmuteBannerBtn}
+            onPress={() => {
+              handleHostUnmute(spoilerAlert.playerId);
+              dismissSpoilerAlert();
+            }}
+          >
+            <Ionicons name="mic" size={13} color="#101014" />
+            <Text style={styles.hostUnmuteBannerText}>
+              Host Unmute {spoilerAlert.nickname}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+    ) : null;
 
   if (status === 'idle') {
     const activeCount = participants.length;
     return (
-      <Pressable
-        style={({ pressed }) => [styles.idleCard, pressed && styles.cardPressed]}
-        onPress={handleJoin}
-        accessibilityRole="button"
-        accessibilityLabel="Join Voice Chat"
-      >
-        <View style={styles.idleLeft}>
-          <View style={styles.micBadge}>
-            <Ionicons name="mic" size={20} color="#101014" />
+      <View style={{ gap: 8 }}>
+        {renderSpoilerAlertCard()}
+        <Pressable
+          style={({ pressed }) => [styles.idleCard, pressed && styles.cardPressed]}
+          onPress={handleJoin}
+          accessibilityRole="button"
+          accessibilityLabel="Join Voice Chat"
+        >
+          <View style={styles.idleLeft}>
+            <View style={styles.micBadge}>
+              <Ionicons name="mic" size={20} color="#101014" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.voiceTitle}>Voice Chat</Text>
+              <Text
+                style={[
+                  styles.voiceSub,
+                  activeCount > 0 && { color: colors.lime, fontWeight: '800' },
+                ]}
+                numberOfLines={1}
+              >
+                {activeCount > 0
+                  ? `● ${activeCount} ${activeCount === 1 ? 'player' : 'players'} in voice — Tap to join`
+                  : 'Talk live with your squad'}
+              </Text>
+            </View>
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.voiceTitle}>Voice Chat</Text>
-            <Text
-              style={[
-                styles.voiceSub,
-                activeCount > 0 && { color: colors.lime, fontWeight: '800' },
-              ]}
-              numberOfLines={1}
-            >
-              {activeCount > 0
-                ? `● ${activeCount} ${activeCount === 1 ? 'player' : 'players'} in voice — Tap to join`
-                : 'Talk live with your squad'}
-            </Text>
-          </View>
-        </View>
 
-        <View style={styles.joinPill}>
-          <Ionicons name="headset-outline" size={16} color="#101014" />
-          <Text style={styles.joinPillText}>Join</Text>
-        </View>
-      </Pressable>
+          <View style={styles.joinPill}>
+            <Ionicons name="headset-outline" size={16} color="#101014" />
+            <Text style={styles.joinPillText}>Join</Text>
+          </View>
+        </Pressable>
+      </View>
     );
   }
 
@@ -1468,123 +1648,179 @@ export function MobileVoiceBar() {
           : `${transportTag} LIVE`;
 
   return (
-    <View
-      style={[
-        styles.connectedDeck,
-        deckActive && styles.connectedDeckActive,
-      ]}
-    >
-      <View style={styles.deckHeader}>
-        <View style={styles.statusRow}>
-          <View
-            style={[
-              styles.statusDot,
-              { backgroundColor: statusColor },
-            ]}
-          />
-          <Text
-            style={[
-              styles.statusLabel,
-              { color: statusColor },
-            ]}
-          >
-            {statusText}
-          </Text>
-        </View>
-        <View style={styles.countBadge}>
-          <Ionicons name="people" size={12} color={colors.lime} />
-          <Text style={styles.countBadgeText}>{participants.length} in voice</Text>
-        </View>
-      </View>
-
-      <View style={styles.controlsRow}>
-        <Pressable
-          style={({ pressed }) => [
-            styles.muteBtn,
-            isMuted ? styles.muteBtnMuted : styles.muteBtnLive,
-            pressed && styles.cardPressed,
-          ]}
-          onPress={handleToggleMute}
-          accessibilityRole="button"
-          accessibilityLabel={isMuted ? 'Unmute microphone' : 'Mute microphone'}
-        >
-          <Ionicons
-            name={isMuted ? 'mic-off' : 'mic'}
-            size={20}
-            color={isMuted ? colors.warning : '#101014'}
-          />
-          <Text
-            style={[
-              styles.muteBtnText,
-              { color: isMuted ? colors.text : '#101014' },
-            ]}
-          >
-            {isMuted ? 'Unmute Mic' : 'Mic On • Mute'}
-          </Text>
-        </Pressable>
-
-        <Pressable
-          style={({ pressed }) => [
-            styles.speakerBtn,
-            speakerOn && styles.speakerBtnActive,
-            pressed && styles.cardPressed,
-          ]}
-          onPress={handleToggleSpeaker}
-          accessibilityRole="button"
-          accessibilityLabel={speakerOn ? 'Switch to earpiece' : 'Switch to speaker'}
-        >
-          <Ionicons
-            name={speakerOn ? 'volume-high' : 'ear-outline'}
-            size={20}
-            color={speakerOn ? colors.lime : colors.textSecondary}
-          />
-        </Pressable>
-
-        <Pressable
-          style={({ pressed }) => [styles.leaveBtn, pressed && styles.cardPressed]}
-          onPress={handleLeave}
-          accessibilityRole="button"
-          accessibilityLabel="Leave voice chat"
-        >
-          <Ionicons name="call" size={19} color="#FFFFFF" />
-          <Text style={styles.leaveBtnText}>Leave</Text>
-        </Pressable>
-      </View>
-
-      {participants.length > 0 && (
-        <View style={styles.participantsRow}>
-          {participants.map((p) => (
+    <View style={{ gap: 8 }}>
+      {renderSpoilerAlertCard()}
+      <View
+        style={[
+          styles.connectedDeck,
+          deckActive && styles.connectedDeckActive,
+          isVoiceBanned && styles.connectedDeckBanned,
+        ]}
+      >
+        <View style={styles.deckHeader}>
+          <View style={styles.statusRow}>
             <View
-              key={p.playerId}
               style={[
-                styles.participantChip,
-                p.isSpeaking && styles.participantChipSpeaking,
+                styles.statusDot,
+                { backgroundColor: isVoiceBanned ? colors.error : statusColor },
+              ]}
+            />
+            <Text
+              style={[
+                styles.statusLabel,
+                { color: isVoiceBanned ? colors.error : statusColor },
               ]}
             >
-              <Ionicons
-                name={p.isMuted ? 'mic-off' : 'mic'}
-                size={12}
-                color={
-                  p.isSpeaking
-                    ? colors.lime
-                    : p.isMuted
-                      ? colors.textMuted
-                      : colors.text
-                }
-              />
-              <Text
-                style={[
-                  styles.participantName,
-                  p.isSpeaking && { color: colors.lime },
-                ]}
-                numberOfLines={1}
-              >
-                {p.nickname}
-              </Text>
-            </View>
-          ))}
+              {isVoiceBanned ? 'VOICE BANNED (HOST UNMUTE ONLY)' : statusText}
+            </Text>
+          </View>
+          <View style={styles.countBadge}>
+            <Ionicons name="people" size={12} color={colors.lime} />
+            <Text style={styles.countBadgeText}>{participants.length} in voice</Text>
+          </View>
         </View>
-      )}
+
+        <View style={styles.controlsRow}>
+          <Pressable
+            style={({ pressed }) => [
+              styles.muteBtn,
+              isVoiceBanned
+                ? styles.muteBtnBanned
+                : isMuted
+                  ? styles.muteBtnMuted
+                  : styles.muteBtnLive,
+              pressed && styles.cardPressed,
+            ]}
+            onPress={handleToggleMute}
+            accessibilityRole="button"
+            accessibilityLabel={
+              isVoiceBanned
+                ? 'Voice banned — only host can unmute'
+                : isMuted
+                  ? 'Unmute microphone'
+                  : 'Mute microphone'
+            }
+          >
+            <Ionicons
+              name={isVoiceBanned ? 'lock-closed' : isMuted ? 'mic-off' : 'mic'}
+              size={20}
+              color={isVoiceBanned ? '#101014' : isMuted ? colors.warning : '#101014'}
+            />
+            <Text
+              style={[
+                styles.muteBtnText,
+                { color: isVoiceBanned ? '#101014' : isMuted ? colors.text : '#101014' },
+              ]}
+            >
+              {isVoiceBanned ? 'Banned (Host Unmute)' : isMuted ? 'Unmute Mic' : 'Mic On • Mute'}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={({ pressed }) => [
+              styles.speakerBtn,
+              speakerOn && styles.speakerBtnActive,
+              pressed && styles.cardPressed,
+            ]}
+            onPress={handleToggleSpeaker}
+            accessibilityRole="button"
+            accessibilityLabel={speakerOn ? 'Switch to earpiece' : 'Switch to speaker'}
+          >
+            <Ionicons
+              name={speakerOn ? 'volume-high' : 'ear-outline'}
+              size={20}
+              color={speakerOn ? colors.lime : colors.textSecondary}
+            />
+          </Pressable>
+
+          <Pressable
+            style={({ pressed }) => [styles.leaveBtn, pressed && styles.cardPressed]}
+            onPress={handleLeave}
+            accessibilityRole="button"
+            accessibilityLabel="Leave voice chat"
+          >
+            <Ionicons name="call" size={19} color="#FFFFFF" />
+            <Text style={styles.leaveBtnText}>Leave</Text>
+          </Pressable>
+        </View>
+
+        {participants.length > 0 && (
+          <View style={styles.participantsRow}>
+            {participants.map((p) => {
+              const banned = Boolean(p.isVoiceBanned);
+              const isMe = p.playerId === playerId;
+              return (
+                <View
+                  key={p.playerId}
+                  style={[
+                    styles.participantChip,
+                    p.isSpeaking && styles.participantChipSpeaking,
+                    banned && styles.participantChipBanned,
+                  ]}
+                >
+                  <Ionicons
+                    name={banned ? 'lock-closed' : p.isMuted ? 'mic-off' : 'mic'}
+                    size={12}
+                    color={
+                      banned
+                        ? colors.error
+                        : p.isSpeaking
+                          ? colors.lime
+                          : p.isMuted
+                            ? colors.textMuted
+                            : colors.text
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.participantName,
+                      p.isSpeaking && { color: colors.lime },
+                      banned && { color: colors.error },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {p.nickname}
+                  </Text>
+                  {isHost && banned && (
+                    <Pressable
+                      style={styles.chipUnmuteBtn}
+                      onPress={() => handleHostUnmute(p.playerId)}
+                      hitSlop={6}
+                    >
+                      <Text style={styles.chipUnmuteText}>Unmute</Text>
+                    </Pressable>
+                  )}
+                  {isHost && !isMe && !banned && (
+                    <Pressable
+                      style={styles.chipBanBtn}
+                      onPress={() =>
+                        showArcadeAlert({
+                          title: `Punish ${p.nickname}?`,
+                          message:
+                            'Auto-mute & voice-ban them for spoiling the answer (-50 pts). Only you can unmute them.',
+                          tone: 'danger',
+                          icon: 'ban-outline',
+                          buttons: [
+                            { text: 'Cancel', style: 'cancel' },
+                            {
+                              text: 'Punish & Mute',
+                              style: 'destructive',
+                              onPress: () => handleHostBanSpoiler(p.playerId),
+                            },
+                          ],
+                        })
+                      }
+                      hitSlop={6}
+                    >
+                      <Ionicons name="ban-outline" size={12} color={colors.error} />
+                    </Pressable>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        )}
+      </View>
     </View>
   );
 }
@@ -1751,5 +1987,68 @@ const styles = StyleSheet.create({
     borderColor: colors.lime,
     backgroundColor: 'rgba(197, 243, 106, 0.14)',
   },
+  participantChipBanned: {
+    borderColor: colors.error,
+    backgroundColor: 'rgba(255, 98, 106, 0.14)',
+    maxWidth: 210,
+  },
   participantName: { color: colors.textSecondary, fontSize: 11.5, fontWeight: '800' },
+  connectedDeckBanned: {
+    borderColor: colors.error,
+    backgroundColor: 'rgba(255, 98, 106, 0.10)',
+  },
+  muteBtnBanned: {
+    backgroundColor: colors.error,
+    borderWidth: 1.5,
+    borderColor: '#FF8F95',
+  },
+  chipUnmuteBtn: {
+    marginLeft: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: colors.lime,
+  },
+  chipUnmuteText: { color: '#101014', fontSize: 10, fontWeight: '900' },
+  chipBanBtn: {
+    marginLeft: 2,
+    padding: 2,
+  },
+  spoilerBanner: {
+    width: '100%',
+    borderRadius: 13,
+    padding: 11,
+    gap: 6,
+    backgroundColor: 'rgba(255, 98, 106, 0.16)',
+    borderWidth: 1.5,
+    borderColor: colors.error,
+  },
+  spoilerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  spoilerTitle: {
+    flex: 1,
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  spoilerSub: {
+    color: colors.textSecondary,
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  hostUnmuteBannerBtn: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: colors.lime,
+  },
+  hostUnmuteBannerText: { color: '#101014', fontSize: 11.5, fontWeight: '900' },
 });

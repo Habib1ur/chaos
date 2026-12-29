@@ -3,10 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertTriangle,
+  Ban,
   ChevronDown,
   ChevronUp,
   HeadphoneOff,
   Headphones,
+  Lock,
   Mic,
   MicOff,
   PhoneOff,
@@ -22,6 +25,8 @@ import { VoiceSettingsModal } from './VoiceSettingsModal';
 
 export function VoiceFloatingBar() {
   const playerId = useChaosStore((s) => s.playerId);
+  const room = useChaosStore((s) => s.room);
+  const isHost = Boolean(room && playerId && room.hostId === playerId);
   const {
     status,
     error,
@@ -29,11 +34,23 @@ export function VoiceFloatingBar() {
     iceState,
     participants,
     isMuted,
+    isVoiceBanned,
+    voiceBanReason,
+    spoilerAlert,
     isDeafened,
     peerVolumes,
     setStatus,
+    setSpoilerAlert,
   } = useVoiceStore();
-  const { joinVoice, leaveVoice, toggleMute, toggleDeafen, updatePeerVolume } = useVoice();
+  const {
+    joinVoice,
+    leaveVoice,
+    toggleMute,
+    toggleDeafen,
+    updatePeerVolume,
+    hostBanSpoiler,
+    hostUnmutePlayer,
+  } = useVoice();
 
   const [pillOpen, setPillOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -67,6 +84,70 @@ export function VoiceFloatingBar() {
     };
   }, [pillOpen, settingsOpen]);
 
+  const spoilerBanner = (
+    <AnimatePresence>
+      {spoilerAlert && (
+        <motion.div
+          key={spoilerAlert.id}
+          initial={{ opacity: 0, y: -24, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -20, scale: 0.96 }}
+          role="alert"
+          className="fixed top-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-[70] sm:w-full sm:max-w-lg"
+        >
+          <div className="arcade-card p-4 border-2 border-arcade-error bg-arcade-surface shadow-chaos space-y-2.5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-btn bg-arcade-error/20 border border-arcade-error/50 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5 text-arcade-error" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-arcade-error text-arcade-bg">
+                      SPOILER BANNED
+                    </span>
+                    <span className="font-mono text-xs font-extrabold text-arcade-warning">
+                      -{spoilerAlert.penaltyPoints} PTS PENALTY
+                    </span>
+                  </div>
+                  <p className="font-display font-bold text-sm text-arcade-text mt-1">
+                    {spoilerAlert.nickname} said the answer in voice!
+                  </p>
+                  <p className="text-xs text-arcade-text-secondary">
+                    {spoilerAlert.reason} Auto-muted — only the Host can unmute them.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSpoilerAlert(null)}
+                aria-label="Dismiss spoiler alert"
+                className="p-1.5 rounded-lg text-arcade-text-muted hover:text-arcade-text hover:bg-arcade-surface-hover shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {isHost && (
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    hostUnmutePlayer(spoilerAlert.playerId);
+                    setSpoilerAlert(null);
+                  }}
+                  className="arcade-btn-secondary text-xs px-3 py-1.5 min-h-[34px] border-arcade-lime/50 text-arcade-lime"
+                >
+                  <Mic className="w-3.5 h-3.5" />
+                  <span>Host Unmute {spoilerAlert.nickname}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+
   // Show error toast/pill if permission denied or mic unavailable
   if (
     status === 'permission-denied' ||
@@ -74,43 +155,47 @@ export function VoiceFloatingBar() {
     status === 'connection-lost'
   ) {
     return (
-      <div className="fixed bottom-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40 sm:w-full sm:max-w-md pb-[env(safe-area-inset-bottom)]">
-        <div className="arcade-card p-3.5 border-arcade-error/50 bg-arcade-surface flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="font-display font-bold text-xs text-arcade-error uppercase">
-              {status === 'permission-denied'
-                ? 'Microphone Blocked'
-                : status === 'mic-unavailable'
-                  ? 'Microphone Unavailable'
-                  : 'Voice Connection Lost'}
-            </p>
-            <p className="text-xs text-arcade-text-secondary truncate">{error}</p>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={joinVoice}
-              className="arcade-btn-primary text-xs px-3 py-1.5 min-h-[36px]"
-            >
-              Retry
-            </button>
-            <button
-              type="button"
-              onClick={() => setStatus('disconnected', null)}
-              className="arcade-btn-secondary text-xs px-2.5 py-1.5 min-h-[36px]"
-            >
-              Dismiss
-            </button>
+      <>
+        {spoilerBanner}
+        <div className="fixed bottom-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40 sm:w-full sm:max-w-md pb-[env(safe-area-inset-bottom)]">
+          <div className="arcade-card p-3.5 border-arcade-error/50 bg-arcade-surface flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-display font-bold text-xs text-arcade-error uppercase">
+                {status === 'permission-denied'
+                  ? 'Microphone Blocked'
+                  : status === 'mic-unavailable'
+                    ? 'Microphone Unavailable'
+                    : 'Voice Connection Lost'}
+              </p>
+              <p className="text-xs text-arcade-text-secondary truncate">{error}</p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={joinVoice}
+                className="arcade-btn-primary text-xs px-3 py-1.5 min-h-[36px]"
+              >
+                Retry
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatus('disconnected', null)}
+                className="arcade-btn-secondary text-xs px-2.5 py-1.5 min-h-[36px]"
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      </>
     );
   }
 
-  if (status === 'disconnected') return null;
+  if (status === 'disconnected') return spoilerBanner;
 
   return (
     <>
+      {spoilerBanner}
       <div
         ref={containerRef}
         className="fixed bottom-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-50 flex flex-col items-start sm:items-center gap-2 pb-[env(safe-area-inset-bottom)] pointer-events-none"
@@ -162,10 +247,13 @@ export function VoiceFloatingBar() {
                 {participants.map((p) => {
                   const isMe = p.playerId === playerId;
                   const vol = peerVolumes[p.playerId] ?? 100;
+                  const banned = Boolean(p.isVoiceBanned);
                   return (
                     <div
                       key={p.playerId}
-                      className="p-2.5 rounded-btn bg-arcade-bg-secondary border border-arcade-divider space-y-2"
+                      className={`p-2.5 rounded-btn bg-arcade-bg-secondary border space-y-2 ${
+                        banned ? 'border-arcade-error/60' : 'border-arcade-divider'
+                      }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -173,26 +261,60 @@ export function VoiceFloatingBar() {
                             avatarId={p.avatarId}
                             size="sm"
                             isSpeaking={p.isSpeaking}
-                            isVoiceMuted={p.isMuted}
+                            isVoiceMuted={p.isMuted || banned}
                           />
                           <div className="min-w-0">
-                            <p className="text-xs font-bold text-arcade-text truncate">
-                              {p.nickname} {isMe ? '(You)' : ''}
+                            <p className="text-xs font-bold text-arcade-text truncate flex items-center gap-1.5">
+                              <span className="truncate">
+                                {p.nickname} {isMe ? '(You)' : ''}
+                              </span>
+                              {banned && (
+                                <span className="px-1.5 py-0.5 rounded bg-arcade-error/20 border border-arcade-error/50 font-mono text-[10px] font-extrabold text-arcade-error shrink-0">
+                                  BANNED
+                                </span>
+                              )}
                             </p>
                             <p className="font-mono text-xs text-arcade-text-muted">
-                              {p.isMuted
-                                ? 'Muted'
-                                : p.isSpeaking
-                                  ? 'Speaking...'
-                                  : 'Connected'}
+                              {banned
+                                ? 'Voice banned (Host unmute only)'
+                                : p.isMuted
+                                  ? 'Muted'
+                                  : p.isSpeaking
+                                    ? 'Speaking...'
+                                    : 'Connected'}
                             </p>
                           </div>
                         </div>
-                        {!isMe && (
-                          <span className="font-mono text-xs tabular-nums text-arcade-text-secondary">
-                            {vol}%
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {isHost && banned && (
+                            <button
+                              type="button"
+                              onClick={() => hostUnmutePlayer(p.playerId)}
+                              title={`Unmute ${p.nickname} and lift voice ban`}
+                              className="px-2 py-1 rounded-btn bg-arcade-lime/20 border border-arcade-lime/50 text-arcade-lime font-mono text-[11px] font-bold hover:bg-arcade-lime/30"
+                            >
+                              Unmute
+                            </button>
+                          )}
+                          {isHost && !isMe && !banned && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                hostBanSpoiler(p.playerId, 'Said the secret answer in voice!')
+                              }
+                              title={`Punish ${p.nickname} for spoiling the answer (-50 pts & voice ban)`}
+                              aria-label={`Punish ${p.nickname} for voice spoiler`}
+                              className="p-1.5 rounded-btn bg-arcade-error/15 border border-arcade-error/40 text-arcade-error hover:bg-arcade-error/25"
+                            >
+                              <Ban className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {!isMe && (
+                            <span className="font-mono text-xs tabular-nums text-arcade-text-secondary">
+                              {vol}%
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       {!isMe && (
@@ -255,17 +377,38 @@ export function VoiceFloatingBar() {
             <button
               type="button"
               onClick={toggleMute}
-              disabled={status === 'connecting'}
+              disabled={status === 'connecting' || isVoiceBanned}
+              title={
+                isVoiceBanned
+                  ? voiceBanReason || 'Voice banned — only Host can unmute'
+                  : isMuted
+                    ? 'Unmute microphone'
+                    : 'Mute microphone'
+              }
               aria-pressed={isMuted}
-              aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
+              aria-label={
+                isVoiceBanned
+                  ? 'Voice banned — only host can unmute'
+                  : isMuted
+                    ? 'Unmute microphone'
+                    : 'Mute microphone'
+              }
               className={`min-h-[40px] px-2.5 sm:px-3 rounded-btn font-display font-bold text-xs inline-flex items-center gap-1.5 transition-colors shrink-0 ${
-                isMuted
-                  ? 'bg-arcade-error/20 text-arcade-error border border-arcade-error/40 hover:bg-arcade-error/30'
-                  : 'bg-arcade-lime text-arcade-bg hover:opacity-90'
+                isVoiceBanned
+                  ? 'bg-arcade-error text-arcade-bg border border-arcade-error cursor-not-allowed'
+                  : isMuted
+                    ? 'bg-arcade-error/20 text-arcade-error border border-arcade-error/40 hover:bg-arcade-error/30'
+                    : 'bg-arcade-lime text-arcade-bg hover:opacity-90'
               }`}
             >
-              {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-              <span>{isMuted ? 'Muted' : 'Mic On'}</span>
+              {isVoiceBanned ? (
+                <Lock className="w-4 h-4" />
+              ) : isMuted ? (
+                <MicOff className="w-4 h-4" />
+              ) : (
+                <Mic className="w-4 h-4" />
+              )}
+              <span>{isVoiceBanned ? 'Banned' : isMuted ? 'Muted' : 'Mic On'}</span>
             </button>
 
             {/* Local Deafen */}

@@ -132,6 +132,45 @@ export class DoodlEngine implements GameEngine<DoodlState> {
     ctx.sendPrivateToPlayer(playerId, 'doodl:drawing:sync', { strokes: this.getStrokes() });
   }
 
+  /**
+   * Authoritative server-side voice spoiler check for Doodl:
+   * Punishes the drawer or any player who already guessed the word if they say it aloud in voice.
+   */
+  public checkVoiceSpoiler(
+    playerId: string,
+    transcript: string
+  ): { spoiled: boolean; reason?: string } {
+    if (this.state.phase !== 'DRAWING' || !this.secretWord) {
+      return { spoiled: false };
+    }
+    const knowsAnswer =
+      playerId === this.state.currentDrawerId ||
+      this.state.guessedPlayerIds.includes(playerId);
+    if (!knowsAnswer) {
+      return { spoiled: false };
+    }
+    if (containsSecretSpoiler(transcript, this.secretWord)) {
+      return {
+        spoiled: true,
+        reason:
+          playerId === this.state.currentDrawerId
+            ? 'The artist said the secret Doodl word out loud in voice!'
+            : 'Spoiled the secret Doodl word in voice after guessing!',
+      };
+    }
+    return { spoiled: false };
+  }
+
+  /** If the artist spoiled their own drawing word, forfeit the turn immediately. */
+  public penalizeVoiceSpoiler(ctx: GameRuntimeContext, playerId: string): void {
+    if (this.state.phase !== 'DRAWING') return;
+    if (playerId === this.state.currentDrawerId) {
+      this.drawerPoints[playerId] = 0;
+      this.state.roundScores[playerId] = 0;
+      this.endDrawingTurn(ctx, 'time_up');
+    }
+  }
+
   syncStrokesToRoom(ctx: GameRuntimeContext): void {
     const strokes = this.getStrokes();
     for (const p of ctx.players) {

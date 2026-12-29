@@ -1,8 +1,9 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useRef } from 'react';
-import type { IceServerConfig } from '@chaos/shared';
+import type { IceServerConfig, VoiceParticipant, VoiceSpoilerAlertPayload } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
+import { chaosSound } from '@/lib/sound';
 import { useChaosStore } from '@/stores/useChaosStore';
 import { useVoiceStore } from '@/stores/useVoiceStore';
 import { useToastStore } from '@/components/shared/Toast';
@@ -15,6 +16,8 @@ interface VoiceContextValue {
   toggleDeafen: () => void;
   updatePeerVolume: (playerId: string, volume: number) => void;
   applyAudioDevices: () => Promise<void>;
+  hostBanSpoiler: (targetPlayerId: string, reason?: string) => void;
+  hostUnmutePlayer: (targetPlayerId: string) => void;
 }
 
 const VoiceContext = createContext<VoiceContextValue | null>(null);
@@ -488,16 +491,53 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   const toggleMute = useCallback(() => {
     const stream = localStreamRef.current;
     if (!stream) return;
-    const nextMuted = !useVoiceStore.getState().isMuted;
+    const vState = useVoiceStore.getState();
+    const nextMuted = !vState.isMuted;
+    if (!nextMuted && vState.isVoiceBanned) {
+      toast('You are voice-banned for spoiling the answer. Only the host can unmute you.', 'error');
+      return;
+    }
     for (const track of stream.getAudioTracks()) {
       track.enabled = !nextMuted;
     }
     useVoiceStore.getState().setMuted(nextMuted);
-    getChaosSocket().emit('voice:mute', { isMuted: nextMuted });
+    getChaosSocket().emit('voice:mute', { isMuted: nextMuted }, (res) => {
+      if (res && !res.ok && !nextMuted) {
+        for (const track of stream.getAudioTracks()) {
+          track.enabled = false;
+        }
+        useVoiceStore.getState().setMuted(true);
+        if (res.error) toast(res.error, 'error');
+      }
+    });
     for (const audio of remoteAudioRef.current.values()) {
       audio.play().catch(() => { });
     }
-  }, []);
+  }, [toast]);
+
+  const hostBanSpoiler = useCallback(
+    (targetPlayerId: string, reason?: string) => {
+      getChaosSocket().emit('voice:host:ban', { targetPlayerId, reason }, (res) => {
+        if (res && !res.ok && res.error) {
+          toast(res.error, 'error');
+        }
+      });
+    },
+    [toast]
+  );
+
+  const hostUnmutePlayer = useCallback(
+    (targetPlayerId: string) => {
+      getChaosSocket().emit('voice:host:unmute', { targetPlayerId }, (res) => {
+        if (res?.ok) {
+          toast('Player unmuted and voice ban lifted.', 'success');
+        } else if (res?.error) {
+          toast(res.error, 'error');
+        }
+      });
+    },
+    [toast]
+  );
 
   const toggleDeafen = useCallback(() => {
     const next = !useVoiceStore.getState().isDeafened;
@@ -549,13 +589,43 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const socket = getChaosSocket();
+    let alertTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const onParticipants = (list: Parameters<ReturnType<typeof useVoiceStore.getState>['setParticipants']>[0]) => {
-      useVoiceStore.getState().setParticipants(list);
+    const syncLocalBanFromParticipant = (p?: VoiceParticipant) => {
+      if (!p) return;
+      const meId = useChaosStore.getState().playerId;
+      if (p.playerId !== meId) return;
+      const wasBanned = useVoiceStore.getState().isVoiceBanned;
+      const nowBanned = Boolean(p.isVoiceBanned);
+      if (nowBanned) {
+        if (localStreamRef.current) {
+          for (const track of localStreamRef.current.getAudioTracks()) {
+            track.enabled = false;
+          }
+        }
+        useVoiceStore.getState().setVoiceBan(true, p.voiceBanReason ?? 'Spoiled the answer in voice!');
+      } else if (wasBanned && !nowBanned) {
+        useVoiceStore.getState().setVoiceBan(false, null);
+        if (localStreamRef.current) {
+          for (const track of localStreamRef.current.getAudioTracks()) {
+            track.enabled = !p.isMuted;
+          }
+        }
+        useVoiceStore.getState().setMuted(Boolean(p.isMuted));
+        toast('Host lifted your voice ban! You can speak again.', 'success');
+      }
     };
 
-    const onParticipantJoined = (p: Parameters<ReturnType<typeof useVoiceStore.getState>['upsertParticipant']>[0]) => {
+    const onParticipants = (list: VoiceParticipant[]) => {
+      useVoiceStore.getState().setParticipants(list);
+      const meId = useChaosStore.getState().playerId;
+      const me = list.find((item) => item.playerId === meId);
+      syncLocalBanFromParticipant(me);
+    };
+
+    const onParticipantJoined = (p: VoiceParticipant) => {
       useVoiceStore.getState().upsertParticipant(p);
+      syncLocalBanFromParticipant(p);
     };
 
     const onParticipantLeft = ({ playerId: leftId }: { playerId: string }) => {
@@ -586,8 +656,24 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
-    const onParticipantUpdated = (p: Parameters<ReturnType<typeof useVoiceStore.getState>['upsertParticipant']>[0]) => {
+    const onParticipantUpdated = (p: VoiceParticipant) => {
       useVoiceStore.getState().upsertParticipant(p);
+      syncLocalBanFromParticipant(p);
+    };
+
+    const onSpoilerAlert = (alert: VoiceSpoilerAlertPayload) => {
+      chaosSound.error();
+      useVoiceStore.getState().setSpoilerAlert(alert);
+      toast(
+        `🚨 ${alert.nickname} said the answer in voice! Auto-muted (-${alert.penaltyPoints} pts).`,
+        'error'
+      );
+      if (alertTimer) clearTimeout(alertTimer);
+      alertTimer = setTimeout(() => {
+        if (useVoiceStore.getState().spoilerAlert?.id === alert.id) {
+          useVoiceStore.getState().setSpoilerAlert(null);
+        }
+      }, 9000);
     };
 
     const flushPendingIce = async (peerId: string, pc: RTCPeerConnection) => {
@@ -699,9 +785,11 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     socket.on('voice:ice-candidate', onIceCandidate);
     socket.on('voice:sfu:track', onSfuTrack);
     socket.on('voice:sfu:removed', onSfuRemoved);
+    socket.on('voice:spoiler:alert', onSpoilerAlert);
     socket.on('connect', onSocketConnect);
 
     return () => {
+      if (alertTimer) clearTimeout(alertTimer);
       socket.off('voice:participants', onParticipants);
       socket.off('voice:participant:joined', onParticipantJoined);
       socket.off('voice:participant:left', onParticipantLeft);
@@ -711,9 +799,111 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       socket.off('voice:ice-candidate', onIceCandidate);
       socket.off('voice:sfu:track', onSfuTrack);
       socket.off('voice:sfu:removed', onSfuRemoved);
+      socket.off('voice:spoiler:alert', onSpoilerAlert);
       socket.off('connect', onSocketConnect);
     };
-  }, [cleanupPeer, createPeerConnection]);
+  }, [cleanupPeer, createPeerConnection, toast]);
+
+  // Automatic Live Speech-to-Text Spoiler Detection (Chrome/Edge/Safari/Android Chrome)
+  const voiceStatus = useVoiceStore((s) => s.status);
+  const voiceMuted = useVoiceStore((s) => s.isMuted);
+  const voiceBanned = useVoiceStore((s) => s.isVoiceBanned);
+  const activeGameId = useChaosStore((s) =>
+    s.room?.status === 'playing' ? s.room.selectedGame : null
+  );
+
+  useEffect(() => {
+    const shouldMonitor =
+      voiceStatus === 'connected' &&
+      !voiceMuted &&
+      !voiceBanned &&
+      (activeGameId === 'imposter' || activeGameId === 'doodl');
+
+    if (!shouldMonitor || typeof window === 'undefined') return;
+
+    type SpeechRecCtor = new () => {
+      continuous: boolean;
+      interimResults: boolean;
+      lang: string;
+      onresult: ((ev: { results: ArrayLike<{ 0?: { transcript?: string } }> }) => void) | null;
+      onerror: ((ev: { error?: string }) => void) | null;
+      onend: (() => void) | null;
+      start: () => void;
+      stop: () => void;
+    };
+    const w = window as unknown as {
+      SpeechRecognition?: SpeechRecCtor;
+      webkitSpeechRecognition?: SpeechRecCtor;
+    };
+    const Rec = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (!Rec) return;
+
+    let stopped = false;
+    let restartTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastSentText = '';
+    let lastSentAt = 0;
+
+    const recognition = new Rec();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = 'en-US';
+
+    recognition.onresult = (ev) => {
+      if (stopped || useVoiceStore.getState().isVoiceBanned) return;
+      const parts: string[] = [];
+      for (let i = Math.max(0, ev.results.length - 3); i < ev.results.length; i++) {
+        const chunk = ev.results[i]?.[0]?.transcript?.trim();
+        if (chunk) parts.push(chunk);
+      }
+      const transcript = parts.join(' ').trim().slice(0, 220);
+      if (!transcript) return;
+      const now = Date.now();
+      if (transcript === lastSentText && now - lastSentAt < 1800) return;
+      if (now - lastSentAt < 450) return;
+      lastSentText = transcript;
+      lastSentAt = now;
+      getChaosSocket().emit('voice:spoiler:check', { transcript });
+    };
+
+    recognition.onerror = (ev) => {
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+        stopped = true;
+      }
+    };
+
+    recognition.onend = () => {
+      if (stopped) return;
+      const st = useVoiceStore.getState();
+      if (st.status !== 'connected' || st.isMuted || st.isVoiceBanned) return;
+      restartTimer = setTimeout(() => {
+        if (stopped) return;
+        try {
+          recognition.start();
+        } catch {
+          // ignore already-started errors
+        }
+      }, 450);
+    };
+
+    try {
+      recognition.start();
+    } catch {
+      // SpeechRecognition may fail if mic is busy on certain devices
+    }
+
+    return () => {
+      stopped = true;
+      if (restartTimer) clearTimeout(restartTimer);
+      recognition.onresult = null;
+      recognition.onerror = null;
+      recognition.onend = null;
+      try {
+        recognition.stop();
+      } catch {
+        // ignore
+      }
+    };
+  }, [voiceStatus, voiceMuted, voiceBanned, activeGameId]);
 
   // Clean up all voice tracks if user leaves the room / unmounts
   useEffect(() => {
@@ -736,6 +926,8 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
         toggleDeafen,
         updatePeerVolume,
         applyAudioDevices,
+        hostBanSpoiler,
+        hostUnmutePlayer,
       }}
     >
       {children}

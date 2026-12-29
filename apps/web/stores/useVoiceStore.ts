@@ -1,7 +1,11 @@
 'use client';
 
 import { create } from 'zustand';
-import type { VoiceConnectionStatus, VoiceParticipant } from '@chaos/shared';
+import type {
+  VoiceConnectionStatus,
+  VoiceParticipant,
+  VoiceSpoilerAlertPayload,
+} from '@chaos/shared';
 
 interface VoiceStoreState {
   status: VoiceConnectionStatus;
@@ -10,6 +14,9 @@ interface VoiceStoreState {
   iceState: 'connecting' | 'connected' | 'failed';
   participants: VoiceParticipant[];
   isMuted: boolean;
+  isVoiceBanned: boolean;
+  voiceBanReason: string | null;
+  spoilerAlert: VoiceSpoilerAlertPayload | null;
   isDeafened: boolean;
   peerVolumes: Record<string, number>;
   selectedInputId: string;
@@ -26,6 +33,8 @@ interface VoiceStoreState {
   upsertParticipant: (participant: VoiceParticipant) => void;
   removeParticipant: (playerId: string) => void;
   setMuted: (isMuted: boolean) => void;
+  setVoiceBan: (isVoiceBanned: boolean, reason?: string | null) => void;
+  setSpoilerAlert: (alert: VoiceSpoilerAlertPayload | null) => void;
   setDeafened: (isDeafened: boolean) => void;
   setPeerVolume: (playerId: string, volume: number) => void;
   setAudioConfig: (
@@ -48,6 +57,9 @@ export const useVoiceStore = create<VoiceStoreState>((set) => ({
   iceState: 'connecting',
   participants: [],
   isMuted: true,
+  isVoiceBanned: false,
+  voiceBanReason: null,
+  spoilerAlert: null,
   isDeafened: false,
   peerVolumes: {},
   selectedInputId: '',
@@ -82,6 +94,13 @@ export const useVoiceStore = create<VoiceStoreState>((set) => ({
     })),
 
   setMuted: (isMuted) => set({ isMuted }),
+  setVoiceBan: (isVoiceBanned, reason = null) =>
+    set((s) => ({
+      isVoiceBanned,
+      voiceBanReason: isVoiceBanned ? reason : null,
+      isMuted: isVoiceBanned ? true : s.isMuted,
+    })),
+  setSpoilerAlert: (spoilerAlert) => set({ spoilerAlert }),
   setDeafened: (isDeafened) => set({ isDeafened }),
 
   setPeerVolume: (playerId, volume) =>
@@ -103,6 +122,9 @@ export const useVoiceStore = create<VoiceStoreState>((set) => ({
       iceState: 'connecting',
       participants: [],
       isMuted: true,
+      isVoiceBanned: false,
+      voiceBanReason: null,
+      spoilerAlert: null,
       isDeafened: false,
       micLevel: 0,
     }),

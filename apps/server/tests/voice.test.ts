@@ -2,8 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { io as ioc, type Socket } from 'socket.io-client';
 import type {
   ClientToServerEvents,
+  ImposterPrivateState,
+  RoomState,
   ServerToClientEvents,
   VoiceParticipant,
+  VoiceSpoilerAlertPayload,
 } from '@chaos/shared';
 import { createChaosServer } from '../src/index';
 
@@ -254,6 +257,157 @@ describe('Voice Chat Socket.IO Signaling & Lifecycle', () => {
       hostSocket.disconnect();
       guestSocket.disconnect();
       outsiderSocket.disconnect();
+    }
+  });
+
+  it('auto-mutes, voice-bans, penalizes, alerts room on spoken secret word, and restricts unmute to host only', async () => {
+    const s1: ClientSocket = ioc(baseUrl, { transports: ['websocket'] });
+    const s2: ClientSocket = ioc(baseUrl, { transports: ['websocket'] });
+    const s3: ClientSocket = ioc(baseUrl, { transports: ['websocket'] });
+
+    await Promise.all([
+      new Promise<void>((r) => s1.on('connect', () => r())),
+      new Promise<void>((r) => s2.on('connect', () => r())),
+      new Promise<void>((r) => s3.on('connect', () => r())),
+    ]);
+
+    try {
+      const created = await new Promise<{
+        ok: boolean;
+        data?: { room: RoomState; playerId: string };
+      }>((resolve) => {
+        s1.emit(
+          'room:create',
+          {
+            roomName: 'Anti Spoiler Room',
+            nickname: 'HostOne',
+            avatarId: 'fox',
+            selectedGame: 'imposter',
+            visibility: 'private',
+            maxPlayers: 6,
+            intensity: 'chill',
+            categories: ['funny'],
+          },
+          resolve
+        );
+      });
+      expect(created.ok).toBe(true);
+      const code = created.data!.room.code;
+      const p1Id = created.data!.playerId;
+
+      const j2 = await new Promise<{ ok: boolean; data?: { playerId: string } }>((resolve) =>
+        s2.emit('room:join', { code, nickname: 'PlayerTwo', avatarId: 'ghost' }, resolve)
+      );
+      const j3 = await new Promise<{ ok: boolean; data?: { playerId: string } }>((resolve) =>
+        s3.emit('room:join', { code, nickname: 'PlayerThree', avatarId: 'robot' }, resolve)
+      );
+      expect(j2.ok && j3.ok).toBe(true);
+      const p2Id = j2.data!.playerId;
+      const p3Id = j3.data!.playerId;
+
+      await new Promise<void>((r) => s2.emit('room:ready', { isReady: true }, () => r()));
+      await new Promise<void>((r) => s3.emit('room:ready', { isReady: true }, () => r()));
+
+      // All join voice
+      await Promise.all([
+        new Promise<void>((r) => s1.emit('voice:join', () => r())),
+        new Promise<void>((r) => s2.emit('voice:join', () => r())),
+        new Promise<void>((r) => s3.emit('voice:join', () => r())),
+      ]);
+
+      const privs = new Map<string, ImposterPrivateState>();
+      s1.on('game:imposter:private', (p) => privs.set(p1Id, p));
+      s2.on('game:imposter:private', (p) => privs.set(p2Id, p));
+      s3.on('game:imposter:private', (p) => privs.set(p3Id, p));
+
+      const started = await new Promise<{ ok: boolean }>((resolve) =>
+        s1.emit('game:start', resolve)
+      );
+      expect(started.ok).toBe(true);
+      await new Promise((r) => setTimeout(r, 80));
+
+      // Pick a non-host innocent who knows the secret word
+      const innocentNonHost = [
+        { id: p2Id, sock: s2 },
+        { id: p3Id, sock: s3 },
+      ].find((entry) => privs.get(entry.id)?.role === 'innocent')!;
+      expect(innocentNonHost).toBeDefined();
+      const secretWord = privs.get(innocentNonHost.id)!.secretWord!;
+      expect(secretWord).toBeTruthy();
+
+      // Innocent unmutes first
+      const unmuteOk = await new Promise<{ ok: boolean }>((resolve) =>
+        innocentNonHost.sock.emit('voice:mute', { isMuted: false }, resolve)
+      );
+      expect(unmuteOk.ok).toBe(true);
+
+      // Innocent says the secret word aloud -> triggers auto-ban, -50 pts, room-wide alert
+      const alertPromise = waitForEvent<VoiceSpoilerAlertPayload>(s1, 'voice:spoiler:alert');
+      const roomUpdatePromise = waitForEvent<RoomState>(s1, 'room:updated');
+      const checkRes = await new Promise<{ ok: boolean; data?: { spoiled?: boolean } }>(
+        (resolve) =>
+          innocentNonHost.sock.emit(
+            'voice:spoiler:check',
+            { transcript: `wait I think the word is ${secretWord}` },
+            resolve
+          )
+      );
+      expect(checkRes.ok).toBe(true);
+      expect(checkRes.data?.spoiled).toBe(true);
+
+      const alert = await alertPromise;
+      expect(alert.playerId).toBe(innocentNonHost.id);
+      expect(alert.penaltyPoints).toBe(50);
+      expect(alert.source).toBe('auto');
+
+      const updatedRoom = await roomUpdatePromise;
+      const offender = updatedRoom.players.find((p) => p.id === innocentNonHost.id);
+      expect(offender?.score).toBe(-50);
+
+      // Offender CANNOT self-unmute while voice-banned
+      const selfUnmute = await new Promise<{ ok: boolean; error?: string }>((resolve) =>
+        innocentNonHost.sock.emit('voice:mute', { isMuted: false }, resolve)
+      );
+      expect(selfUnmute.ok).toBe(false);
+      expect(selfUnmute.error).toMatch(/host/i);
+
+      // Non-host CANNOT lift voice ban
+      const nonHostUnmute = await new Promise<{ ok: boolean }>((resolve) =>
+        innocentNonHost.sock.emit(
+          'voice:host:unmute',
+          { targetPlayerId: innocentNonHost.id },
+          resolve
+        )
+      );
+      expect(nonHostUnmute.ok).toBe(false);
+
+      // Host CAN unmute & lift voice ban
+      const participantUnbannedPromise = waitForEvent<VoiceParticipant>(
+        innocentNonHost.sock,
+        'voice:participant:updated'
+      );
+      const hostUnmuteRes = await new Promise<{ ok: boolean }>((resolve) =>
+        s1.emit('voice:host:unmute', { targetPlayerId: innocentNonHost.id }, resolve)
+      );
+      expect(hostUnmuteRes.ok).toBe(true);
+      const unbanned = await participantUnbannedPromise;
+      expect(unbanned.isVoiceBanned).toBe(false);
+      expect(unbanned.isMuted).toBe(false);
+
+      // Host manual ban escalates penalty to -100 pts on 2nd offense
+      const secondAlertPromise = waitForEvent<VoiceSpoilerAlertPayload>(s1, 'voice:spoiler:alert');
+      const hostBanRes = await new Promise<{ ok: boolean }>((resolve) =>
+        s1.emit('voice:host:ban', { targetPlayerId: innocentNonHost.id }, resolve)
+      );
+      expect(hostBanRes.ok).toBe(true);
+      const secondAlert = await secondAlertPromise;
+      expect(secondAlert.penaltyPoints).toBe(100);
+      expect(secondAlert.spoilerCount).toBe(2);
+      expect(secondAlert.source).toBe('host');
+    } finally {
+      s1.disconnect();
+      s2.disconnect();
+      s3.disconnect();
     }
   });
 });

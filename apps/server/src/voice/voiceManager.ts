@@ -4,6 +4,10 @@ import { env } from '../config/env';
 export class VoiceManager {
   /** roomCode -> Map<playerId, VoiceParticipant> */
   private channels = new Map<string, Map<string, VoiceParticipant>>();
+  /** roomCode -> (playerId -> active voice ban info) */
+  private bans = new Map<string, Map<string, { reason: string; count: number; bannedAt: number }>>();
+  /** roomCode -> (playerId -> cumulative spoiler count even after host unmutes) */
+  private spoilerCounts = new Map<string, Map<string, number>>();
   private cachedTurnServers: { expiresAt: number; servers: IceServerConfig[] } | null = null;
 
   getIceServers(): IceServerConfig[] {
@@ -94,6 +98,8 @@ export class VoiceManager {
       channel = new Map();
       this.channels.set(code, channel);
     }
+    const ban = this.bans.get(code)?.get(player.id);
+    const spoilerCount = this.spoilerCounts.get(code)?.get(player.id) ?? 0;
     const existing = channel.get(player.id);
     const participant: VoiceParticipant = existing
       ? {
@@ -101,6 +107,11 @@ export class VoiceManager {
           nickname: player.nickname,
           avatarId: player.avatarId,
           connectionState: 'connected',
+          isMuted: ban ? true : existing.isMuted,
+          isSpeaking: ban ? false : existing.isSpeaking,
+          isVoiceBanned: Boolean(ban),
+          voiceBanReason: ban?.reason ?? null,
+          spoilerCount,
         }
       : {
           playerId: player.id,
@@ -109,9 +120,60 @@ export class VoiceManager {
           isMuted: true, // Always start muted until user explicitly unmutes or joins unmuted
           isSpeaking: false,
           connectionState: 'connected',
+          isVoiceBanned: Boolean(ban),
+          voiceBanReason: ban?.reason ?? null,
+          spoilerCount,
         };
     channel.set(player.id, participant);
-    return participant;
+    return { ...participant };
+  }
+
+  isVoiceBanned(roomCode: string, playerId: string): boolean {
+    return Boolean(this.bans.get(roomCode.toUpperCase())?.has(playerId));
+  }
+
+  banPlayer(
+    roomCode: string,
+    playerId: string,
+    reason: string
+  ): { participant: VoiceParticipant | null; spoilerCount: number } {
+    const code = roomCode.toUpperCase();
+    let roomCounts = this.spoilerCounts.get(code);
+    if (!roomCounts) {
+      roomCounts = new Map();
+      this.spoilerCounts.set(code, roomCounts);
+    }
+    const nextCount = (roomCounts.get(playerId) ?? 0) + 1;
+    roomCounts.set(playerId, nextCount);
+
+    let roomBans = this.bans.get(code);
+    if (!roomBans) {
+      roomBans = new Map();
+      this.bans.set(code, roomBans);
+    }
+    roomBans.set(playerId, { reason, count: nextCount, bannedAt: Date.now() });
+
+    const participant = this.channels.get(code)?.get(playerId);
+    if (!participant) {
+      return { participant: null, spoilerCount: nextCount };
+    }
+    participant.isMuted = true;
+    participant.isSpeaking = false;
+    participant.isVoiceBanned = true;
+    participant.voiceBanReason = reason;
+    participant.spoilerCount = nextCount;
+    return { participant: { ...participant }, spoilerCount: nextCount };
+  }
+
+  unbanPlayer(roomCode: string, playerId: string): VoiceParticipant | null {
+    const code = roomCode.toUpperCase();
+    this.bans.get(code)?.delete(playerId);
+    const participant = this.channels.get(code)?.get(playerId);
+    if (!participant) return null;
+    participant.isVoiceBanned = false;
+    participant.voiceBanReason = null;
+    participant.isMuted = false;
+    return { ...participant };
   }
 
   leave(roomCode: string, playerId: string): boolean {
@@ -126,16 +188,25 @@ export class VoiceManager {
   }
 
   setMuted(roomCode: string, playerId: string, isMuted: boolean): VoiceParticipant | null {
-    const participant = this.channels.get(roomCode.toUpperCase())?.get(playerId);
+    const code = roomCode.toUpperCase();
+    const participant = this.channels.get(code)?.get(playerId);
     if (!participant) return null;
+    if (!isMuted && this.bans.get(code)?.has(playerId)) {
+      return null;
+    }
     participant.isMuted = isMuted;
     if (isMuted) participant.isSpeaking = false;
     return { ...participant };
   }
 
   setSpeaking(roomCode: string, playerId: string, isSpeaking: boolean): VoiceParticipant | null {
-    const participant = this.channels.get(roomCode.toUpperCase())?.get(playerId);
+    const code = roomCode.toUpperCase();
+    const participant = this.channels.get(code)?.get(playerId);
     if (!participant) return null;
+    if (this.bans.get(code)?.has(playerId)) {
+      participant.isSpeaking = false;
+      return null;
+    }
     participant.isSpeaking = participant.isMuted ? false : isSpeaking;
     return { ...participant };
   }
@@ -153,6 +224,9 @@ export class VoiceManager {
   }
 
   deleteRoom(roomCode: string): void {
-    this.channels.delete(roomCode.toUpperCase());
+    const code = roomCode.toUpperCase();
+    this.channels.delete(code);
+    this.bans.delete(code);
+    this.spoilerCounts.delete(code);
   }
 }
