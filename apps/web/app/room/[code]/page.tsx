@@ -518,6 +518,8 @@ export default function RoomPage() {
         if (updated.status === 'lobby') {
           setGameState(null);
           setResults(null);
+          setKingsPrivate(null);
+          setImposterPrivate(null);
           setDoodlPrivate(null);
           setUnoPrivate(null);
         }
@@ -527,8 +529,21 @@ export default function RoomPage() {
       toast(`${p.nickname} joined the room`, 'success');
       announceArenaEntry(p.nickname);
     };
+    const onPlayerLeft = (p: { nickname: string }) => {
+      toast(`${p.nickname} left the room`, 'info');
+    };
+    const onRoomError = (payload: { message: string }) => {
+      if (payload?.message) {
+        setError(payload.message);
+        toast(payload.message, 'error');
+      }
+    };
     const onGameStarted = (state: typeof gameState) => {
       setResults(null);
+      setKingsPrivate(null);
+      setImposterPrivate(null);
+      setDoodlPrivate(null);
+      setUnoPrivate(null);
       setGameState(state);
       setLaunchSplash(true);
     };
@@ -571,6 +586,8 @@ export default function RoomPage() {
     socket.on('disconnect', onDisconnect);
     socket.on('room:updated', onRoomUpdated);
     socket.on('room:player:joined', onPlayerJoined);
+    socket.on('room:player:left', onPlayerLeft);
+    socket.on('room:error', onRoomError);
     socket.on('game:started', onGameStarted);
     socket.on('game:updated', onGameUpdated);
     socket.on('game:kings:private', onKingsPrivate);
@@ -597,6 +614,8 @@ export default function RoomPage() {
       socket.off('disconnect', onDisconnect);
       socket.off('room:updated', onRoomUpdated);
       socket.off('room:player:joined', onPlayerJoined);
+      socket.off('room:player:left', onPlayerLeft);
+      socket.off('room:error', onRoomError);
       socket.off('game:started', onGameStarted);
       socket.off('game:updated', onGameUpdated);
       socket.off('game:kings:private', onKingsPrivate);
@@ -726,7 +745,7 @@ export default function RoomPage() {
       <div
         className={
           isLudoPlaying
-            ? `w-full max-w-none px-2.5 sm:px-4 py-2 lg:h-[100dvh] lg:overflow-hidden flex flex-col gap-2 ${voiceActive ? 'pb-24 lg:pb-2' : ''
+            ? `w-full max-w-none px-2.5 sm:px-4 py-2 lg:min-h-[calc(100dvh-4.5rem)] flex flex-col gap-2 ${voiceActive ? 'pb-24 lg:pb-4' : ''
             }`
             : `max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6 ${voiceActive ? 'pb-28' : ''
             }`
@@ -1088,6 +1107,21 @@ export default function RoomPage() {
                     <p className="text-xs sm:text-sm text-arcade-text-secondary mt-0.5 line-clamp-2">
                       {selectedGameMeta?.description}
                     </p>
+                    {!isHost && (
+                      <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+                        <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded bg-arcade-bg-secondary border border-arcade-border text-arcade-text-secondary capitalize">
+                          {room.settings.intensity}
+                        </span>
+                        <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded bg-arcade-bg-secondary border border-arcade-border text-arcade-text-secondary">
+                          {room.settings.timerSeconds > 0 ? `${room.settings.timerSeconds}s timer` : 'Untimed'}
+                        </span>
+                        {room.settings.isLocked && (
+                          <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded bg-arcade-warning/15 border border-arcade-warning/30 text-arcade-warning">
+                            Locked
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                   {!isHost && (
                     <button
@@ -1263,7 +1297,11 @@ export default function RoomPage() {
                   <button
                     type="button"
                     onClick={startGame}
-                    disabled={!socketConnected || startingGame}
+                    disabled={
+                      !socketConnected ||
+                      startingGame ||
+                      room.players.length < (selectedGameMeta?.minPlayers ?? 2)
+                    }
                     className="arcade-btn-primary w-full py-4 text-base sm:text-lg"
                   >
                     {startingGame ? (
@@ -1760,8 +1798,8 @@ export default function RoomPage() {
           onConfirm={() => confirmAction?.onConfirm()}
           onCancel={() => setConfirmAction(null)}
         />
-      </div >
+      </div>
       <VoiceFloatingBar />
-    </VoiceProvider >
+    </VoiceProvider>
   );
 }

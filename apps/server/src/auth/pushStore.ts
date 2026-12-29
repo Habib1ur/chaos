@@ -93,8 +93,31 @@ export function getVapidPublicKey(): string {
   return ensureVapidReady().publicKey;
 }
 
+const ALLOWED_WEB_PUSH_SUFFIXES = [
+  '.googleapis.com',
+  '.mozilla.com',
+  '.push.apple.com',
+  '.notify.windows.com',
+  '.push.samsungosp.com',
+];
+
+function isValidWebPushEndpoint(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'https:') return false;
+    const host = u.hostname.toLowerCase();
+    if (!host || host === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(':')) {
+      return false;
+    }
+    return ALLOWED_WEB_PUSH_SUFFIXES.some((suffix) => host.endsWith(suffix));
+  } catch {
+    return false;
+  }
+}
+
 export function savePushSubscription(userId: string, sub: PushSubscription): void {
   if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) return;
+  if (!isValidWebPushEndpoint(sub.endpoint)) return;
   const list = subscriptionsByUserId.get(userId) ?? [];
   const filtered = list.filter((s) => s.endpoint !== sub.endpoint);
   filtered.push(sub);

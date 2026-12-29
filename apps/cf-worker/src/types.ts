@@ -21,6 +21,11 @@ export interface Env {
   SUPABASE_SERVICE_ROLE_KEY?: string;
   CF_CALLS_APP_ID?: string;
   CF_CALLS_APP_SECRET?: string;
+  CF_TURN_KEY_ID?: string;
+  CF_TURN_API_TOKEN?: string;
+  TURN_URL?: string;
+  TURN_USERNAME?: string;
+  TURN_CREDENTIAL?: string;
 }
 
 export interface WsClientFrame {

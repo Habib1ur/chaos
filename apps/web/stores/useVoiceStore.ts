@@ -6,6 +6,8 @@ import type { VoiceConnectionStatus, VoiceParticipant } from '@chaos/shared';
 interface VoiceStoreState {
   status: VoiceConnectionStatus;
   error: string | null;
+  transport: 'sfu' | 'p2p' | 'none';
+  iceState: 'connecting' | 'connected' | 'failed';
   participants: VoiceParticipant[];
   isMuted: boolean;
   isDeafened: boolean;
@@ -18,6 +20,8 @@ interface VoiceStoreState {
   micLevel: number;
 
   setStatus: (status: VoiceConnectionStatus, error?: string | null) => void;
+  setTransport: (transport: 'sfu' | 'p2p' | 'none') => void;
+  setIceState: (iceState: 'connecting' | 'connected' | 'failed') => void;
   setParticipants: (participants: VoiceParticipant[]) => void;
   upsertParticipant: (participant: VoiceParticipant) => void;
   removeParticipant: (playerId: string) => void;
@@ -40,6 +44,8 @@ interface VoiceStoreState {
 export const useVoiceStore = create<VoiceStoreState>((set) => ({
   status: 'disconnected',
   error: null,
+  transport: 'none',
+  iceState: 'connecting',
   participants: [],
   isMuted: true,
   isDeafened: false,
@@ -52,6 +58,8 @@ export const useVoiceStore = create<VoiceStoreState>((set) => ({
   micLevel: 0,
 
   setStatus: (status, error = null) => set({ status, error }),
+  setTransport: (transport) => set({ transport }),
+  setIceState: (iceState) => set({ iceState }),
 
   setParticipants: (participants) => set({ participants }),
 
@@ -80,7 +88,7 @@ export const useVoiceStore = create<VoiceStoreState>((set) => ({
     set((s) => ({
       peerVolumes: {
         ...s.peerVolumes,
-        [playerId]: Math.max(0, Math.min(150, volume)),
+        [playerId]: Math.max(0, Math.min(100, volume)),
       },
     })),
 
@@ -91,6 +99,9 @@ export const useVoiceStore = create<VoiceStoreState>((set) => ({
     set({
       status: 'disconnected',
       error: null,
+      transport: 'none',
+      iceState: 'connecting',
+      participants: [],
       isMuted: true,
       isDeafened: false,
       micLevel: 0,

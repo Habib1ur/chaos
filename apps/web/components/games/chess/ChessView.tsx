@@ -45,6 +45,11 @@ export function ChessView({ room, state, playerId, isHost }: Props) {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
+    setSelectedSq(null);
+    setPendingPromo(null);
+  }, [state.turn, state.round, state.phase]);
+
+  useEffect(() => {
     if (state.phase !== 'playing' || !state.timeControlSec) return;
     const t = setInterval(() => setNowMs(Date.now()), 250);
     return () => clearInterval(t);

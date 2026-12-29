@@ -688,7 +688,7 @@ function runBotStep(
         .filter((n) => n !== myNum);
       if (validTargets.length === 0) return;
 
-      const assignments = validTargets.slice(0, Math.min(3, validTargets.length)).map((targetNumber, i) => {
+      const assignments = validTargets.map((targetNumber, i) => {
         const isDare = i % 2 === 0;
         return {
           targetNumber,
@@ -717,7 +717,13 @@ function runBotStep(
     }
 
     if (state.phase === 'king-twist' && state.kingPlayerId && botSet.has(state.kingPlayerId)) {
-      engine.handleAction(ctx, state.kingPlayerId, 'resolve-king-twist');
+      if (state.kingTwist?.status === 'pending') {
+        engine.handleAction(ctx, state.kingPlayerId, 'resolve-king-twist', {
+          outcome: 'completed',
+        });
+      } else {
+        engine.handleAction(ctx, state.kingPlayerId, 'next-round');
+      }
     }
     return;
   }
@@ -725,7 +731,10 @@ function runBotStep(
   // 4. WHO SAID THAT
   if (state.gameId === 'who-said-that') {
     if (state.phase === 'submitting' && engine.handleSubmit) {
-      const pendingBot = botIds.find((id) => !state.submittedPlayerIds.includes(id));
+      const pendingBot = botIds.find(
+        (id) =>
+          id !== state.spotlightPlayerId && !state.submittedPlayerIds.includes(id)
+      );
       if (pendingBot) {
         engine.handleSubmit(ctx, pendingBot, {
           text: pickRandom(BOT_CONFESSIONS),

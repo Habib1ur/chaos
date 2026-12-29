@@ -63,10 +63,14 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-scroll-behavior="smooth"
       className={`dark ${inter.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
-      <body className="min-h-dvh flex flex-col font-sans bg-arcade-bg text-arcade-text">
+      <body
+        className="min-h-dvh flex flex-col font-sans bg-arcade-bg text-arcade-text"
+        suppressHydrationWarning
+      >
         <a href="#main-content" className="skip-link">
           Skip to main content
         </a>

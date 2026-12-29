@@ -1,13 +1,13 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   GAME_CATALOG,
+  reactionSchema,
   type ActiveGameState,
   type ChatMessage,
   type GameId,
   type GameResultSummary,
   type IceServerConfig,
   type PlayerInfo,
-  type ReactionEmoji,
   type ReactionPayload,
   type RoomInvitePayload,
   type RoomSettings,
@@ -18,6 +18,7 @@ import {
 import type { GameEngine, GameRuntimeContext } from '../../server/src/games/engine';
 import { clearBotTimers, scheduleBotTurn } from '../../server/src/games/botRunner';
 import type { InternalRoom } from '../../server/src/rooms/roomManager';
+import { isContentSafe } from '../../server/src/utils/moderation';
 import { hashPassword, signToken, verifyPassword, verifyToken } from './crypto';
 import { createGameEngine } from './gameFactory';
 import { getSessionSecret, type Env, type PublicRoomSummary, type WsClientFrame, type WsServerFrame } from './types';
@@ -46,7 +47,7 @@ const DEFAULT_SETTINGS: RoomSettings = {
 };
 
 const BOT_NAMES = ['ChaosBot', 'NovaAI', 'PixelBot', 'GlitchAI', 'TurboBot', 'EchoAI'];
-const BOT_AVATARS = ['robot', 'alien', 'ghost', 'cyber', 'dragon', 'cat'];
+const BOT_AVATARS = ['robot', 'alien', 'ghost', 'ninja', 'dragon', 'cat'];
 const EMPTY_ROOM_TTL_MS = 15 * 60_000;
 const INACTIVE_ROOM_TTL_MS = 20 * 60_000;
 const DIRECTORY_HEARTBEAT_MS = 5 * 60_000;
@@ -248,10 +249,14 @@ export class RoomDurableObject extends DurableObject<Env> {
     await this.scheduleInactivityAlarm(true);
   }
 
+  private rateHitsLastPrunedAt = 0;
+  private cachedTurnServers: { expiresAt: number; servers: IceServerConfig[] } | null = null;
+
   private allowRate(key: string, maxRequests: number, windowMs: number): boolean {
     const now = Date.now();
     const cutoff = now - windowMs;
-    if (this.rateHits.size > 200) {
+    if (this.rateHits.size > 200 && now - this.rateHitsLastPrunedAt >= windowMs) {
+      this.rateHitsLastPrunedAt = now;
       for (const [k, list] of this.rateHits.entries()) {
         const kept = list.filter((t) => t > cutoff);
         if (kept.length === 0) this.rateHits.delete(k);
@@ -277,10 +282,75 @@ export class RoomDurableObject extends DurableObject<Env> {
     }
   }
 
-  private getIceServers(): IceServerConfig[] {
-    return [
-      { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+  private async getIceServers(): Promise<IceServerConfig[]> {
+    const servers: IceServerConfig[] = [
+      {
+        urls: [
+          'stun:stun.cloudflare.com:3478',
+          'stun:stun.l.google.com:19302',
+          'stun:stun1.l.google.com:19302',
+        ],
+      },
     ];
+
+    // 1. Dynamic short-lived Cloudflare Realtime TURN credentials (UDP + TCP + TLS)
+    const turnKeyId = this.env.CF_TURN_KEY_ID?.trim();
+    const turnApiToken = this.env.CF_TURN_API_TOKEN?.trim();
+    if (turnKeyId && turnApiToken) {
+      const now = Date.now();
+      if (this.cachedTurnServers && this.cachedTurnServers.expiresAt > now) {
+        servers.push(...this.cachedTurnServers.servers);
+      } else {
+        try {
+          const res = await fetch(
+            `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(turnKeyId)}/credentials/generate-ice-servers`,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${turnApiToken}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ ttl: 3600 }),
+            }
+          );
+          if (res.ok) {
+            const json = (await res.json()) as {
+              iceServers?: IceServerConfig | IceServerConfig[];
+            };
+            const list = Array.isArray(json.iceServers)
+              ? json.iceServers
+              : json.iceServers
+                ? [json.iceServers]
+                : [];
+            if (list.length > 0) {
+              this.cachedTurnServers = {
+                expiresAt: now + 10 * 60_000,
+                servers: list,
+              };
+              servers.push(...list);
+            }
+          }
+        } catch {
+          // Fall back to static TURN / STUN
+        }
+      }
+    }
+
+    // 2. Static TURN server fallback (if configured)
+    if (this.env.TURN_URL) {
+      const turnUrls = this.env.TURN_URL.split(',')
+        .map((u) => u.trim())
+        .filter(Boolean);
+      if (turnUrls.length > 0) {
+        servers.push({
+          urls: turnUrls.length === 1 ? turnUrls[0]! : turnUrls,
+          ...(this.env.TURN_USERNAME ? { username: this.env.TURN_USERNAME } : {}),
+          ...(this.env.TURN_CREDENTIAL ? { credential: this.env.TURN_CREDENTIAL } : {}),
+        });
+      }
+    }
+
+    return servers;
   }
 
   private removeVoiceParticipant(playerId: string): void {
@@ -319,6 +389,18 @@ export class RoomDurableObject extends DurableObject<Env> {
     }
   }
 
+  private broadcastExcept(excludeWs: WebSocket, event: string, data: unknown): void {
+    const payload = JSON.stringify({ e: event, d: data });
+    for (const ws of this.peers.keys()) {
+      if (ws === excludeWs) continue;
+      try {
+        ws.send(payload);
+      } catch {
+        this.peers.delete(ws);
+      }
+    }
+  }
+
   private sendToPlayer(playerId: string, event: string, data: unknown): void {
     for (const [ws, peer] of this.peers.entries()) {
       if (peer.playerId === playerId) {
@@ -330,7 +412,7 @@ export class RoomDurableObject extends DurableObject<Env> {
   private broadcastRoomUpdated(): void {
     if (this.room) {
       this.broadcast('room:updated', this.room);
-      void this.persistSnapshot();
+      this.ctx.waitUntil(this.persistSnapshot());
     }
   }
 
@@ -352,7 +434,7 @@ export class RoomDurableObject extends DurableObject<Env> {
       selectedGame: this.room.selectedGame,
       playerCount: this.room.players.length,
       maxPlayers: this.room.settings.maxPlayers,
-      isPublic: this.room.settings.visibility === 'public',
+      isPublic: this.room.settings.visibility === 'public' && !this.room.settings.isLocked,
       hasPassword: this.room.settings.hasPassword,
       status: this.room.status,
       intensity: this.room.settings.intensity,
@@ -1188,11 +1270,23 @@ export class RoomDurableObject extends DurableObject<Env> {
         reply({ ok: false, error: 'Only the host can start a rematch.' });
         return;
       }
+      const meta = GAME_CATALOG.find((g) => g.id === room.selectedGame);
+      if (meta && room.players.length < meta.minPlayers) {
+        reply({
+          ok: false,
+          error: `${meta.name} requires at least ${meta.minPlayers} players.`,
+        });
+        return;
+      }
       clearBotTimers(room.code);
       this.engine?.cleanup?.();
       this.engine = createGameEngine(room.selectedGame);
       this.lastResults = null;
       room.status = 'playing';
+      for (const pl of room.players) {
+        pl.score = 0;
+        if (pl.presence !== 'disconnected') pl.presence = 'playing';
+      }
       this.broadcastRoomUpdated();
       const state = this.engine.start(this.buildRuntimeContext());
       this.broadcast('game:started', state);
@@ -1215,6 +1309,9 @@ export class RoomDurableObject extends DurableObject<Env> {
       this.engine = null;
       this.lastResults = null;
       room.status = 'lobby';
+      for (const pl of room.players) {
+        if (pl.presence !== 'disconnected') pl.presence = 'online';
+      }
       this.broadcastRoomUpdated();
       void this.syncDirectory();
       reply({ ok: true });
@@ -1222,6 +1319,10 @@ export class RoomDurableObject extends DurableObject<Env> {
     }
 
     if (e === 'chat:send') {
+      if (!room.settings.enableChat) {
+        reply({ ok: false, error: 'Chat is disabled by the host.' });
+        return;
+      }
       if (!this.allowRate(`chat:${peer.playerId}`, 6, 4000)) {
         reply({ ok: false, error: 'You are sending messages too fast.' });
         return;
@@ -1229,6 +1330,11 @@ export class RoomDurableObject extends DurableObject<Env> {
       const sender = room.players.find((p) => p.id === peer.playerId);
       const content = String(d.content || '').replace(/[<>]/g, '').trim().slice(0, 300);
       if (sender && content) {
+        const safety = isContentSafe(content);
+        if (!safety.safe) {
+          reply({ ok: false, error: safety.reason || 'Message blocked by safety filter.' });
+          return;
+        }
         const doodl = this.engine as {
           gameId?: string;
           evaluateAndApplyGuess?: (
@@ -1303,17 +1409,37 @@ export class RoomDurableObject extends DurableObject<Env> {
         reply({ ok: false, error: 'Too many reactions.' });
         return;
       }
+      const parsedRx = reactionSchema.safeParse({ emoji: d.emoji });
       const sender = room.players.find((p) => p.id === peer.playerId);
-      if (sender && d.emoji) {
+      if (sender && parsedRx.success) {
         const rx: ReactionPayload = {
           id: `rx-${crypto.randomUUID().slice(0, 8)}`,
           playerId: sender.id,
           playerName: sender.nickname,
-          emoji: d.emoji as ReactionEmoji,
+          emoji: parsedRx.data.emoji,
           timestamp: Date.now(),
         };
         this.broadcast('reaction:received', rx);
       }
+      reply({ ok: true });
+      return;
+    }
+
+    if (e === 'submission:report') {
+      if (!this.allowRate(`report:${peer.playerId}`, 4, 60_000)) {
+        reply({ ok: false, error: 'Too many reports. Please wait a moment.' });
+        return;
+      }
+      this.broadcast('chat:message', {
+        id: `sys-${crypto.randomUUID().slice(0, 8)}`,
+        roomId: room.id,
+        senderId: null,
+        senderName: 'CHAOS',
+        senderAvatar: 'crown',
+        content: 'A content report was logged for review.',
+        type: 'system',
+        timestamp: Date.now(),
+      });
       reply({ ok: true });
       return;
     }
@@ -1454,15 +1580,22 @@ export class RoomDurableObject extends DurableObject<Env> {
         reply({ ok: false, error: 'Player not found.' });
         return;
       }
-      const participant: VoiceParticipant = this.voiceParticipants.get(me.id) ?? {
-        playerId: me.id,
-        nickname: me.nickname,
-        avatarId: me.avatarId,
-        isMuted: true,
-        isSpeaking: false,
-        connectionState: 'connected',
-      };
-      participant.connectionState = 'connected';
+      const existing = this.voiceParticipants.get(me.id);
+      const participant: VoiceParticipant = existing
+        ? {
+            ...existing,
+            nickname: me.nickname,
+            avatarId: me.avatarId,
+            connectionState: 'connected',
+          }
+        : {
+            playerId: me.id,
+            nickname: me.nickname,
+            avatarId: me.avatarId,
+            isMuted: true,
+            isSpeaking: false,
+            connectionState: 'connected',
+          };
       this.voiceParticipants.set(me.id, participant);
       const list = Array.from(this.voiceParticipants.values());
       let sfuEnabled = Boolean(this.env.CF_CALLS_APP_ID && this.env.CF_CALLS_APP_SECRET);
@@ -1481,24 +1614,34 @@ export class RoomDurableObject extends DurableObject<Env> {
         sessionId: info.sessionId,
         trackName: info.trackName,
       }));
+      const iceServers = await this.getIceServers();
       reply({
         ok: true,
         data: {
           participants: list,
-          iceServers: this.getIceServers(),
+          iceServers,
           sfuEnabled,
           sfuTracks: sfuTrackList,
         },
       });
-      this.broadcast('voice:participant:joined', participant);
+      this.broadcastExcept(ws, 'voice:participant:joined', participant);
       this.broadcast('voice:participants', list);
       return;
     }
 
     if (e === 'voice:sfu:publish') {
-      const sessionId = typeof d.sessionId === 'string' ? d.sessionId : '';
-      const trackName = typeof d.trackName === 'string' ? d.trackName : '';
-      if (sessionId && trackName) {
+      if (!this.voiceParticipants.has(peer.playerId)) {
+        reply({ ok: false, error: 'Not in voice chat.' });
+        return;
+      }
+      const sessionId = typeof d.sessionId === 'string' ? d.sessionId.trim() : '';
+      const trackName = typeof d.trackName === 'string' ? d.trackName.trim() : '';
+      if (
+        sessionId.length >= 8 &&
+        sessionId.length <= 128 &&
+        trackName.length >= 2 &&
+        trackName.length <= 128
+      ) {
         this.sfuTracks.set(peer.playerId, { sessionId, trackName });
         for (const [sock, info] of this.peers.entries()) {
           if (info.playerId && info.playerId !== peer.playerId) {
@@ -1534,12 +1677,21 @@ export class RoomDurableObject extends DurableObject<Env> {
       const vp = this.voiceParticipants.get(peer.playerId);
       if (vp) {
         vp.isSpeaking = vp.isMuted ? false : Boolean(d.isSpeaking);
-        this.broadcast('voice:participant:updated', { ...vp });
+        this.broadcastExcept(ws, 'voice:participant:updated', { ...vp });
       }
       return;
     }
 
     if (e === 'voice:offer' && typeof d.targetPlayerId === 'string') {
+      if (
+        !this.voiceParticipants.has(peer.playerId) ||
+        !this.voiceParticipants.has(d.targetPlayerId) ||
+        !this.allowRate(`voice-sig:${peer.playerId}`, 60, 10_000)
+      ) {
+        return;
+      }
+      const serialized = d.sdp ? JSON.stringify(d.sdp) : '';
+      if (!serialized || serialized.length > 32_768) return;
       this.sendToPlayer(d.targetPlayerId, 'voice:offer', {
         fromPlayerId: peer.playerId,
         sdp: d.sdp,
@@ -1548,6 +1700,15 @@ export class RoomDurableObject extends DurableObject<Env> {
     }
 
     if (e === 'voice:answer' && typeof d.targetPlayerId === 'string') {
+      if (
+        !this.voiceParticipants.has(peer.playerId) ||
+        !this.voiceParticipants.has(d.targetPlayerId) ||
+        !this.allowRate(`voice-sig:${peer.playerId}`, 60, 10_000)
+      ) {
+        return;
+      }
+      const serialized = d.sdp ? JSON.stringify(d.sdp) : '';
+      if (!serialized || serialized.length > 32_768) return;
       this.sendToPlayer(d.targetPlayerId, 'voice:answer', {
         fromPlayerId: peer.playerId,
         sdp: d.sdp,
@@ -1556,6 +1717,15 @@ export class RoomDurableObject extends DurableObject<Env> {
     }
 
     if (e === 'voice:ice-candidate' && typeof d.targetPlayerId === 'string') {
+      if (
+        !this.voiceParticipants.has(peer.playerId) ||
+        !this.voiceParticipants.has(d.targetPlayerId) ||
+        !this.allowRate(`voice-ice:${peer.playerId}`, 150, 10_000)
+      ) {
+        return;
+      }
+      const serialized = d.candidate ? JSON.stringify(d.candidate) : '';
+      if (!serialized || serialized.length > 4096) return;
       this.sendToPlayer(d.targetPlayerId, 'voice:ice-candidate', {
         fromPlayerId: peer.playerId,
         candidate: d.candidate,

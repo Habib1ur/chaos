@@ -24,6 +24,7 @@ let activeSocketUrl: string | null = null;
 let proxyInstance: ChaosSocket | null = null;
 const registeredListeners = new Map<string, Set<AnyListener>>();
 let latestAuthToken: string | null = null;
+let consecutiveSocketErrors = 0;
 
 function createRealSocket(targetUrl: string): ChaosSocket {
   const kind = getActiveBackendKind();
@@ -40,6 +41,7 @@ function createRealSocket(targetUrl: string): ChaosSocket {
         });
 
   sock.on('connect', () => {
+    consecutiveSocketErrors = 0;
     void getStoredItem(AUTH_TOKEN_KEY).then((stored) => {
       const tok = stored || latestAuthToken;
       if (tok && sock.connected) {
@@ -47,6 +49,16 @@ function createRealSocket(targetUrl: string): ChaosSocket {
       }
     });
   });
+
+  if (kind === 'render') {
+    sock.on('connect_error', () => {
+      consecutiveSocketErrors += 1;
+      if (consecutiveSocketErrors >= 2) {
+        consecutiveSocketErrors = 0;
+        void probeAndResolveBackend(true);
+      }
+    });
+  }
 
   // Migrate all existing screen listeners onto the new socket
   for (const [ev, set] of registeredListeners.entries()) {
@@ -218,6 +230,9 @@ export function reconnectChaosSocket(): ChaosSocket {
     realSocket = null;
     activeSocketUrl = null;
   }
+  void probeAndResolveBackend(true).then(() => {
+    ensureRealSocket();
+  });
   return getChaosSocket();
 }
 

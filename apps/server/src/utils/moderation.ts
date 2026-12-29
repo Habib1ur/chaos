@@ -29,6 +29,7 @@ export function isContentSafe(input: string): { safe: boolean; reason?: string }
 
 export class SlidingWindowLimiter {
   private hits = new Map<string, number[]>();
+  private lastPrunedAt = 0;
 
   constructor(
     private readonly maxRequests: number,
@@ -36,6 +37,7 @@ export class SlidingWindowLimiter {
   ) {}
 
   private prune(now: number): void {
+    this.lastPrunedAt = now;
     const cutoff = now - this.windowMs;
     for (const [k, list] of this.hits.entries()) {
       const kept = list.filter((t) => t > cutoff);
@@ -49,7 +51,7 @@ export class SlidingWindowLimiter {
 
   allow(key: string): boolean {
     const now = Date.now();
-    if (this.hits.size > 500) {
+    if (this.hits.size > 500 && now - this.lastPrunedAt >= this.windowMs) {
       this.prune(now);
     }
     const cutoff = now - this.windowMs;

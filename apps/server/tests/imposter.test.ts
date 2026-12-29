@@ -111,10 +111,10 @@ describe('IMPOSTER Multiplayer Integration', () => {
 
       let latestState: ImposterState | null = null;
       host.on('game:started', (st) => {
-        if (st.gameId === 'imposter') latestState = st;
+        if (st.gameId === 'imposter' && 'clues' in st) latestState = st;
       });
       host.on('game:updated', (st) => {
-        if (st.gameId === 'imposter') latestState = st;
+        if (st.gameId === 'imposter' && 'clues' in st) latestState = st;
       });
 
       const started = await new Promise<{ ok: boolean }>((resolve) => {

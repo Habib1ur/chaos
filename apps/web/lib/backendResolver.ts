@@ -104,7 +104,7 @@ export async function probeAndResolveBackend(force = false): Promise<string> {
   }
   if (probePromise && !force) return probePromise;
 
-  probePromise = (async () => {
+  const currentProbe = (async () => {
     const renderOk = await isHealthyJson(PRIMARY_URL, 4500);
     if (renderOk) {
       setActive('render', PRIMARY_URL);
@@ -117,10 +117,13 @@ export async function probeAndResolveBackend(force = false): Promise<string> {
     }
     return activeUrl;
   })();
+  probePromise = currentProbe;
 
   try {
-    return await probePromise;
+    return await currentProbe;
   } finally {
-    probePromise = null;
+    if (probePromise === currentProbe) {
+      probePromise = null;
+    }
   }
 }

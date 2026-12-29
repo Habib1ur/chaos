@@ -853,15 +853,39 @@ export class SocialDurableObject extends DurableObject<Env> {
         return json({ ok: true });
       }
 
+      if (p === '/api/friends/push/vapid-key' && req.method === 'GET') {
+        return json({ ok: true, enabled: false, publicKey: null });
+      }
+
+      if (p === '/api/friends/push/subscribe' && (req.method === 'POST' || req.method === 'DELETE')) {
+        return json({ ok: true, enabled: false });
+      }
+
       if (p === '/api/friends/push/expo/subscribe' && req.method === 'POST') {
         const body = (await req.json()) as { token?: string };
         const tok = (body.token || '').trim();
-        if (tok) {
+        if (
+          tok &&
+          tok.length <= 200 &&
+          (tok.startsWith('ExponentPushToken[') || tok.startsWith('ExpoPushToken['))
+        ) {
           sql.exec(
             `INSERT OR IGNORE INTO expo_tokens (user_id, token) VALUES (?, ?)`,
             me.id,
             tok
           );
+          const existing = sql
+            .exec(`SELECT token FROM expo_tokens WHERE user_id = ?`, me.id)
+            .toArray() as Array<{ token: string }>;
+          if (existing.length > 5) {
+            for (const old of existing.slice(0, existing.length - 5)) {
+              sql.exec(
+                `DELETE FROM expo_tokens WHERE user_id = ? AND token = ?`,
+                me.id,
+                old.token
+              );
+            }
+          }
         }
         return json({ ok: true });
       }
@@ -947,11 +971,15 @@ export class SocialDurableObject extends DurableObject<Env> {
       if (!current.allowed) {
         return json(current, 429);
       }
-      const body = (await req.json().catch(() => ({}))) as { kind?: 'session' | 'pull' };
+      const body = (await req.json().catch(() => ({}))) as {
+        kind?: 'session' | 'pull';
+        count?: number;
+      };
+      const delta = Math.max(1, Math.min(20, Math.floor(Number(body.count ?? 1)) || 1));
       if (body.kind === 'session') {
-        sql.exec(`UPDATE sfu_quota SET sessions = sessions + 1 WHERE month = ?`, month);
+        sql.exec(`UPDATE sfu_quota SET sessions = sessions + ? WHERE month = ?`, delta, month);
       } else if (body.kind === 'pull') {
-        sql.exec(`UPDATE sfu_quota SET track_pulls = track_pulls + 1 WHERE month = ?`, month);
+        sql.exec(`UPDATE sfu_quota SET track_pulls = track_pulls + ? WHERE month = ?`, delta, month);
       }
       return json(readRow());
     }

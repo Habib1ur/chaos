@@ -14,9 +14,12 @@ import { registerSocketHandlers } from './sockets/socketHandler';
 
 export function createChaosServer() {
   const app = express();
+  app.set('trust proxy', 1);
   const server = http.createServer(app);
 
-  const allowedOrigins = env.FRONTEND_URL.split(',').map((o) => o.trim());
+  const allowedOrigins = env.FRONTEND_URL.split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
   const corsOrigin = (
     origin: string | undefined,
     callback: (err: Error | null, allow?: boolean) => void
@@ -100,7 +103,7 @@ export function createChaosServer() {
 if (require.main === module) {
   void (async () => {
     await initSocialStoreFromDb();
-    const { server, roomManager } = createChaosServer();
+    const { server, io, roomManager } = createChaosServer();
     const purged = await roomManager.purgeStaleDbRooms();
     if (purged > 0) {
       console.log(`[CHAOS Server] Purged ${purged} stale room(s) from database.`);
@@ -108,5 +111,15 @@ if (require.main === module) {
     server.listen(env.PORT, () => {
       console.log(`[CHAOS Server] Listening on http://localhost:${env.PORT}`);
     });
+
+    const shutdown = () => {
+      roomManager.destroy();
+      io.close();
+      server.close(() => {
+        void prisma?.$disconnect().finally(() => process.exit(0));
+      });
+    };
+    process.on('SIGTERM', shutdown);
+    process.on('SIGINT', shutdown);
   })();
 }

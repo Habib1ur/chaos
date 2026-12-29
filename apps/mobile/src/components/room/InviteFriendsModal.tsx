@@ -63,7 +63,17 @@ export function InviteFriendsModal({
     setErrorMsg(null);
     setStatusMsg(null);
     setSendingId(fr.id);
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      setSendingId(null);
+      setErrorMsg('Invite request timed out. Please try again.');
+    }, 6500);
     getChaosSocket().emit('room:invite:send', { targetUserId: fr.id }, (res) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       setSendingId(null);
       if (res?.ok) {
         triggerHaptic('success');

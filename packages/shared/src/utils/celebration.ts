@@ -164,6 +164,9 @@ export function detectWinFromGameState(
   // Dots & Boxes
   if (state.gameId === 'dots-and-boxes' && 'hLines' in state && state.phase === 'finished') {
     const entries = Object.entries(state.boxCounts).sort((a, b) => b[1] - a[1]);
+    if (entries.length > 1 && entries[0]?.[1] === entries[1]?.[1]) {
+      return null;
+    }
     const winnerId = entries[0]?.[0];
     if (winnerId) {
       return {
@@ -195,8 +198,12 @@ export function detectWinFromGameState(
 
   // Doodl
   if (state.gameId === 'doodl' && 'currentDrawerId' in state && state.phase === 'GAME_END') {
-    const top = [...room.players].sort((a, b) => b.score - a.score)[0];
-    if (top) {
+    const sorted = [...room.players].sort((a, b) => b.score - a.score);
+    if (sorted.length > 1 && sorted[0]?.score === sorted[1]?.score) {
+      return null;
+    }
+    const top = sorted[0];
+    if (top && top.score > 0) {
       return {
         key: `doodl:${top.id}:${top.score}`,
         headline: `${top.nickname} Wins!`,

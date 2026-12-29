@@ -723,6 +723,15 @@ export class ImposterEngine implements GameEngine<ImposterState> {
       return { ok: false, error: 'Clue must be between 1 and 48 characters.' };
     }
 
+    const normClue = normalizeWord(cleaned);
+    const normSecret = normalizeWord(this.secretWord);
+    if (
+      normSecret.length > 0 &&
+      (normClue === normSecret || (normSecret.length >= 3 && normClue.includes(normSecret)))
+    ) {
+      return { ok: false, error: "Don't include the secret word in your clue!" };
+    }
+
     const player = ctx.players.find((p) => p.id === playerId);
     if (!player) {
       return { ok: false, error: 'Player not found.' };

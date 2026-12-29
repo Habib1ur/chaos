@@ -288,6 +288,7 @@ export class CfWebSocketAdapter {
         // ignore
       }
       this.ws = null;
+      this.flushPendingAcks('Switched room connection.');
     }
     this.manualDisconnect = false;
     this.activeRoomCode = upper;
@@ -409,9 +410,16 @@ export class CfWebSocketAdapter {
     if (event === 'room:create') {
       void (async () => {
         try {
-          const res = await fetch(`${this.baseUrl}/api/rooms/new-code`);
-          const json = (await res.json()) as { ok: boolean; code: string };
-          const code = json.code;
+          const res = await fetch(`${this.baseUrl}/api/rooms/new-code`, {
+            signal:
+              typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+                ? AbortSignal.timeout(8000)
+                : undefined,
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const json = (await res.json()) as { ok?: boolean; code?: string };
+          const code = typeof json?.code === 'string' ? json.code : '';
+          if (!json?.ok || !code) throw new Error('Invalid room code response');
           const ws = await this.ensureRoomConnection(code);
           sendFrame(ws, { ...(payload as Record<string, unknown>), code });
         } catch {
@@ -516,6 +524,7 @@ export class CfWebSocketAdapter {
         // ignore
       }
       this.ws = null;
+      this.flushPendingAcks('Switched room connection.');
     }
     this.activeRoomCode = null;
   }

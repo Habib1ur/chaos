@@ -329,11 +329,19 @@ export default function RoomScreen() {
       if (nextRoom?.status === 'lobby') {
         setGameState(null);
         setResults(null);
+        setKingsPrivate(null);
+        setImposterPrivate(null);
+        setDoodlPrivate(null);
+        setUnoPrivate(null);
       }
     };
     const onGameStarted = (st: ActiveGameState) => {
       triggerHaptic('success');
       setResults(null);
+      setKingsPrivate(null);
+      setImposterPrivate(null);
+      setDoodlPrivate(null);
+      setUnoPrivate(null);
       setGameState(st);
       setTab('stage');
       setLaunchSplash(true);
@@ -538,19 +546,14 @@ export default function RoomScreen() {
   };
 
   const chatScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   useEffect(() => {
     const showEv = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEv = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const s1 = Keyboard.addListener(showEv, (e) => {
-      setKeyboardHeight(e.endCoordinates?.height ?? 0);
+    const s1 = Keyboard.addListener(showEv, () => {
       setTimeout(() => chatScrollRef.current?.scrollToEnd({ animated: true }), 80);
     });
-    const s2 = Keyboard.addListener(hideEv, () => setKeyboardHeight(0));
     return () => {
       s1.remove();
-      s2.remove();
     };
   }, []);
 
@@ -562,21 +565,15 @@ export default function RoomScreen() {
     });
   };
 
-  if (!room || reconnecting) {
-    return (
-      <SafeAreaView style={styles.loadingWrap}>
-        <ActivityIndicator size="large" color={colors.orange} />
-        <Text style={styles.loadingText}>Connecting to Room {code}…</Text>
-      </SafeAreaView>
-    );
-  }
-
-  const selectedGameMeta = GAME_CATALOG.find((g) => g.id === room.selectedGame);
-  const celebrationEvent =
-    detectWinFromResults(results) ?? detectWinFromGameState(gameState, room);
+  const selectedGameMeta = room
+    ? GAME_CATALOG.find((g) => g.id === room.selectedGame)
+    : undefined;
+  const celebrationEvent = room
+    ? detectWinFromResults(results) ?? detectWinFromGameState(gameState, room)
+    : null;
 
   const renderActiveGame = (header?: React.ReactNode) => {
-    if (!gameState) {
+    if (!room || !gameState) {
       return (
         <View style={styles.loadingWrap}>
           <ActivityIndicator size="large" color={colors.orange} />
@@ -743,9 +740,9 @@ export default function RoomScreen() {
   };
 
   const isDoodlStage =
-    tab === 'stage' && room.status === 'playing' && gameState?.gameId === 'doodl';
+    tab === 'stage' && room?.status === 'playing' && gameState?.gameId === 'doodl';
 
-  const roomHeader = (
+  const roomHeader = !room ? null : (
     <>
       {/* Top Room Header (scrolls naturally with content) */}
       <View style={styles.topBar}>
@@ -876,6 +873,12 @@ export default function RoomScreen() {
 
   return (
     <MobileVoiceProvider>
+      {!room || reconnecting ? (
+        <SafeAreaView style={styles.loadingWrap}>
+          <ActivityIndicator size="large" color={colors.orange} />
+          <Text style={styles.loadingText}>Connecting to Room {code}…</Text>
+        </SafeAreaView>
+      ) : (
       <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       {/* 3-2-1 CHAOS! Launch Countdown Overlay */}
       <LaunchCountdownOverlay
@@ -917,6 +920,11 @@ export default function RoomScreen() {
         {isDoodlStage && renderActiveGame(roomHeader)}
 
         {tab === 'stage' && !isDoodlStage && (
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+          >
           <ScrollView
             style={{ flex: 1 }}
             contentContainerStyle={styles.roomScrollContent}
@@ -1276,7 +1284,7 @@ export default function RoomScreen() {
                       </View>
 
                       <View style={styles.rowBtns}>
-                        {[0, 15, 30, 45, 60].map((sec) => {
+                        {[0, 15, 30, 45, 60, 90].map((sec) => {
                           const active = room.settings.timerSeconds === sec;
                           return (
                             <Pressable
@@ -1381,14 +1389,12 @@ export default function RoomScreen() {
               />
             )}
           </ScrollView>
+          </KeyboardAvoidingView>
         )}
 
         {tab === 'chat' && (
           <KeyboardAvoidingView
-            style={{
-              flex: 1,
-              paddingBottom: Platform.OS === 'android' ? keyboardHeight : 0,
-            }}
+            style={{ flex: 1 }}
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
           >
@@ -1589,6 +1595,7 @@ export default function RoomScreen() {
         </View>
       )}
       </SafeAreaView>
+      )}
     </MobileVoiceProvider>
   );
 }

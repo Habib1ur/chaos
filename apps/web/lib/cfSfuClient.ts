@@ -29,6 +29,61 @@ interface CfTracksResponse {
   errorDescription?: string;
 }
 
+const RETRY_DELAYS_MS = [600, 1500, 3000, 5000] as const;
+
+function waitForIceGathering(pc: RTCPeerConnection, timeoutMs = 1200): Promise<void> {
+  if (pc.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise((resolve) => {
+    let done = false;
+    let softTimer: ReturnType<typeof setTimeout> | null = null;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(hardTimer);
+      if (softTimer) clearTimeout(softTimer);
+      pc.removeEventListener('icegatheringstatechange', onState);
+      pc.removeEventListener('icecandidate', onCand);
+      resolve();
+    };
+    const onState = () => {
+      if (pc.iceGatheringState === 'complete') finish();
+    };
+    const onCand = (ev: RTCPeerConnectionIceEvent) => {
+      if (!ev.candidate) {
+        finish();
+      } else if (!softTimer) {
+        softTimer = setTimeout(finish, 250);
+      }
+    };
+    const hardTimer = setTimeout(finish, timeoutMs);
+    pc.addEventListener('icegatheringstatechange', onState);
+    pc.addEventListener('icecandidate', onCand);
+  });
+}
+
+function waitForIceConnected(pc: RTCPeerConnection, timeoutMs = 2500): Promise<void> {
+  if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      pc.removeEventListener('iceconnectionstatechange', onState);
+      resolve();
+    };
+    const onState = () => {
+      if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+        finish();
+      }
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    pc.addEventListener('iceconnectionstatechange', onState);
+  });
+}
+
 /**
  * Lightweight client for Cloudflare Realtime Serverless SFU via our CF Worker proxy.
  * Each player opens ONE RTCPeerConnection to Cloudflare's global edge server:
@@ -39,25 +94,59 @@ export class CfSfuClient {
   readonly pc: RTCPeerConnection;
   private sessionId: string | null = null;
   private localTrackName = '';
+  private localTransceiver: RTCRtpTransceiver | null = null;
   private apiBase = '';
   private readonly midToPlayerId = new Map<string, string>();
-  private readonly subscribedPlayers = new Set<string>();
+  private readonly subscribedTracks = new Set<string>();
+  private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly onRemoteTrack: (playerId: string, stream: MediaStream) => void;
+  private readonly onIceStateChange?: (state: 'connecting' | 'connected' | 'failed') => void;
   private readonly authToken: string | null;
   private chain: Promise<void> = Promise.resolve();
 
   constructor(
     iceServers: RTCIceServer[],
     onRemoteTrack: (playerId: string, stream: MediaStream) => void,
-    authToken?: string | null
+    authToken?: string | null,
+    onIceStateChange?: (state: 'connecting' | 'connected' | 'failed') => void
   ) {
     this.onRemoteTrack = onRemoteTrack;
+    this.onIceStateChange = onIceStateChange;
     this.authToken = authToken ?? null;
     this.pc = new RTCPeerConnection({
       iceServers:
-        iceServers.length > 0 ? iceServers : [{ urls: 'stun:stun.l.google.com:19302' }],
+        iceServers.length > 0
+          ? iceServers
+          : [
+              {
+                urls: [
+                  'stun:stun.cloudflare.com:3478',
+                  'stun:stun.l.google.com:19302',
+                ],
+              },
+            ],
       bundlePolicy: 'max-bundle',
     });
+
+    const reportIce = () => {
+      const s = this.pc.iceConnectionState || this.pc.connectionState;
+      if (s === 'connected' || s === 'completed') {
+        this.onIceStateChange?.('connected');
+      } else if (s === 'failed' || s === 'disconnected') {
+        this.onIceStateChange?.('failed');
+        if (s === 'failed') {
+          try {
+            this.pc.restartIce();
+          } catch {
+            // ignore
+          }
+        }
+      } else {
+        this.onIceStateChange?.('connecting');
+      }
+    };
+    this.pc.oniceconnectionstatechange = reportIce;
+    this.pc.onconnectionstatechange = reportIce;
 
     this.pc.ontrack = (event) => {
       const mid = event.transceiver?.mid;
@@ -71,12 +160,20 @@ export class CfSfuClient {
     };
   }
 
+  getPublishInfo(): { sessionId: string; trackName: string } | null {
+    if (!this.sessionId || !this.localTrackName) return null;
+    return { sessionId: this.sessionId, trackName: this.localTrackName };
+  }
+
   private async postJson<T>(path: string, method: 'POST' | 'PUT', body?: unknown): Promise<T> {
+    const token =
+      this.authToken ||
+      (typeof window !== 'undefined' ? localStorage.getItem('chaos_auth_token') : null);
     const res = await fetch(`${this.apiBase}/api/sfu${path}`, {
       method,
       headers: {
         'Content-Type': 'application/json',
-        ...(this.authToken ? { Authorization: `Bearer ${this.authToken}` } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -103,17 +200,20 @@ export class CfSfuClient {
       direction: 'sendonly',
       streams: [stream],
     });
+    this.localTransceiver = transceiver;
 
     const offer = await this.pc.createOffer();
     await this.pc.setLocalDescription(offer);
+    await waitForIceGathering(this.pc, 1200);
+    const localSdp = this.pc.localDescription?.sdp || offer.sdp;
 
     const pubRes = await this.postJson<CfTracksResponse>(
       `/sessions/${this.sessionId}/tracks/new`,
       'POST',
       {
         sessionDescription: {
-          type: offer.type,
-          sdp: offer.sdp,
+          type: 'offer',
+          sdp: localSdp,
         },
         tracks: [
           {
@@ -125,16 +225,29 @@ export class CfSfuClient {
       }
     );
 
+    const pubErr = pubRes.tracks?.[0];
+    if (pubRes.errorCode || pubErr?.errorCode) {
+      throw new Error(
+        pubErr?.errorDescription ||
+          pubErr?.errorCode ||
+          pubRes.errorDescription ||
+          pubRes.errorCode ||
+          'SFU publish failed.'
+      );
+    }
+
     if (pubRes.sessionDescription) {
       await this.pc.setRemoteDescription(new RTCSessionDescription(pubRes.sessionDescription));
+      await waitForIceConnected(this.pc, 2500);
     }
 
     return { sessionId: this.sessionId, trackName: this.localTrackName };
   }
 
-  subscribeTrack(ref: SfuTrackRef): void {
-    if (!this.sessionId || this.subscribedPlayers.has(ref.playerId)) return;
-    this.subscribedPlayers.add(ref.playerId);
+  subscribeTrack(ref: SfuTrackRef, attempt = 0): void {
+    const subKey = `${ref.playerId}:${ref.sessionId}:${ref.trackName}`;
+    if (!this.sessionId || this.subscribedTracks.has(subKey)) return;
+    this.subscribedTracks.add(subKey);
 
     this.chain = this.chain
       .then(async () => {
@@ -153,6 +266,17 @@ export class CfSfuClient {
           }
         );
 
+        const trackErr = pullRes.tracks?.find((t) => Boolean(t.errorCode));
+        if (pullRes.errorCode || trackErr) {
+          throw new Error(
+            trackErr?.errorDescription ||
+              trackErr?.errorCode ||
+              pullRes.errorDescription ||
+              pullRes.errorCode ||
+              'SFU track pull failed'
+          );
+        }
+
         for (const t of pullRes.tracks ?? []) {
           if (t.mid && !t.errorCode) {
             this.midToPlayerId.set(t.mid, ref.playerId);
@@ -167,29 +291,71 @@ export class CfSfuClient {
           await this.pc.setLocalDescription(answer);
           await this.postJson(`/sessions/${this.sessionId}/renegotiate`, 'PUT', {
             sessionDescription: {
-              type: answer.type,
-              sdp: answer.sdp,
+              type: 'answer',
+              sdp: this.pc.localDescription?.sdp || answer.sdp,
             },
           });
         }
       })
       .catch(() => {
-        this.subscribedPlayers.delete(ref.playerId);
+        this.subscribedTracks.delete(subKey);
+        if (attempt < RETRY_DELAYS_MS.length && this.sessionId && this.pc.connectionState !== 'closed') {
+          const prevTimer = this.retryTimers.get(subKey);
+          if (prevTimer) clearTimeout(prevTimer);
+          const timer = setTimeout(() => {
+            this.retryTimers.delete(subKey);
+            if (this.sessionId && this.pc.connectionState !== 'closed') {
+              this.subscribeTrack(ref, attempt + 1);
+            }
+          }, RETRY_DELAYS_MS[attempt]);
+          this.retryTimers.set(subKey, timer);
+        }
       });
   }
 
   removePlayer(playerId: string): void {
-    this.subscribedPlayers.delete(playerId);
+    const prefix = `${playerId}:`;
+    for (const key of Array.from(this.subscribedTracks)) {
+      if (key.startsWith(prefix)) this.subscribedTracks.delete(key);
+    }
+    for (const [key, timer] of Array.from(this.retryTimers.entries())) {
+      if (key.startsWith(prefix)) {
+        clearTimeout(timer);
+        this.retryTimers.delete(key);
+      }
+    }
+    const midsToClose: string[] = [];
+    for (const [mid, pid] of Array.from(this.midToPlayerId.entries())) {
+      if (pid === playerId) {
+        midsToClose.push(mid);
+        this.midToPlayerId.delete(mid);
+      }
+    }
+    if (midsToClose.length > 0 && this.sessionId && this.pc.connectionState !== 'closed') {
+      const sid = this.sessionId;
+      void this.postJson(`/sessions/${sid}/tracks/close`, 'PUT', {
+        tracks: midsToClose.map((mid) => ({ mid })),
+        force: true,
+      }).catch(() => {});
+    }
   }
 
   async replaceLocalTrack(track: MediaStreamTrack): Promise<void> {
+    if (this.localTransceiver?.sender) {
+      await this.localTransceiver.sender.replaceTrack(track);
+      return;
+    }
     const sender = this.pc.getSenders().find((s) => s.track?.kind === 'audio');
     if (sender) await sender.replaceTrack(track);
   }
 
   close(): void {
     this.sessionId = null;
-    this.subscribedPlayers.clear();
+    for (const timer of this.retryTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.retryTimers.clear();
+    this.subscribedTracks.clear();
     this.midToPlayerId.clear();
     try {
       this.pc.close();

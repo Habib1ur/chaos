@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   NativeModules,
   PermissionsAndroid,
   Platform,
@@ -9,7 +10,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { setAudioModeAsync } from 'expo-audio';
+import { requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { IceServerConfig, VoiceParticipant } from '@chaos/shared';
 import { getChaosSocket } from '../../lib/socket';
@@ -40,6 +41,7 @@ interface NativeAudioTrack {
   kind?: string;
   enabled: boolean;
   stop: () => void;
+  _setVolume?: (volume: number) => void;
 }
 
 interface NativeMediaStream {
@@ -60,6 +62,8 @@ interface NativePeerConnection {
   remoteDescription: { type: string; sdp: string } | null;
   signalingState?: string;
   connectionState?: string;
+  iceConnectionState?: string;
+  iceGatheringState?: string;
   addTransceiver: (
     track: unknown,
     init: { direction: string; streamIds?: string[] }
@@ -75,11 +79,15 @@ interface NativePeerConnection {
   setRemoteDescription: (desc: unknown) => Promise<void>;
   addIceCandidate: (candidate: unknown) => Promise<void>;
   restartIce?: () => void;
-  getStats?: () => Promise<unknown>;
+  getStats?: (selector?: unknown) => Promise<unknown>;
+  addEventListener?: (type: string, listener: (ev: unknown) => void) => void;
+  removeEventListener?: (type: string, listener: (ev: unknown) => void) => void;
   close: () => void;
   ontrack: ((e: NativeTrackEvent) => void) | null;
   onicecandidate: ((e: { candidate?: { toJSON?: () => unknown } | null }) => void) | null;
   onconnectionstatechange: (() => void) | null;
+  oniceconnectionstatechange: (() => void) | null;
+  onicegatheringstatechange: (() => void) | null;
 }
 
 interface WebRtcModule {
@@ -93,6 +101,8 @@ interface WebRtcModule {
 
 interface MobileVoiceContextValue {
   status: 'idle' | 'connecting' | 'connected';
+  iceState: 'connecting' | 'connected' | 'failed';
+  transport: 'sfu' | 'p2p' | 'none';
   isMuted: boolean;
   speakerOn: boolean;
   participants: VoiceParticipant[];
@@ -104,7 +114,128 @@ interface MobileVoiceContextValue {
 }
 
 const MobileVoiceContext = createContext<MobileVoiceContextValue | null>(null);
-const RETRY_DELAYS_MS = [800, 1800, 3500] as const;
+const RETRY_DELAYS_MS = [600, 1500, 3000, 5000, 8000] as const;
+
+function cloneIceServers(servers: IceServerConfig[]): IceServerConfig[] {
+  const base: IceServerConfig[] =
+    servers.length > 0
+      ? servers.map((s) => ({
+          ...s,
+          urls: Array.isArray(s.urls) ? [...s.urls] : s.urls,
+        }))
+      : [
+          {
+            urls: [
+              'stun:stun.cloudflare.com:3478',
+              'stun:stun.l.google.com:19302',
+              'stun:stun1.l.google.com:19302',
+            ],
+          },
+        ];
+
+  const hasCloudflareStun = base.some((s) => {
+    const list = Array.isArray(s.urls) ? s.urls : [s.urls];
+    return list.some((u) => u.toLowerCase().includes('stun.cloudflare.com'));
+  });
+  if (!hasCloudflareStun) {
+    base.unshift({ urls: 'stun:stun.cloudflare.com:3478' });
+  }
+  return base;
+}
+
+function waitForIceGathering(pc: NativePeerConnection, timeoutMs = 1200): Promise<void> {
+  if (pc.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise((resolve) => {
+    let done = false;
+    let softTimer: ReturnType<typeof setTimeout> | null = null;
+    const useEvents =
+      typeof pc.addEventListener === 'function' && typeof pc.removeEventListener === 'function';
+    const prevGather = useEvents ? null : pc.onicegatheringstatechange;
+    const prevCand = useEvents ? null : pc.onicecandidate;
+    const onGather = () => {
+      if (pc.iceGatheringState === 'complete') finish();
+    };
+    const onCand = (ev: unknown) => {
+      const rec = ev as { candidate?: unknown } | null;
+      if (!rec?.candidate) {
+        finish();
+      } else if (!softTimer) {
+        softTimer = setTimeout(finish, 250);
+      }
+    };
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(hardTimer);
+      if (softTimer) clearTimeout(softTimer);
+      if (useEvents) {
+        pc.removeEventListener?.('icegatheringstatechange', onGather);
+        pc.removeEventListener?.('icecandidate', onCand);
+      } else {
+        pc.onicegatheringstatechange = prevGather;
+        pc.onicecandidate = prevCand;
+      }
+      resolve();
+    };
+    if (useEvents) {
+      pc.addEventListener?.('icegatheringstatechange', onGather);
+      pc.addEventListener?.('icecandidate', onCand);
+    } else {
+      pc.onicegatheringstatechange = () => {
+        prevGather?.();
+        onGather();
+      };
+      pc.onicecandidate = (ev) => {
+        prevCand?.(ev);
+        onCand(ev);
+      };
+    }
+    const hardTimer = setTimeout(finish, timeoutMs);
+  });
+}
+
+function waitForIceConnected(pc: NativePeerConnection, timeoutMs = 2500): Promise<void> {
+  if (
+    pc.iceConnectionState === 'connected' ||
+    pc.iceConnectionState === 'completed' ||
+    pc.iceConnectionState === 'failed' ||
+    pc.iceConnectionState === 'closed'
+  ) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    let done = false;
+    const useEvents =
+      typeof pc.addEventListener === 'function' && typeof pc.removeEventListener === 'function';
+    const prevIce = useEvents ? null : pc.oniceconnectionstatechange;
+    const onIce = () => {
+      const s = pc.iceConnectionState;
+      if (s === 'connected' || s === 'completed' || s === 'failed' || s === 'closed') {
+        finish();
+      }
+    };
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (useEvents) {
+        pc.removeEventListener?.('iceconnectionstatechange', onIce);
+      } else {
+        pc.oniceconnectionstatechange = prevIce;
+      }
+      resolve();
+    };
+    if (useEvents) {
+      pc.addEventListener?.('iceconnectionstatechange', onIce);
+    } else {
+      pc.oniceconnectionstatechange = () => {
+        prevIce?.();
+        onIce();
+      };
+    }
+    const timer = setTimeout(finish, timeoutMs);
+  });
+}
 
 function loadWebRtc(): WebRtcModule | null {
   if (!NativeModules.WebRTCModule) {
@@ -131,21 +262,34 @@ async function applyVoiceAudioMode(useSpeaker: boolean): Promise<void> {
   }
 }
 
-async function requestMicPermission(): Promise<boolean> {
-  if (Platform.OS !== 'android') return true;
+async function requestMicPermission(): Promise<{ granted: boolean; permanent: boolean }> {
+  if (Platform.OS === 'android') {
+    try {
+      const res = await PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+        {
+          title: 'Microphone Permission',
+          message: 'CHAOS needs microphone access so you can talk with your squad in live rooms.',
+          buttonPositive: 'Allow',
+          buttonNegative: 'Deny',
+        }
+      );
+      return {
+        granted: res === PermissionsAndroid.RESULTS.GRANTED,
+        permanent: res === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN,
+      };
+    } catch {
+      return { granted: false, permanent: false };
+    }
+  }
   try {
-    const res = await PermissionsAndroid.request(
-      PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
-      {
-        title: 'Microphone Permission',
-        message: 'CHAOS needs microphone access so you can talk with your squad in live rooms.',
-        buttonPositive: 'Allow',
-        buttonNegative: 'Deny',
-      }
-    );
-    return res === PermissionsAndroid.RESULTS.GRANTED;
+    const res = await requestRecordingPermissionsAsync();
+    return {
+      granted: Boolean(res?.granted),
+      permanent: Boolean(res && !res.granted && res.canAskAgain === false),
+    };
   } catch {
-    return false;
+    return { granted: true, permanent: false };
   }
 }
 
@@ -178,7 +322,10 @@ function readAudioLevelFromStats(stats: unknown): number {
 
 export function MobileVoiceProvider({ children }: { children: React.ReactNode }) {
   const playerId = useChaosStore((s) => s.playerId);
+  const roomCode = useChaosStore((s) => s.room?.code ?? null);
   const [status, setStatus] = useState<'idle' | 'connecting' | 'connected'>('idle');
+  const [iceState, setIceState] = useState<'connecting' | 'connected' | 'failed'>('connecting');
+  const [transport, setTransport] = useState<'sfu' | 'p2p' | 'none'>('none');
   const [isMuted, setIsMuted] = useState(true);
   const [speakerOn, setSpeakerOn] = useState(true);
   const [participants, setParticipants] = useState<VoiceParticipant[]>([]);
@@ -187,40 +334,55 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
   const peersRef = useRef<Map<string, NativePeerConnection>>(new Map());
   const pendingIceRef = useRef<Map<string, unknown[]>>(new Map());
   const remoteStreamsRef = useRef<Map<string, unknown>>(new Map());
+  const midToPlayerIdRef = useRef<Map<string, string>>(new Map());
+  const knownSfuTracksRef = useRef<Map<string, SfuTrackRef>>(new Map());
+  const participantsRef = useRef<VoiceParticipant[]>([]);
   const iceServersRef = useRef<IceServerConfig[]>([]);
   const streamRef = useRef<NativeMediaStream | null>(null);
   const sessionIdRef = useRef<string | null>(null);
+  const localTrackNameRef = useRef<string | null>(null);
   const modeRef = useRef<'none' | 'sfu' | 'p2p'>('none');
   const subscribedRef = useRef<Set<string>>(new Set());
-  const retryTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const retryTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const reconnectVoiceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pullChainRef = useRef<Promise<void>>(Promise.resolve());
   const speakingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastSpeakingRef = useRef(false);
   const silentTicksRef = useRef(0);
   const attemptSeqRef = useRef(0);
+  const statusRef = useRef<'idle' | 'connecting' | 'connected'>('idle');
   const isMutedRef = useRef(true);
   const speakerOnRef = useRef(true);
+  statusRef.current = status;
   isMutedRef.current = isMuted;
   speakerOnRef.current = speakerOn;
+  participantsRef.current = participants;
 
   const postSfu = useCallback(
     async <T,>(path: string, method: 'POST' | 'PUT', body?: unknown): Promise<T> => {
       const base = getActiveBackendUrl().replace(/\/+$/, '');
       const token =
         useChaosStore.getState().sessionToken || (await getStoredItem(AUTH_TOKEN_KEY));
-      const res = await fetch(`${base}/api/sfu${path}`, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      });
-      if (!res.ok) {
-        const snippet = (await res.text().catch(() => '')).slice(0, 140);
-        throw new Error(`SFU ${res.status}${snippet ? `: ${snippet}` : ''}`);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6000);
+      try {
+        const res = await fetch(`${base}/api/sfu${path}`, {
+          method,
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          const snippet = (await res.text().catch(() => '')).slice(0, 140);
+          throw new Error(`SFU ${res.status}${snippet ? `: ${snippet}` : ''}`);
+        }
+        return (await res.json()) as T;
+      } finally {
+        clearTimeout(timer);
       }
-      return (await res.json()) as T;
     },
     []
   );
@@ -228,11 +390,13 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
   const retainRemoteTrack = useCallback((key: string, ev: NativeTrackEvent) => {
     if (ev.track) {
       ev.track.enabled = true;
+      ev.track._setVolume?.(1.0);
     }
     if (Array.isArray(ev.streams) && ev.streams.length > 0) {
       for (const s of ev.streams) {
         for (const t of s.getAudioTracks?.() ?? []) {
           t.enabled = true;
+          t._setVolume?.(1.0);
         }
       }
       remoteStreamsRef.current.set(key, ev.streams[0]);
@@ -241,20 +405,53 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
     }
   }, []);
 
-  const cleanupPeer = useCallback((targetId: string) => {
+  const syncAggregateIceState = useCallback(() => {
+    if (modeRef.current === 'sfu' && pcRef.current) {
+      const s = pcRef.current.iceConnectionState || pcRef.current.connectionState || '';
+      if (s === 'connected' || s === 'completed') {
+        setIceState('connected');
+      } else if (s === 'failed' || s === 'disconnected') {
+        setIceState('failed');
+      } else {
+        setIceState('connecting');
+      }
+      return;
+    }
+    if (modeRef.current === 'p2p' || peersRef.current.size > 0) {
+      const pcs = Array.from(peersRef.current.values());
+      if (pcs.length === 0) {
+        setIceState('connecting');
+        return;
+      }
+      const states = pcs.map((p) => p.iceConnectionState || p.connectionState || '');
+      if (states.some((s) => s === 'connected' || s === 'completed')) {
+        setIceState('connected');
+      } else if (states.every((s) => s === 'failed' || s === 'closed')) {
+        setIceState('failed');
+      } else {
+        setIceState('connecting');
+      }
+    }
+  }, []);
+
+  const cleanupPeer = useCallback((targetId: string, clearPendingIce = true) => {
     const pc = peersRef.current.get(targetId);
     if (pc) {
       try {
         pc.ontrack = null;
         pc.onicecandidate = null;
         pc.onconnectionstatechange = null;
+        pc.oniceconnectionstatechange = null;
+        pc.onicegatheringstatechange = null;
         pc.close();
       } catch {
         // ignore
       }
       peersRef.current.delete(targetId);
     }
-    pendingIceRef.current.delete(targetId);
+    if (clearPendingIce) {
+      pendingIceRef.current.delete(targetId);
+    }
     remoteStreamsRef.current.delete(`p2p:${targetId}`);
   }, []);
 
@@ -288,12 +485,19 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
         return;
       }
 
+      const connectedPeerPc = Array.from(peersRef.current.values()).find(
+        (p) => p.iceConnectionState === 'connected' || p.iceConnectionState === 'completed'
+      );
       const activePc =
-        pcRef.current ?? peersRef.current.values().next().value ?? null;
+        pcRef.current ?? connectedPeerPc ?? peersRef.current.values().next().value ?? null;
       if (!activePc || typeof activePc.getStats !== 'function') return;
 
-      void activePc
-        .getStats()
+      const localAudioTrack = streamRef.current?.getAudioTracks?.()[0];
+      const statsPromise = localAudioTrack
+        ? activePc.getStats(localAudioTrack).catch(() => activePc.getStats?.())
+        : activePc.getStats();
+
+      void statsPromise
         .then((stats) => {
           const level = readAudioLevelFromStats(stats);
           const speakingNow = level > 0.015;
@@ -335,20 +539,31 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
 
   const cleanup = useCallback(() => {
     stopSpeakingMonitor();
-    for (const timer of retryTimersRef.current) {
+    if (reconnectVoiceTimerRef.current) {
+      clearTimeout(reconnectVoiceTimerRef.current);
+      reconnectVoiceTimerRef.current = null;
+    }
+    for (const timer of retryTimersRef.current.values()) {
       clearTimeout(timer);
     }
     retryTimersRef.current.clear();
 
     sessionIdRef.current = null;
+    localTrackNameRef.current = null;
     modeRef.current = 'none';
     subscribedRef.current.clear();
+    midToPlayerIdRef.current.clear();
+    knownSfuTracksRef.current.clear();
+    setTransport('none');
+    setIceState('connecting');
 
     if (pcRef.current) {
       try {
         pcRef.current.ontrack = null;
         pcRef.current.onicecandidate = null;
         pcRef.current.onconnectionstatechange = null;
+        pcRef.current.oniceconnectionstatechange = null;
+        pcRef.current.onicegatheringstatechange = null;
         pcRef.current.close();
       } catch {
         // ignore
@@ -372,32 +587,79 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
       streamRef.current = null;
     }
 
+    void setAudioModeAsync({
+      playsInSilentMode: true,
+      allowsRecording: false,
+      shouldRouteThroughEarpiece: false,
+      interruptionMode: 'mixWithOthers',
+    }).catch(() => {});
+
     setIsMuted(true);
     setStatus('idle');
   }, [cleanupPeer, stopSpeakingMonitor]);
 
-  const deleteSubscribedForPlayer = useCallback((targetId: string) => {
-    const prefix = `${targetId}:`;
-    for (const key of Array.from(subscribedRef.current)) {
-      if (key.startsWith(prefix)) {
-        subscribedRef.current.delete(key);
+  const deleteSubscribedForPlayer = useCallback(
+    (targetId: string) => {
+      const prefix = `${targetId}:`;
+      for (const key of Array.from(subscribedRef.current)) {
+        if (key.startsWith(prefix)) {
+          subscribedRef.current.delete(key);
+        }
       }
-    }
-  }, []);
+      for (const [key, timer] of Array.from(retryTimersRef.current.entries())) {
+        if (key.startsWith(prefix)) {
+          clearTimeout(timer);
+          retryTimersRef.current.delete(key);
+        }
+      }
+      const midsToClose: string[] = [];
+      for (const [mid, pid] of Array.from(midToPlayerIdRef.current.entries())) {
+        if (pid === targetId) {
+          midsToClose.push(mid);
+          midToPlayerIdRef.current.delete(mid);
+          const streamOrTrack = remoteStreamsRef.current.get(`sfu:${mid}`) as
+            | { enabled?: boolean; getAudioTracks?: () => NativeAudioTrack[] }
+            | undefined;
+          if (streamOrTrack) {
+            if (typeof streamOrTrack.getAudioTracks === 'function') {
+              for (const t of streamOrTrack.getAudioTracks()) t.enabled = false;
+            } else if (typeof streamOrTrack.enabled === 'boolean') {
+              streamOrTrack.enabled = false;
+            }
+            remoteStreamsRef.current.delete(`sfu:${mid}`);
+          }
+        }
+      }
+      const sid = sessionIdRef.current;
+      if (midsToClose.length > 0 && sid && pcRef.current) {
+        void postSfu(`/sessions/${sid}/tracks/close`, 'PUT', {
+          tracks: midsToClose.map((mid) => ({ mid })),
+          force: true,
+        }).catch(() => {});
+      }
+    },
+    [postSfu]
+  );
 
   const subscribeTrack = useCallback(
     (webrtc: WebRtcModule, ref: SfuTrackRef, attempt = 0) => {
       const subKey = `${ref.playerId}:${ref.sessionId}:${ref.trackName}`;
-      if (!sessionIdRef.current || subscribedRef.current.has(subKey)) return;
+      const expectedSid = sessionIdRef.current;
+      const expectedPc = pcRef.current;
+      if (!expectedSid || !expectedPc || subscribedRef.current.has(subKey)) return;
       subscribedRef.current.add(subKey);
 
       pullChainRef.current = pullChainRef.current
         .then(async () => {
-          const pc = pcRef.current;
-          const sid = sessionIdRef.current;
-          if (!pc || !sid) return;
+          if (
+            sessionIdRef.current !== expectedSid ||
+            pcRef.current !== expectedPc ||
+            expectedPc.signalingState === 'closed'
+          ) {
+            return;
+          }
 
-          const pullRes = await postSfu<CfTracksRes>(`/sessions/${sid}/tracks/new`, 'POST', {
+          const pullRes = await postSfu<CfTracksRes>(`/sessions/${expectedSid}/tracks/new`, 'POST', {
             tracks: [
               {
                 location: 'remote',
@@ -406,6 +668,14 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
               },
             ],
           });
+
+          if (
+            sessionIdRef.current !== expectedSid ||
+            pcRef.current !== expectedPc ||
+            expectedPc.signalingState === 'closed'
+          ) {
+            return;
+          }
 
           const trackErr = pullRes.tracks?.find((t) => Boolean(t.errorCode));
           if (pullRes.errorCode || trackErr) {
@@ -418,28 +688,43 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
             );
           }
 
+          for (const t of pullRes.tracks ?? []) {
+            if (t.mid && !t.errorCode) {
+              midToPlayerIdRef.current.set(t.mid, ref.playerId);
+            }
+          }
+
           if (pullRes.requiresImmediateRenegotiation && pullRes.sessionDescription) {
-            await pc.setRemoteDescription(
+            await expectedPc.setRemoteDescription(
               new webrtc.RTCSessionDescription(pullRes.sessionDescription)
             );
-            const answer = await pc.createAnswer();
-            await pc.setLocalDescription(answer);
-            const ansSdp = pc.localDescription?.sdp || answer.sdp;
-            await postSfu(`/sessions/${sid}/renegotiate`, 'PUT', {
+            if (sessionIdRef.current !== expectedSid || pcRef.current !== expectedPc) return;
+            const answer = await expectedPc.createAnswer();
+            if (sessionIdRef.current !== expectedSid || pcRef.current !== expectedPc) return;
+            await expectedPc.setLocalDescription(answer);
+            if (sessionIdRef.current !== expectedSid || pcRef.current !== expectedPc) return;
+            const ansSdp = expectedPc.localDescription?.sdp || answer.sdp;
+            await postSfu(`/sessions/${expectedSid}/renegotiate`, 'PUT', {
               sessionDescription: { type: 'answer', sdp: ansSdp },
             });
           }
         })
         .catch(() => {
           subscribedRef.current.delete(subKey);
-          if (attempt < RETRY_DELAYS_MS.length && sessionIdRef.current) {
+          if (
+            attempt < RETRY_DELAYS_MS.length &&
+            sessionIdRef.current === expectedSid &&
+            pcRef.current === expectedPc
+          ) {
+            const prevTimer = retryTimersRef.current.get(subKey);
+            if (prevTimer) clearTimeout(prevTimer);
             const timer = setTimeout(() => {
-              retryTimersRef.current.delete(timer);
-              if (sessionIdRef.current) {
+              retryTimersRef.current.delete(subKey);
+              if (sessionIdRef.current === expectedSid && pcRef.current === expectedPc) {
                 subscribeTrack(webrtc, ref, attempt + 1);
               }
             }, RETRY_DELAYS_MS[attempt]);
-            retryTimersRef.current.add(timer);
+            retryTimersRef.current.set(subKey, timer);
           }
         });
     },
@@ -448,14 +733,11 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
 
   const createP2pPeerConnection = useCallback(
     (webrtc: WebRtcModule, targetPlayerId: string): NativePeerConnection => {
-      cleanupPeer(targetPlayerId);
+      cleanupPeer(targetPlayerId, false);
       const socket = getChaosSocket();
 
       const pc = new webrtc.RTCPeerConnection({
-        iceServers:
-          iceServersRef.current.length > 0
-            ? iceServersRef.current
-            : [{ urls: 'stun:stun.l.google.com:19302' }],
+        iceServers: cloneIceServers(iceServersRef.current),
       });
 
       const localStream = streamRef.current;
@@ -482,7 +764,15 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
         retainRemoteTrack(`p2p:${targetPlayerId}`, ev);
       };
 
+      pc.oniceconnectionstatechange = () => {
+        syncAggregateIceState();
+        if (pc.iceConnectionState === 'failed') {
+          pc.restartIce?.();
+        }
+      };
+
       pc.onconnectionstatechange = () => {
+        syncAggregateIceState();
         if (pc.connectionState === 'failed') {
           pc.restartIce?.();
         }
@@ -491,7 +781,7 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
       peersRef.current.set(targetPlayerId, pc);
       return pc;
     },
-    [cleanupPeer, retainRemoteTrack]
+    [cleanupPeer, retainRemoteTrack, syncAggregateIceState]
   );
 
   const flushPendingIce = useCallback(
@@ -518,6 +808,8 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
       attemptId: number
     ) => {
       modeRef.current = 'p2p';
+      setTransport('p2p');
+      setIceState('connecting');
       const socket = getChaosSocket();
       for (const peer of participantList) {
         if (attemptSeqRef.current !== attemptId) return;
@@ -552,24 +844,41 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
       return;
     }
 
-    const granted = await requestMicPermission();
-    if (!granted) {
+    const perm = await requestMicPermission();
+    if (!perm.granted) {
       showArcadeAlert({
         title: 'Microphone Blocked',
-        message: 'Allow microphone access to join live voice chat.',
+        message: perm.permanent
+          ? 'Microphone access is disabled in system settings. Open Settings to enable it for live voice chat.'
+          : 'Allow microphone access to join live voice chat.',
         tone: 'warning',
         icon: 'mic-off-outline',
+        buttons: perm.permanent
+          ? [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+            ]
+          : undefined,
       });
       return;
     }
 
-    triggerHaptic('medium');
+    triggerHaptic('medium', false);
     const attemptId = ++attemptSeqRef.current;
     setStatus('connecting');
+    setIceState('connecting');
+    setTransport('none');
 
     try {
       await applyVoiceAudioMode(speakerOnRef.current);
-      const stream = await webrtc.mediaDevices.getUserMedia({ audio: true, video: false });
+      const stream = await webrtc.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+        video: false,
+      });
       if (attemptSeqRef.current !== attemptId) {
         try {
           for (const t of stream.getTracks()) t.stop();
@@ -614,13 +923,10 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
             if (attemptSeqRef.current !== attemptId) return;
             if (!sess.sessionId) throw new Error('No SFU session id returned');
             sessionIdRef.current = sess.sessionId;
-            modeRef.current = 'sfu';
+            setTransport('sfu');
 
             const pc = new webrtc.RTCPeerConnection({
-              iceServers:
-                iceServersRef.current.length > 0
-                  ? iceServersRef.current
-                  : [{ urls: 'stun:stun.l.google.com:19302' }],
+              iceServers: cloneIceServers(iceServersRef.current),
               bundlePolicy: 'max-bundle',
             });
             pcRef.current = pc;
@@ -629,7 +935,14 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
               const key = `sfu:${ev.transceiver?.mid ?? ev.track?.id ?? Date.now()}`;
               retainRemoteTrack(key, ev);
             };
+            pc.oniceconnectionstatechange = () => {
+              syncAggregateIceState();
+              if (pc.iceConnectionState === 'failed') {
+                pc.restartIce?.();
+              }
+            };
             pc.onconnectionstatechange = () => {
+              syncAggregateIceState();
               if (pc.connectionState === 'failed') {
                 pc.restartIce?.();
               }
@@ -638,6 +951,7 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
             const audioTrack = stream.getAudioTracks()[0];
             if (!audioTrack) throw new Error('No audio track found');
             const trackName = `mob-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+            localTrackNameRef.current = trackName;
             const trans = pc.addTransceiver(audioTrack, {
               direction: 'sendonly',
               streamIds: stream.id ? [stream.id] : [],
@@ -645,6 +959,7 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
 
             const offer = await pc.createOffer();
             await pc.setLocalDescription(offer);
+            await waitForIceGathering(pc, 1200);
             const localSdp = pc.localDescription?.sdp || offer.sdp;
             const mid =
               trans.mid ??
@@ -676,22 +991,32 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
               await pc.setRemoteDescription(
                 new webrtc.RTCSessionDescription(pubRes.sessionDescription)
               );
+              await waitForIceConnected(pc, 2500);
             }
 
+            modeRef.current = 'sfu';
             socket.emit('voice:sfu:publish', { sessionId: sess.sessionId, trackName });
+            const allTracks = new Map<string, SfuTrackRef>(knownSfuTracksRef.current);
             for (const ref of extended.sfuTracks ?? []) {
+              allTracks.set(ref.playerId, ref);
+              knownSfuTracksRef.current.set(ref.playerId, ref);
+            }
+            for (const ref of allTracks.values()) {
               if (ref.playerId !== meId) subscribeTrack(webrtc, ref);
             }
 
             setIsMuted(true);
             setStatus('connected');
+            syncAggregateIceState();
             startSpeakingMonitor();
-            triggerHaptic('success');
+            triggerHaptic('success', false);
             return;
           } catch (err) {
             sfuErrorMsg = err instanceof Error ? err.message : 'SFU handshake failed';
             sessionIdRef.current = null;
+            localTrackNameRef.current = null;
             modeRef.current = 'none';
+            setTransport('none');
             if (pcRef.current) {
               try {
                 pcRef.current.close();
@@ -705,12 +1030,15 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
 
         // Automatic P2P WebRTC fallback (when SFU is disabled or handshake failed)
         try {
-          await connectP2p(webrtc, participantList, meId, attemptId);
+          const latestParticipants =
+            participantsRef.current.length > 0 ? participantsRef.current : participantList;
+          await connectP2p(webrtc, latestParticipants, meId, attemptId);
           if (attemptSeqRef.current !== attemptId) return;
           setIsMuted(true);
           setStatus('connected');
+          syncAggregateIceState();
           startSpeakingMonitor();
-          triggerHaptic('success');
+          triggerHaptic('success', false);
         } catch (err) {
           if (attemptSeqRef.current === attemptId) {
             cleanup();
@@ -749,17 +1077,18 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
     startSpeakingMonitor,
     status,
     subscribeTrack,
+    syncAggregateIceState,
   ]);
 
   const handleLeave = useCallback(() => {
-    triggerHaptic('light');
+    triggerHaptic('light', false);
     attemptSeqRef.current += 1;
     getChaosSocket().emit('voice:leave');
     cleanup();
   }, [cleanup]);
 
   const handleCancel = useCallback(() => {
-    triggerHaptic('light');
+    triggerHaptic('light', false);
     attemptSeqRef.current += 1;
     getChaosSocket().emit('voice:leave');
     cleanup();
@@ -767,22 +1096,33 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
 
   const handleToggleMute = useCallback(() => {
     if (!streamRef.current) return;
-    const nextMuted = !isMuted;
+    const nextMuted = !isMutedRef.current;
+    isMutedRef.current = nextMuted;
     for (const t of streamRef.current.getAudioTracks()) t.enabled = !nextMuted;
     setIsMuted(nextMuted);
+    const meId = useChaosStore.getState().playerId;
+    if (meId) {
+      setParticipants((prev) =>
+        prev.map((p) =>
+          p.playerId === meId
+            ? { ...p, isMuted: nextMuted, isSpeaking: nextMuted ? false : p.isSpeaking }
+            : p
+        )
+      );
+    }
     if (nextMuted && lastSpeakingRef.current) {
       lastSpeakingRef.current = false;
       silentTicksRef.current = 0;
       getChaosSocket().emit('voice:speaking', { isSpeaking: false });
     }
-    triggerHaptic('light');
+    triggerHaptic('light', false);
     getChaosSocket().emit('voice:mute', { isMuted: nextMuted });
-  }, [isMuted]);
+  }, []);
 
   const handleToggleSpeaker = useCallback(() => {
     const nextSpeaker = !speakerOn;
     setSpeakerOn(nextSpeaker);
-    triggerHaptic('light');
+    triggerHaptic('light', false);
     void applyVoiceAudioMode(nextSpeaker);
   }, [speakerOn]);
 
@@ -795,6 +1135,30 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
           ? prev.map((x) => (x.playerId === p.playerId ? p : x))
           : [...prev, p]
       );
+      if (
+        modeRef.current === 'p2p' &&
+        streamRef.current &&
+        playerId &&
+        p.playerId !== playerId &&
+        !peersRef.current.has(p.playerId)
+      ) {
+        const webrtc = loadWebRtc();
+        if (webrtc) {
+          void (async () => {
+            try {
+              const pc = createP2pPeerConnection(webrtc, p.playerId);
+              const offer = await pc.createOffer();
+              await pc.setLocalDescription(offer);
+              getChaosSocket().emit('voice:offer', {
+                targetPlayerId: p.playerId,
+                sdp: { type: 'offer', sdp: pc.localDescription?.sdp || offer.sdp },
+              });
+            } catch {
+              cleanupPeer(p.playerId);
+            }
+          })();
+        }
+      }
     };
     const onUpdated = (p: VoiceParticipant) => {
       setParticipants((prev) =>
@@ -804,16 +1168,19 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
       );
     };
     const onLeft = ({ playerId: leftId }: { playerId: string }) => {
+      knownSfuTracksRef.current.delete(leftId);
       deleteSubscribedForPlayer(leftId);
       cleanupPeer(leftId);
       setParticipants((prev) => prev.filter((x) => x.playerId !== leftId));
     };
     const onSfuTrack = (ref: SfuTrackRef) => {
       if (ref.playerId === playerId) return;
+      knownSfuTracksRef.current.set(ref.playerId, ref);
       const webrtc = loadWebRtc();
       if (webrtc && sessionIdRef.current) subscribeTrack(webrtc, ref);
     };
     const onSfuRemoved = ({ playerId: leftId }: { playerId: string }) => {
+      knownSfuTracksRef.current.delete(leftId);
       deleteSubscribedForPlayer(leftId);
     };
 
@@ -824,11 +1191,21 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
       fromPlayerId: string;
       sdp: unknown;
     }) => {
-      if (!streamRef.current || modeRef.current === 'sfu') return;
+      if (!streamRef.current) return;
       if (!sdp || typeof sdp !== 'object') return;
+      // Only skip P2P offer if we already have an active SFU subscription for this player
+      const hasSfuForPeer = Array.from(subscribedRef.current).some((k) =>
+        k.startsWith(`${fromPlayerId}:`)
+      );
+      if (modeRef.current === 'sfu' && hasSfuForPeer) return;
       const webrtc = loadWebRtc();
       if (!webrtc) return;
       try {
+        const meId = useChaosStore.getState().playerId ?? '';
+        const existing = peersRef.current.get(fromPlayerId);
+        if (existing && existing.signalingState && existing.signalingState !== 'stable') {
+          if (!(meId < fromPlayerId)) return;
+        }
         const pc = createP2pPeerConnection(webrtc, fromPlayerId);
         await pc.setRemoteDescription(
           new webrtc.RTCSessionDescription(sdp as { type: string; sdp: string })
@@ -890,6 +1267,42 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
       }
     };
 
+    const onSocketConnect = () => {
+      if (statusRef.current !== 'connected' || !streamRef.current) return;
+      if (reconnectVoiceTimerRef.current) clearTimeout(reconnectVoiceTimerRef.current);
+      // Wait briefly for RoomScreen player:reconnect to re-attach peer.playerId on server
+      reconnectVoiceTimerRef.current = setTimeout(() => {
+        reconnectVoiceTimerRef.current = null;
+        if (statusRef.current !== 'connected' || !streamRef.current) return;
+        const sock = getChaosSocket();
+        sock.emit('voice:join', (res) => {
+          if (!res?.ok || !res.data) return;
+          iceServersRef.current = res.data.iceServers ?? [];
+          setParticipants(res.data.participants);
+          sock.emit('voice:mute', { isMuted: isMutedRef.current });
+          const extended = res.data as { sfuEnabled?: boolean; sfuTracks?: SfuTrackRef[] };
+          const meId = useChaosStore.getState().playerId;
+          const webrtc = loadWebRtc();
+          if (modeRef.current === 'sfu' && sessionIdRef.current && localTrackNameRef.current) {
+            sock.emit('voice:sfu:publish', {
+              sessionId: sessionIdRef.current,
+              trackName: localTrackNameRef.current,
+            });
+            if (webrtc) {
+              for (const ref of extended.sfuTracks ?? []) {
+                if (ref.playerId !== meId) {
+                  knownSfuTracksRef.current.set(ref.playerId, ref);
+                  subscribeTrack(webrtc, ref);
+                }
+              }
+            }
+          } else if (modeRef.current === 'p2p' && webrtc) {
+            void connectP2p(webrtc, res.data.participants, meId, attemptSeqRef.current);
+          }
+        });
+      }, 700);
+    };
+
     socket.on('voice:participants', onParticipants);
     socket.on('voice:participant:joined', onJoined);
     socket.on('voice:participant:updated', onUpdated);
@@ -899,6 +1312,7 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
     socket.on('voice:offer', onOffer);
     socket.on('voice:answer', onAnswer);
     socket.on('voice:ice-candidate', onIce);
+    socket.on('connect', onSocketConnect);
 
     return () => {
       socket.off('voice:participants', onParticipants);
@@ -910,9 +1324,11 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
       socket.off('voice:offer', onOffer);
       socket.off('voice:answer', onAnswer);
       socket.off('voice:ice-candidate', onIce);
+      socket.off('connect', onSocketConnect);
     };
   }, [
     cleanupPeer,
+    connectP2p,
     createP2pPeerConnection,
     deleteSubscribedForPlayer,
     flushPendingIce,
@@ -928,12 +1344,14 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
       }
       cleanup();
     };
-  }, [cleanup]);
+  }, [cleanup, roomCode, playerId]);
 
   return (
     <MobileVoiceContext.Provider
       value={{
         status,
+        iceState,
+        transport,
         isMuted,
         speakerOn,
         participants,
@@ -960,6 +1378,8 @@ function useMobileVoice(): MobileVoiceContextValue {
 export function MobileVoiceBar() {
   const {
     status,
+    iceState,
+    transport,
     isMuted,
     speakerOn,
     participants,
@@ -1028,6 +1448,24 @@ export function MobileVoiceBar() {
 
   const anySpeaking = participants.some((p) => p.isSpeaking);
   const deckActive = !isMuted || anySpeaking;
+  const transportTag =
+    transport === 'sfu' ? 'SFU' : transport === 'p2p' ? 'P2P' : 'VOICE';
+  const statusColor =
+    iceState === 'failed'
+      ? colors.error
+      : iceState === 'connecting'
+        ? colors.warning
+        : isMuted
+          ? colors.warning
+          : colors.lime;
+  const statusText =
+    iceState === 'failed'
+      ? 'AUDIO FAILED'
+      : iceState === 'connecting'
+        ? 'AUDIO CONNECTING…'
+        : isMuted
+          ? `${transportTag} MUTED`
+          : `${transportTag} LIVE`;
 
   return (
     <View
@@ -1041,16 +1479,16 @@ export function MobileVoiceBar() {
           <View
             style={[
               styles.statusDot,
-              { backgroundColor: isMuted ? colors.warning : colors.lime },
+              { backgroundColor: statusColor },
             ]}
           />
           <Text
             style={[
               styles.statusLabel,
-              { color: isMuted ? colors.warning : colors.lime },
+              { color: statusColor },
             ]}
           >
-            {isMuted ? 'MIC MUTED' : 'VOICE LIVE'}
+            {statusText}
           </Text>
         </View>
         <View style={styles.countBadge}>

@@ -93,12 +93,16 @@ export function MemoryView({ room, state, playerId }: Props) {
         </div>
       </div>
 
-      {/* 4x4 Memory Card Grid */}
+      {/* Memory Card Grid */}
       <div className="arcade-card p-3.5 sm:p-5 bg-[#0F0F14] border-white/10">
-        <div className={`grid gap-2 sm:gap-2.5 aspect-square mx-auto touch-manipulation ${isSix ? 'grid-cols-6 max-w-[440px]' : 'grid-cols-4 max-w-[380px]'}`}>
+        <div
+          className={`grid gap-2 sm:gap-2.5 mx-auto touch-manipulation ${
+            isSix ? 'grid-cols-6 max-w-[440px]' : 'grid-cols-4 max-w-[380px]'
+          }`}
+        >
           {state.cards.map((card) => {
             const ownerColor = card.matchedBy
-              ? state.playerColors[card.matchedBy] ?? '#C5F36A'
+              ? state.playerColors[card.matchedBy] ?? '#10B981'
               : null;
             const canTap = isMyTurn && !card.isFlipped && !card.matchedBy;
 
@@ -109,7 +113,7 @@ export function MemoryView({ room, state, playerId }: Props) {
                 disabled={!canTap}
                 whileTap={canTap ? { scale: 0.92 } : undefined}
                 onClick={() => handleFlip(card.index)}
-                className={`relative rounded-2xl border-2 flex items-center justify-center select-none transition-all overflow-hidden ${
+                className={`relative aspect-square rounded-xl border flex items-center justify-center select-none transition-all overflow-hidden ${
                   card.matchedBy
                     ? 'cursor-default'
                     : card.isFlipped

@@ -13,6 +13,12 @@
       "supportsTablet": true,
       "bundleIdentifier": "ninja.habib.chaos",
       "bitcode": false,
+      "infoPlist": {
+        "UIBackgroundModes": [
+          "audio"
+        ],
+        "NSMicrophoneUsageDescription": "Allow CHAOS to access your microphone for live room voice chat."
+      },
       "associatedDomains": [
         "applinks:chaos.habib.ninja"
       ]
@@ -35,9 +41,11 @@
         "POST_NOTIFICATIONS",
         "RECORD_AUDIO",
         "MODIFY_AUDIO_SETTINGS",
+        "BLUETOOTH_CONNECT",
         "ACCESS_NETWORK_STATE",
         "WAKE_LOCK"
       ],
+      "softwareKeyboardLayoutMode": "resize",
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE"

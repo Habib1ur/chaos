@@ -107,7 +107,14 @@ export function KingsGameView({
     return () => clearInterval(id);
   }, [state.phase, room.players.length]);
 
-  // Dramatic sound cues on phase transitions
+  // Dramatic sound cues on phase transitions & reset round-local form drafts
+  useEffect(() => {
+    setCoupText('');
+    setCoupError(null);
+    setDrafts({});
+    setError(null);
+  }, [state.round]);
+
   useEffect(() => {
     if (state.phase === 'king-announced' || state.phase === 'king-twist') {
       chaosSound.crown();
@@ -637,7 +644,7 @@ export function KingsGameView({
                               onClick={() => updateDraft(num, { isStarPick: !val.isStarPick })}
                               className={`px-2.5 py-1.5 rounded-full font-bold ${
                                 val.isStarPick
-                                  ? 'bg-arcade-warning text-white'
+                                  ? 'bg-arcade-warning text-arcade-bg'
                                   : 'border border-arcade-border  text-arcade-text-muted'
                               }`}
                             >
@@ -704,7 +711,7 @@ export function KingsGameView({
               )}
 
               {currentReveal.isStarPick && (
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-arcade-warning text-white">
+                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-arcade-warning text-arcade-bg">
                   ⭐ Star Pick
                 </span>
               )}

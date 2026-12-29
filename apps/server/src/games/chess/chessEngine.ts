@@ -590,9 +590,11 @@ export class ChessEngine implements GameEngine<ChessState> {
         if (mColor === 'w' && this.state.whiteTimeMs !== undefined) {
           this.state.whiteTimeMs = Math.max(0, this.state.whiteTimeMs - elapsed);
           if (this.state.whiteTimeMs === 0) {
+            this.cleanup();
             this.state.phase = 'round-over';
             this.state.winnerId = this.state.blackPlayerId;
             this.state.endReason = 'timeout';
+            this.state.legalMoves = [];
             this.state.wins[this.state.blackPlayerId] = (this.state.wins[this.state.blackPlayerId] ?? 0) + 1;
             ctx.awardScore(this.state.blackPlayerId, 75);
             this.state.lastActionText = 'Time out! Black wins on the clock!';
@@ -602,9 +604,11 @@ export class ChessEngine implements GameEngine<ChessState> {
         } else if (mColor === 'b' && this.state.blackTimeMs !== undefined) {
           this.state.blackTimeMs = Math.max(0, this.state.blackTimeMs - elapsed);
           if (this.state.blackTimeMs === 0) {
+            this.cleanup();
             this.state.phase = 'round-over';
             this.state.winnerId = this.state.whitePlayerId;
             this.state.endReason = 'timeout';
+            this.state.legalMoves = [];
             this.state.wins[this.state.whitePlayerId] = (this.state.wins[this.state.whitePlayerId] ?? 0) + 1;
             ctx.awardScore(this.state.whitePlayerId, 75);
             this.state.lastActionText = 'Time out! White wins on the clock!';

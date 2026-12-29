@@ -416,14 +416,22 @@ export class CfWebSocketAdapter {
 
     if (event === 'room:create') {
       void (async () => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 7000);
         try {
-          const res = await fetch(`${this.baseUrl}/api/rooms/new-code`);
-          const json = (await res.json()) as { ok: boolean; code: string };
-          const code = json.code;
+          const res = await fetch(`${this.baseUrl}/api/rooms/new-code`, {
+            signal: controller.signal,
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const json = (await res.json()) as { ok?: boolean; code?: string };
+          const code = typeof json?.code === 'string' ? json.code : '';
+          if (!json?.ok || !code) throw new Error('Invalid room code response');
           const ws = await this.ensureRoomConnection(code);
           sendFrame(ws, { ...(payload as Record<string, unknown>), code });
         } catch {
           cb?.({ ok: false, error: 'Could not connect to Cloudflare backup server.' });
+        } finally {
+          clearTimeout(timer);
         }
       })();
       return this;

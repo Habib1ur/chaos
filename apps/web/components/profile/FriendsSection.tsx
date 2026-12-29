@@ -11,6 +11,7 @@ interface FriendSummary {
   username: string;
   displayName: string;
   avatarId: string;
+  isOnline?: boolean;
 }
 
 interface SearchResult extends FriendSummary {
@@ -417,7 +418,11 @@ export function FriendsSection({ myUsername }: { myUsername?: string }) {
               className="flex items-center justify-between gap-2 p-3 rounded-btn bg-arcade-bg-secondary border border-arcade-border"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <AvatarBadge avatarId={f.avatarId} size="sm" presence="online" />
+                <AvatarBadge
+                  avatarId={f.avatarId}
+                  size="sm"
+                  presence={f.isOnline ? 'online' : undefined}
+                />
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-arcade-text truncate">{f.displayName}</p>
                   <p className="text-xs text-arcade-text-muted truncate">@{f.username}</p>

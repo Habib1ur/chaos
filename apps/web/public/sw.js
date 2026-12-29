@@ -17,19 +17,29 @@ const OFFLINE_HTML = `<!doctype html>
     body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#101014;color:#f5f5f7;font-family:system-ui,-apple-system,sans-serif;padding:24px;text-align:center}
     .card{max-width:360px;background:#19191f;border:1px solid #292733;border-radius:16px;padding:28px}
     h1{margin:0 0 8px;font-size:20px;color:#FF6548}
-    p{margin:0 0 18px;font-size:14px;color:#a0a0b0;line-height:1.5}
-    button{background:#FF6548;color:#101014;border:none;border-radius:10px;padding:10px 18px;font-weight:700;cursor:pointer}
+    p{margin:0 0 18px;font-size:14px;color:#A4A1AA;line-height:1.5}
+    button{background:#FF6548;color:#101014;border:none;border-radius:10px;padding:10px 18px;font-weight:800;cursor:pointer}
   </style>
 </head>
 <body>
   <div class="card">
     <h1>Reconnecting to CHAOS...</h1>
-    <p>Looks like your connection dropped. We'll automatically reload as soon as you're back online.</p>
+    <p>Looks like your connection dropped. We'll automatically reload once the server responds.</p>
     <button onclick="location.reload()">Retry Now</button>
   </div>
   <script>
-    window.addEventListener('online', () => location.reload());
-    setInterval(() => { if (navigator.onLine) location.reload(); }, 4000);
+    let delay = 5000;
+    async function probe() {
+      if (!navigator.onLine) return;
+      try {
+        const res = await fetch('/manifest.webmanifest', { cache: 'no-store' });
+        if (res.ok) { location.reload(); return; }
+      } catch {}
+      delay = Math.min(delay * 1.5, 30000);
+      setTimeout(probe, delay);
+    }
+    window.addEventListener('online', () => { delay = 2000; probe(); });
+    setTimeout(probe, delay);
   </script>
 </body>
 </html>`;

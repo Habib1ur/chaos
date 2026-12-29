@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'framer-motion';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, ApiError } from '@/lib/api';
 import { getChaosSocket, warmUpChaosServer } from '@/lib/socket';
 import { useChaosStore, type AuthUser } from '@/stores/useChaosStore';
 import { syncPushSubscriptionIfGranted } from '@/lib/push';
@@ -93,7 +93,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
             useChaosStore.getState().setUser(res.user);
           }
         })
-        .catch(() => {
+        .catch((err) => {
+          if (err instanceof ApiError && err.status === 401) {
+            localStorage.removeItem('chaos_auth_token');
+            localStorage.removeItem('chaos_auth_user');
+            useChaosStore.getState().setUser(null);
+          }
           // Keep cached session if offline/waking up
         });
     }

@@ -22,12 +22,21 @@ type GoogleWindow = Window & {
 };
 
 function isAllowedMobileRedirect(uri: string): boolean {
-  return (
-    uri.startsWith('chaos://') ||
-    uri.startsWith('exp://') ||
-    uri.startsWith('http://localhost') ||
-    uri.startsWith('http://127.0.0.1')
-  );
+  try {
+    const parsed = new URL(uri);
+    if (parsed.protocol === 'chaos:' || parsed.protocol === 'exp:') {
+      return true;
+    }
+    if (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 function MobileGoogleInner() {
@@ -105,10 +114,18 @@ function MobileGoogleInner() {
     script.addEventListener('load', onLoad);
     script.addEventListener('error', onError);
 
+    let attempts = 0;
     const poll = setInterval(() => {
+      attempts += 1;
       if (win.google?.accounts?.id) {
         clearInterval(poll);
         init();
+      } else if (attempts >= 48) {
+        clearInterval(poll);
+        if (!cancelled) {
+          setStatus('error');
+          setErrorMsg('Google Sign-In failed to load. Check ad blockers or network connection.');
+        }
       }
     }, 250);
 
@@ -121,14 +138,14 @@ function MobileGoogleInner() {
   }, [redirectParam]);
 
   return (
-    <main className="min-h-dvh bg-[#101014] text-white flex items-center justify-center p-6">
-      <div className="max-w-sm w-full rounded-2xl bg-[#19191F] border-2 border-white/10 p-6 text-center space-y-5 shadow-2xl">
-        <div className="mx-auto w-12 h-12 rounded-2xl bg-[#FF6548] flex items-center justify-center font-black text-2xl text-[#101014]">
+    <div className="min-h-dvh bg-arcade-bg text-arcade-text flex items-center justify-center p-6">
+      <div className="arcade-card max-w-sm w-full p-6 text-center space-y-5">
+        <div className="mx-auto w-12 h-12 rounded-2xl bg-arcade-orange flex items-center justify-center font-black text-2xl text-arcade-bg">
           C
         </div>
         <div className="space-y-1">
-          <h1 className="text-xl font-black tracking-tight">Sign in to CHAOS</h1>
-          <p className="text-xs text-zinc-400">
+          <h1 className="font-display text-xl font-bold tracking-tight">Sign in to CHAOS</h1>
+          <p className="text-xs text-arcade-text-secondary">
             Continue with your Google account to return to the CHAOS app.
           </p>
         </div>
@@ -138,18 +155,20 @@ function MobileGoogleInner() {
         </div>
 
         {status === 'loading' && (
-          <p className="text-xs text-zinc-400">Loading Google Sign-In...</p>
+          <p className="text-xs text-arcade-text-secondary">Loading Google Sign-In...</p>
         )}
         {status === 'redirecting' && (
-          <p className="text-xs text-[#A3D932] font-bold">
+          <p className="text-xs text-arcade-lime font-bold">
             Signed in! Returning to CHAOS app...
           </p>
         )}
         {status === 'error' && errorMsg && (
-          <p className="text-xs text-red-400 font-semibold">{errorMsg}</p>
+          <p className="text-xs text-arcade-error font-semibold" role="alert">
+            {errorMsg}
+          </p>
         )}
       </div>
-    </main>
+    </div>
   );
 }
 
@@ -157,9 +176,9 @@ export default function MobileGoogleAuthPage() {
   return (
     <Suspense
       fallback={
-        <main className="min-h-dvh bg-[#101014] text-white flex items-center justify-center p-6">
-          <p className="text-sm text-zinc-400">Loading...</p>
-        </main>
+        <div className="min-h-dvh bg-arcade-bg text-arcade-text flex items-center justify-center p-6">
+          <p className="text-sm text-arcade-text-secondary">Loading...</p>
+        </div>
       }
     >
       <MobileGoogleInner />

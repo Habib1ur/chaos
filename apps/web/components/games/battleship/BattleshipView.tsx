@@ -31,11 +31,17 @@ export function BattleshipView({
   return (
     <div className="max-w-lg mx-auto space-y-4">
       <div className="arcade-card p-4 space-y-2 text-center">
-        <div className="flex justify-between text-[11px] font-mono font-bold text-arcade-text-muted">
+        <div className="flex justify-between text-xs font-mono font-bold text-arcade-text-muted tabular-nums">
           <span className="text-sky-400">
-            TARGET: {state.shipsRemaining[playerId ?? ''] ?? 4} SHIPS LEFT
+            ENEMY FLEET: {state.shipsRemaining[enemyId] ?? 4} LEFT
           </span>
-          <span>8×8 RADAR</span>
+          {isParticipant && playerId ? (
+            <span className="text-arcade-lime">
+              YOUR FLEET: {state.shipsRemaining[playerId] ?? 4} LEFT
+            </span>
+          ) : (
+            <span>8×8 RADAR</span>
+          )}
         </div>
         <span
           className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${

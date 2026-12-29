@@ -221,6 +221,8 @@ export function LudoView({
     }
 
     prevActiveRef.current = state.activePlayerId;
+    setTumbling(false);
+    setIsAnimatingSequence(false);
     setBoardState(state);
     setVisualActivePlayerId(state.activePlayerId);
     setDisplayDice(state.diceValue);

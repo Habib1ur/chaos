@@ -24,7 +24,12 @@ export function useRoomWakeLock(active: boolean) {
         const wl = (navigator as unknown as {
           wakeLock: { request: (type: 'screen') => Promise<WakeLockSentinelLike> };
         }).wakeLock;
-        sentinel = await wl.request('screen');
+        const acquired = await wl.request('screen');
+        if (cancelled) {
+          void acquired.release().catch(() => {});
+          return;
+        }
+        sentinel = acquired;
       } catch {
         // Ignore if battery saver / browser denies wake lock
       }

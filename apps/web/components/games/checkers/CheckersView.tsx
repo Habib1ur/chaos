@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { RotateCcw, Trophy } from 'lucide-react';
 import type { CheckersState, RoomState } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
@@ -19,6 +19,10 @@ export function CheckersView({
 }) {
   const socket = getChaosSocket();
   const [selected, setSelected] = useState<number | null>(null);
+
+  useEffect(() => {
+    setSelected(null);
+  }, [state.currentTurnPlayerId, state.round, state.phase]);
   const myColor: 'r' | 'b' | null =
     playerId === state.redPlayerId ? 'r' : playerId === state.blackPlayerId ? 'b' : null;
   const isMyTurn = state.phase === 'playing' && state.currentTurnPlayerId === playerId;

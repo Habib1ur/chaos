@@ -117,9 +117,9 @@ export function RpsView({ room, state, playerId, isHost }: Props) {
               initial={{ scale: 0.7, opacity: 0.5 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ type: 'spring', stiffness: 280, damping: 18 }}
-              className={`w-24 h-24 rounded-2xl border-2 flex items-center justify-center text-5xl ${
+              className={`w-20 h-20 sm:w-24 sm:h-24 rounded-2xl border-2 flex items-center justify-center text-4xl sm:text-5xl ${
                 state.winnerId === state.player1Id
-                  ? 'border-arcade-lime bg-arcade-lime/15 shadow-[0_0_26px_rgba(197,243,106,0.38)]'
+                  ? 'border-arcade-lime bg-arcade-lime/15 shadow-[0_0_26px_rgba(16,185,129,0.35)]'
                   : p1Reveal
                     ? 'border-white/25 bg-[#1B1A24]'
                     : p1Locked
@@ -160,9 +160,9 @@ export function RpsView({ room, state, playerId, isHost }: Props) {
               initial={{ scale: 0.7, opacity: 0.5 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ type: 'spring', stiffness: 280, damping: 18 }}
-              className={`w-24 h-24 rounded-2xl border-2 flex items-center justify-center text-5xl ${
+              className={`w-20 h-20 sm:w-24 sm:h-24 rounded-2xl border-2 flex items-center justify-center text-4xl sm:text-5xl ${
                 state.winnerId === state.player2Id
-                  ? 'border-arcade-lime bg-arcade-lime/15 shadow-[0_0_26px_rgba(197,243,106,0.38)]'
+                  ? 'border-arcade-lime bg-arcade-lime/15 shadow-[0_0_26px_rgba(16,185,129,0.35)]'
                   : p2Reveal
                     ? 'border-white/25 bg-[#1B1A24]'
                     : p2Locked

@@ -288,12 +288,14 @@ export function pickImposterWord(params: {
 
   if (params.category === 'custom' && params.customWords && params.customWords.length > 0) {
     const cleaned = params.customWords.map((w) => w.trim()).filter(Boolean);
-    const fresh = cleaned.filter((w) => !used.has(w.toLowerCase()));
-    const pool = fresh.length > 0 ? fresh : cleaned;
-    return {
-      word: pool[Math.floor(Math.random() * pool.length)]!,
-      categoryLabel: 'Custom Pack',
-    };
+    if (cleaned.length > 0) {
+      const fresh = cleaned.filter((w) => !used.has(w.toLowerCase()));
+      const pool = fresh.length > 0 ? fresh : cleaned;
+      return {
+        word: pool[Math.floor(Math.random() * pool.length)]!,
+        categoryLabel: 'Custom Pack',
+      };
+    }
   }
 
   const catEntry =

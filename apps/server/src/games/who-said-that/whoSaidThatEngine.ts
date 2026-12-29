@@ -157,12 +157,25 @@ export class WhoSaidThatEngine implements GameEngine<WhoSaidThatState> {
       authorName: player.nickname,
     });
 
-    this.submissionsPerPlayer.set(playerId, count + 1);
-    if (!this.state.submittedPlayerIds.includes(playerId)) {
+    const nextCount = count + 1;
+    this.submissionsPerPlayer.set(playerId, nextCount);
+    if (nextCount >= maxMsgs && !this.state.submittedPlayerIds.includes(playerId)) {
       this.state.submittedPlayerIds.push(playerId);
     }
     this.state.submissionsReceivedCount = this.statements.length;
-    ctx.broadcastState(this.getPublicState());
+
+    const eligibleWriters = ctx.players.filter(
+      (p) => !(this.state.mode === 'spotlight' && p.id === this.state.spotlightPlayerId)
+    );
+    const allWritersDone =
+      eligibleWriters.length > 0 &&
+      eligibleWriters.every((p) => (this.submissionsPerPlayer.get(p.id) ?? 0) >= maxMsgs);
+
+    if (allWritersDone) {
+      this.startGuessing(ctx);
+    } else {
+      ctx.broadcastState(this.getPublicState());
+    }
     return { ok: true };
   }
 

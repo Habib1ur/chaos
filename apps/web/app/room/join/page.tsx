@@ -26,6 +26,7 @@ function JoinRoomForm() {
   const [loading, setLoading] = useState(false);
   const [autoJoining, setAutoJoining] = useState(false);
   const autoJoinedRef = useRef(false);
+  const autoJoinCancelledRef = useRef(false);
 
   useEffect(() => {
     if (!user?.avatarId) {
@@ -45,12 +46,13 @@ function JoinRoomForm() {
     let cleanupTimer: number | undefined;
     if (inviteCode.length >= 4 && profileName.length >= 2 && !autoJoinedRef.current) {
       autoJoinedRef.current = true;
+      autoJoinCancelledRef.current = false;
       setLoading(true);
       setAutoJoining(true);
       const socket = getChaosSocket();
       let settled = false;
       const timeoutId = window.setTimeout(() => {
-        if (settled) return;
+        if (settled || autoJoinCancelledRef.current) return;
         settled = true;
         setLoading(false);
         setAutoJoining(false);
@@ -65,7 +67,7 @@ function JoinRoomForm() {
           avatarId: profileAvatar,
         },
         (res) => {
-          if (settled) return;
+          if (settled || autoJoinCancelledRef.current) return;
           settled = true;
           window.clearTimeout(timeoutId);
           setLoading(false);
@@ -143,6 +145,7 @@ function JoinRoomForm() {
           <button
             type="button"
             onClick={() => {
+              autoJoinCancelledRef.current = true;
               setAutoJoining(false);
               setLoading(false);
             }}

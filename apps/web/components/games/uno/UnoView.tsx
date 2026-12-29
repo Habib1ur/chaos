@@ -174,6 +174,15 @@ export function UnoView({
   const [compactCards, setCompactCards] = useState(globalCompactUi);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
+  // Request a private hand resync if we joined/mounted mid-game without hand state
+  useEffect(() => {
+    if (state.phase !== 'PLAYING' || privateState) return;
+    const t = window.setTimeout(() => {
+      socket.emit('game:action', { action: 'sync' });
+    }, 350);
+    return () => window.clearTimeout(t);
+  }, [state.phase, privateState, socket]);
+
   useEffect(() => {
     setCompactCards(globalCompactUi);
   }, [globalCompactUi]);
@@ -415,9 +424,15 @@ export function UnoView({
       setPendingWildCard(card);
       return;
     }
-    if (sevenZeroEnabled && card.value === '7' && opponents.length > 1) {
-      setPendingSwapCard({ card });
-      return;
+    if (sevenZeroEnabled && card.value === '7') {
+      if (opponents.length > 1) {
+        setPendingSwapCard({ card });
+        return;
+      }
+      if (opponents.length === 1) {
+        submitPlay(card, undefined, opponents[0]);
+        return;
+      }
     }
     submitPlay(card);
   };

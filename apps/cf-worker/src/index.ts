@@ -6,13 +6,15 @@ export { RoomDurableObject } from './roomDO';
 export { SocialDurableObject } from './socialDO';
 
 const sfuSessionHits = new Map<string, number[]>();
+let sfuLastPrunedAt = 0;
 
 function allowSfuNewSession(key: string): boolean {
   const now = Date.now();
   const windowMs = 60_000;
   const maxRequests = 15;
   const cutoff = now - windowMs;
-  if (sfuSessionHits.size > 500) {
+  if (sfuSessionHits.size > 500 && now - sfuLastPrunedAt >= windowMs) {
+    sfuLastPrunedAt = now;
     for (const [k, list] of sfuSessionHits.entries()) {
       const kept = list.filter((t) => t > cutoff);
       if (kept.length === 0) sfuSessionHits.delete(k);
@@ -37,7 +39,7 @@ function corsHeaders(req: Request, env: Env): Record<string, string> {
     .filter(Boolean);
   const base: Record<string, string> = {
     Vary: 'Origin',
-    'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
+    'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type,Authorization',
   };
   if (!origin) {
@@ -248,11 +250,47 @@ export default {
         }
       }
 
-      // Enforce hard free-tier safety cap BEFORE calling Cloudflare Realtime API
+      // Enforce payload size cap & hard free-tier safety cap BEFORE calling Cloudflare Realtime API
+      const contentLen = Number(req.headers.get('Content-Length') || 0);
+      if (Number.isFinite(contentLen) && contentLen > 65_536) {
+        return withCors(
+          new Response(JSON.stringify({ ok: false, error: 'SFU payload too large.' }), {
+            status: 413,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+          cors
+        );
+      }
       const rawBody = await req.text();
+      if (rawBody.length > 65_536) {
+        return withCors(
+          new Response(JSON.stringify({ ok: false, error: 'SFU payload too large.' }), {
+            status: 413,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+          cors
+        );
+      }
 
       if (isNewSession || isTrackOp) {
-        const isPull = Boolean(isTrackOp && rawBody && rawBody.includes('"remote"'));
+        let remotePullCount = 0;
+        if (isTrackOp && rawBody) {
+          try {
+            const parsedBody = JSON.parse(rawBody) as { tracks?: Array<{ location?: string }> };
+            if (Array.isArray(parsedBody?.tracks)) {
+              remotePullCount = parsedBody.tracks.filter((t) => t?.location === 'remote').length;
+            }
+          } catch {
+            return withCors(
+              new Response(JSON.stringify({ ok: false, error: 'Invalid SFU JSON payload.' }), {
+                status: 400,
+                headers: { 'Content-Type': 'application/json' },
+              }),
+              cors
+            );
+          }
+        }
+        const isPull = remotePullCount > 0;
         const stub = env.SOCIAL.get(env.SOCIAL.idFromName('global'));
         const recRes = await stub.fetch(
           isNewSession || isPull
@@ -262,7 +300,10 @@ export default {
             ? {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ kind: isNewSession ? 'session' : 'pull' }),
+                body: JSON.stringify({
+                  kind: isNewSession ? 'session' : 'pull',
+                  count: isNewSession ? 1 : remotePullCount,
+                }),
               }
             : undefined
         );
@@ -314,9 +355,9 @@ export default {
     // WebSocket gateway -> per-room Durable Object
     if (p === '/ws') {
       const code = (url.searchParams.get('room') || '').trim().toUpperCase();
-      if (!code || code.length < 4) {
+      if (!/^[A-Z0-9]{4,10}$/.test(code)) {
         return withCors(
-          new Response(JSON.stringify({ ok: false, error: 'Missing room code.' }), {
+          new Response(JSON.stringify({ ok: false, error: 'Invalid room code.' }), {
             status: 400,
             headers: { 'Content-Type': 'application/json' },
           }),

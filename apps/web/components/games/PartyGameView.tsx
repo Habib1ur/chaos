@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Disc, Sparkles } from 'lucide-react';
 import { GAME_CATALOG, type PartyGameState, type RoomState } from '@chaos/shared';
@@ -34,6 +34,14 @@ export function PartyGameView({
   );
   const [pollQ, setPollQ] = useState('');
   const [pollOpts, setPollOpts] = useState('Option A\nOption B\nOption C');
+
+  useEffect(() => {
+    setTt1('');
+    setTt2('');
+    setTt3('');
+    setLieIdx(2);
+    setPollQ('');
+  }, [state.round, state.gameId]);
 
   const submitTwoTruths = (e: React.FormEvent) => {
     e.preventDefault();

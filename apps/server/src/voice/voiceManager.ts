@@ -4,10 +4,17 @@ import { env } from '../config/env';
 export class VoiceManager {
   /** roomCode -> Map<playerId, VoiceParticipant> */
   private channels = new Map<string, Map<string, VoiceParticipant>>();
+  private cachedTurnServers: { expiresAt: number; servers: IceServerConfig[] } | null = null;
 
   getIceServers(): IceServerConfig[] {
     const servers: IceServerConfig[] = [
-      { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+      {
+        urls: [
+          'stun:stun.cloudflare.com:3478',
+          'stun:stun.l.google.com:19302',
+          'stun:stun1.l.google.com:19302',
+        ],
+      },
     ];
     if (env.TURN_URL) {
       const turnUrls = env.TURN_URL.split(',')
@@ -19,6 +26,53 @@ export class VoiceManager {
           ...(env.TURN_USERNAME ? { username: env.TURN_USERNAME } : {}),
           ...(env.TURN_CREDENTIAL ? { credential: env.TURN_CREDENTIAL } : {}),
         });
+      }
+    }
+    return servers;
+  }
+
+  async getIceServersAsync(): Promise<IceServerConfig[]> {
+    const servers = this.getIceServers();
+    const turnKeyId = env.CF_TURN_KEY_ID?.trim();
+    const turnApiToken = env.CF_TURN_API_TOKEN?.trim();
+    if (turnKeyId && turnApiToken) {
+      const now = Date.now();
+      if (this.cachedTurnServers && this.cachedTurnServers.expiresAt > now) {
+        servers.push(...this.cachedTurnServers.servers);
+      } else {
+        try {
+          const res = await fetch(
+            `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(turnKeyId)}/credentials/generate-ice-servers`,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${turnApiToken}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ ttl: 3600 }),
+              signal: AbortSignal.timeout(4000),
+            }
+          );
+          if (res.ok) {
+            const json = (await res.json()) as {
+              iceServers?: IceServerConfig | IceServerConfig[];
+            };
+            const list = Array.isArray(json.iceServers)
+              ? json.iceServers
+              : json.iceServers
+                ? [json.iceServers]
+                : [];
+            if (list.length > 0) {
+              this.cachedTurnServers = {
+                expiresAt: now + 10 * 60_000,
+                servers: list,
+              };
+              servers.push(...list);
+            }
+          }
+        } catch {
+          // Fall back to static TURN / STUN
+        }
       }
     }
     return servers;

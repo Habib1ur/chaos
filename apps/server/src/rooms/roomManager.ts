@@ -327,7 +327,7 @@ export class RoomManager {
         .catch((err) => console.error('[DB] Failed to persist room:', err));
     }
 
-    const sessionToken = signToken({ roomCode: code, playerId, sessionId });
+    const sessionToken = signToken({ type: 'room', roomCode: code, playerId, sessionId });
     return { room: state, playerId, sessionToken };
   }
 
@@ -473,6 +473,7 @@ export class RoomManager {
     }
 
     const sessionToken = signToken({
+      type: 'room',
       roomCode: internal.state.code,
       playerId,
       sessionId,

@@ -25,6 +25,7 @@ export default function RootLayout() {
   const setIncomingInvite = useChaosStore((s) => s.setIncomingInvite);
   const refreshPendingAlerts = useChaosStore((s) => s.refreshPendingAlerts);
   const appStateRef = useRef(AppState.currentState);
+  const handledNotifIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     void bootstrap();
@@ -75,18 +76,24 @@ export default function RootLayout() {
   }, [user, refreshPendingAlerts]);
 
   useEffect(() => {
-    void Notifications.getLastNotificationResponseAsync().then((response) => {
-      const url = response?.notification?.request?.content?.data?.url;
+    const handleResponse = (response: Notifications.NotificationResponse | null, delay = 0) => {
+      if (!response) return;
+      const id = response.notification.request.identifier;
+      if (id && handledNotifIdRef.current === id) return;
+      if (id) handledNotifIdRef.current = id;
+      const url = response.notification.request.content.data?.url;
       if (typeof url === 'string' && url.startsWith('/')) {
-        setTimeout(() => router.push(url as never), 250);
+        if (delay > 0) setTimeout(() => router.push(url as never), delay);
+        else router.push(url as never);
       }
+    };
+
+    void Notifications.getLastNotificationResponseAsync().then((response) => {
+      handleResponse(response, 250);
     });
 
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
-      const url = response.notification.request.content.data?.url;
-      if (typeof url === 'string' && url.startsWith('/')) {
-        router.push(url as never);
-      }
+      handleResponse(response, 0);
     });
     return () => sub.remove();
   }, []);
@@ -172,7 +179,7 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="room/create" options={{ title: 'Create Chaos Room' }} />
           <Stack.Screen name="room/join" options={{ title: 'Join Room' }} />
-          <Stack.Screen name="room/[code]" options={{ headerShown: false }} />
+          <Stack.Screen name="room/[code]" options={{ headerShown: false, gestureEnabled: false }} />
           <Stack.Screen name="decks" options={{ title: 'Custom Prompt Deck' }} />
           <Stack.Screen name="how-to-play" options={{ title: 'How to Play CHAOS' }} />
           <Stack.Screen name="imposter-guide" options={{ title: 'Imposter Mode' }} />

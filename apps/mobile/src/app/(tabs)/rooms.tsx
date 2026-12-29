@@ -41,6 +41,7 @@ export default function RoomsTabScreen() {
   );
   const [avatarId, setAvatarId] = useState<string>(user?.avatarId || 'fox');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [showAvatars, setShowAvatars] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -101,6 +102,14 @@ export default function RoomsTabScreen() {
     setError(null);
     setLoading(true);
     const socket = getChaosSocket();
+    let settled = false;
+    const ackTimer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      setLoading(false);
+      triggerHaptic('error');
+      setError('Connection timed out. Check your network and try again.');
+    }, 7500);
     socket.emit(
       'room:join',
       {
@@ -110,6 +119,9 @@ export default function RoomsTabScreen() {
         password: password.trim() || undefined,
       },
       (res) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(ackTimer);
         setLoading(false);
         if (!res.ok || !res.data) {
           triggerHaptic('error');
@@ -197,14 +209,30 @@ export default function RoomsTabScreen() {
             </View>
           )}
 
-          <TextInput
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            placeholder="Room password (only if locked)"
-            placeholderTextColor={colors.textMuted}
-            style={styles.passInput}
-          />
+          <View style={styles.passWrap}>
+            <TextInput
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+              placeholder="Room password (only if locked)"
+              placeholderTextColor={colors.textMuted}
+              style={styles.passInputInner}
+            />
+            {password.length > 0 && (
+              <Pressable
+                onPress={() => setShowPassword((v) => !v)}
+                hitSlop={8}
+                style={styles.passToggle}
+                accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+              >
+                <Ionicons
+                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={18}
+                  color={colors.textSecondary}
+                />
+              </Pressable>
+            )}
+          </View>
 
           {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
@@ -347,15 +375,24 @@ const styles = StyleSheet.create({
     borderColor: colors.orange,
     backgroundColor: 'rgba(255,101,72,0.16)',
   },
-  passInput: {
+  passWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: '#131318',
-    color: colors.text,
     borderWidth: 2,
     borderColor: colors.border,
     borderRadius: 12,
     paddingHorizontal: 13,
+  },
+  passInputInner: {
+    flex: 1,
+    color: colors.text,
     paddingVertical: 11,
     fontSize: 13.5,
+  },
+  passToggle: {
+    paddingLeft: 8,
+    paddingVertical: 6,
   },
   errorText: { color: colors.error, fontSize: 12.5, fontWeight: '800' },
   secHeader: {

@@ -53,8 +53,22 @@ function playSound(key: SoundKey): void {
       player = createAudioPlayer(SOUND_ASSETS[key]);
       players[key] = player;
     }
-    void player.seekTo(0);
-    player.play();
+    void player
+      .seekTo(0)
+      .then(() => {
+        try {
+          player?.play();
+        } catch {
+          // ignore
+        }
+      })
+      .catch(() => {
+        try {
+          player?.play();
+        } catch {
+          // ignore
+        }
+      });
   } catch {
     // ignore playback errors on unsupported devices
   }

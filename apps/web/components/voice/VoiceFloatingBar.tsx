@@ -25,6 +25,8 @@ export function VoiceFloatingBar() {
   const {
     status,
     error,
+    transport,
+    iceState,
     participants,
     isMuted,
     isDeafened,
@@ -128,8 +130,22 @@ export function VoiceFloatingBar() {
                   <h4 className="font-display font-bold text-sm text-arcade-text">
                     Voice Channel ({participants.length})
                   </h4>
-                  <p className="font-mono text-xs uppercase text-arcade-lime">
-                    {status === 'connecting' ? 'Connecting...' : 'Encrypted P2P Audio'}
+                  <p
+                    className={`font-mono text-xs uppercase ${
+                      iceState === 'failed'
+                        ? 'text-arcade-error'
+                        : iceState === 'connecting' || status === 'connecting'
+                          ? 'text-arcade-warning'
+                          : 'text-arcade-lime'
+                    }`}
+                  >
+                    {status === 'connecting' || iceState === 'connecting'
+                      ? 'Connecting audio...'
+                      : iceState === 'failed'
+                        ? 'Audio connection lost — Reconnecting...'
+                        : transport === 'sfu'
+                          ? 'Cloudflare Edge SFU Audio'
+                          : 'Encrypted P2P Audio'}
                   </p>
                 </div>
                 <button
@@ -272,15 +288,21 @@ export function VoiceFloatingBar() {
             <div className="px-1 sm:px-2 flex items-center gap-1.5 sm:gap-2 shrink-0">
               <span
                 className={`w-2 h-2 rounded-full ${
-                  status === 'connected' ? 'bg-arcade-lime' : 'bg-arcade-warning motion-safe:animate-pulse'
+                  iceState === 'failed'
+                    ? 'bg-arcade-error'
+                    : status === 'connected' && iceState === 'connected'
+                      ? 'bg-arcade-lime'
+                      : 'bg-arcade-warning motion-safe:animate-pulse'
                 }`}
               />
               <span className="font-mono text-xs tabular-nums font-bold text-arcade-text whitespace-nowrap">
-                {status === 'connecting' ? (
+                {status === 'connecting' || iceState === 'connecting' ? (
                   <>
                     <span className="sm:hidden">...</span>
                     <span className="hidden sm:inline">CONNECTING</span>
                   </>
+                ) : iceState === 'failed' ? (
+                  <span className="text-arcade-error">AUDIO ERR</span>
                 ) : (
                   <>
                     <span>{participants.length}</span>

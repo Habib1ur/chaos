@@ -36,9 +36,10 @@ export function verifyToken<T extends Record<string, unknown>>(token: string): T
   try {
     const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as T;
     if (
-      parsed &&
-      typeof parsed === 'object' &&
-      typeof parsed.exp === 'number' &&
+      !parsed ||
+      typeof parsed !== 'object' ||
+      typeof parsed.exp !== 'number' ||
+      !Number.isFinite(parsed.exp) ||
       Math.floor(Date.now() / 1000) > parsed.exp
     ) {
       return null;

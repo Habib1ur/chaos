@@ -29,6 +29,10 @@ function sanitizePostgrestValue(raw: string): string {
   return raw.replace(/[,()*"'\\]/g, '').trim();
 }
 
+function sanitizePostgrestLike(raw: string): string {
+  return raw.replace(/[,()*"'\\%_]/g, '').trim();
+}
+
 export class SupabaseClient {
   private readonly baseUrl: string;
   private readonly serviceKey: string;
@@ -107,7 +111,7 @@ export class SupabaseClient {
     const clean = sanitizePostgrestValue(email.toLowerCase());
     if (!clean) return null;
     const rows = await this.rest<SbUserRow[]>(
-      `User?email=ilike.${encodeURIComponent(clean)}&limit=1`
+      `User?email=eq.${encodeURIComponent(clean)}&limit=1`
     );
     if (!rows?.[0]) return null;
     const profile = await this.getProfile(rows[0].id);
@@ -118,7 +122,7 @@ export class SupabaseClient {
     const norm = sanitizePostgrestValue(identifier.toLowerCase().replace(/^@/, ''));
     if (!norm) return null;
     const byUser = await this.rest<SbUserRow[]>(
-      `User?or=(email.ilike.${encodeURIComponent(norm)},username.ilike.${encodeURIComponent(norm)})&limit=1`
+      `User?or=(email.eq.${encodeURIComponent(norm)},username.eq.${encodeURIComponent(norm)})&limit=1`
     );
     if (!byUser?.[0]) return null;
     const profile = await this.getProfile(byUser[0].id);
@@ -134,7 +138,7 @@ export class SupabaseClient {
         `${this.baseUrl}/rest/v1/User?id=eq.${encodeURIComponent(u.id)}`,
         {
           method: 'PATCH',
-          headers: this.headers('return=minimal'),
+          headers: this.headers('return=representation'),
           body: JSON.stringify({
             email: u.email.toLowerCase(),
             username: u.username.toLowerCase(),
@@ -142,7 +146,26 @@ export class SupabaseClient {
           }),
         }
       );
-      userOk = patchRes.ok;
+      if (patchRes.ok) {
+        const updated = (await patchRes.json().catch(() => [])) as unknown[];
+        if (Array.isArray(updated) && updated.length > 0) {
+          userOk = true;
+        } else {
+          // User does not exist yet (e.g. new Google/Supabase OAuth account) — insert now
+          const insertRes = await fetch(`${this.baseUrl}/rest/v1/User`, {
+            method: 'POST',
+            headers: this.headers('resolution=merge-duplicates,return=minimal'),
+            body: JSON.stringify({
+              id: u.id,
+              email: u.email.toLowerCase(),
+              username: u.username.toLowerCase(),
+              passwordHash: '',
+              updatedAt: now,
+            }),
+          });
+          userOk = insertRes.ok;
+        }
+      }
     } else {
       const userRes = await fetch(`${this.baseUrl}/rest/v1/User`, {
         method: 'POST',
@@ -201,15 +224,36 @@ export class SupabaseClient {
     const incomingRequests: FriendSummary[] = [];
     const outgoingRequests: FriendSummary[] = [];
 
+    if (rows.length === 0) {
+      return { friends, incomingRequests, outgoingRequests };
+    }
+
+    const otherIds = Array.from(
+      new Set(rows.map((r) => (r.requesterId === meId ? r.addresseeId : r.requesterId)))
+    ).map((id) => sanitizePostgrestValue(id)).filter(Boolean);
+
+    const [users, profiles] = await Promise.all([
+      this.rest<SbUserRow[]>(
+        `User?id=in.(${otherIds.map((id) => encodeURIComponent(id)).join(',')})&select=id,email,username`
+      ),
+      this.rest<SbProfileRow[]>(
+        `UserProfile?userId=in.(${otherIds.map((id) => encodeURIComponent(id)).join(',')})`
+      ),
+    ]);
+
+    const userMap = new Map<string, SbUserRow>((users ?? []).map((u) => [u.id, u]));
+    const profMap = new Map<string, SbProfileRow>((profiles ?? []).map((p) => [p.userId, p]));
+
     for (const r of rows) {
       const otherId = r.requesterId === meId ? r.addresseeId : r.requesterId;
-      const other = await this.getUserById(otherId);
-      if (!other) continue;
+      const u = userMap.get(otherId);
+      if (!u) continue;
+      const prof = profMap.get(otherId);
       const summary: FriendSummary = {
-        id: other.id,
-        username: other.username,
-        displayName: other.displayName,
-        avatarId: other.avatarId,
+        id: u.id,
+        username: u.username,
+        displayName: prof?.displayName || u.username,
+        avatarId: prof?.avatarId || 'fox',
         isOnline: false,
       };
       if (r.status === 'accepted') friends.push(summary);
@@ -224,22 +268,30 @@ export class SupabaseClient {
     meId: string,
     query: string
   ): Promise<Array<FriendSummary & { relation: 'friend' | 'incoming' | 'outgoing' | 'none' }> | null> {
-    const q = sanitizePostgrestValue(query.toLowerCase().replace(/^@/, ''));
+    const q = sanitizePostgrestLike(query.toLowerCase().replace(/^@/, ''));
     if (!q) return [];
     const users = await this.rest<SbUserRow[]>(
       `User?id=neq.${encodeURIComponent(meId)}&username=ilike.*${encodeURIComponent(q)}*&limit=15`
     );
     if (!users) return null;
+    if (users.length === 0) return [];
 
-    const relRows =
-      (await this.rest<SbFriendRow[]>(
+    const ids = users.map((u) => sanitizePostgrestValue(u.id)).filter(Boolean);
+    const [profiles, relRows] = await Promise.all([
+      this.rest<SbProfileRow[]>(
+        `UserProfile?userId=in.(${ids.map((id) => encodeURIComponent(id)).join(',')})`
+      ),
+      this.rest<SbFriendRow[]>(
         `Friend?or=(requesterId.eq.${encodeURIComponent(meId)},addresseeId.eq.${encodeURIComponent(meId)})`
-      )) ?? [];
+      ),
+    ]);
 
-    const results: Array<FriendSummary & { relation: 'friend' | 'incoming' | 'outgoing' | 'none' }> = [];
-    for (const u of users) {
-      const prof = await this.getProfile(u.id);
-      const rel = relRows.find(
+    const profMap = new Map<string, SbProfileRow>((profiles ?? []).map((p) => [p.userId, p]));
+    const rels = relRows ?? [];
+
+    return users.map((u) => {
+      const prof = profMap.get(u.id);
+      const rel = rels.find(
         (r) =>
           (r.requesterId === meId && r.addresseeId === u.id) ||
           (r.requesterId === u.id && r.addresseeId === meId)
@@ -250,16 +302,15 @@ export class SupabaseClient {
         else if (rel.requesterId === meId) relation = 'outgoing';
         else relation = 'incoming';
       }
-      results.push({
+      return {
         id: u.id,
         username: u.username,
         displayName: prof?.displayName || u.username,
         avatarId: prof?.avatarId || 'fox',
         isOnline: false,
         relation,
-      });
-    }
-    return results;
+      };
+    });
   }
 
   async hasPendingFriendRequest(requesterId: string, addresseeId: string): Promise<boolean> {

@@ -872,14 +872,7 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
   };
 
   const renderPinnedGuessDock = () => (
-    <View
-      style={[
-        styles.guessDock,
-        Platform.OS === 'android' && keyboardHeight > 0
-          ? { marginBottom: keyboardHeight }
-          : null,
-      ]}
-    >
+    <View style={styles.guessDock}>
       {feedback && (
         <View
           style={[

@@ -43,6 +43,10 @@ export function WhoSaidThatView({
   const [animIdx, setAnimIdx] = useState(0);
 
   useEffect(() => {
+    setReported(false);
+  }, [state.currentStatement?.id]);
+
+  useEffect(() => {
     if (state.phase === 'submitting' && state.submissionsReceivedCount === 0) {
       setLocalCount(0);
     }

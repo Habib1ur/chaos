@@ -247,10 +247,22 @@ export class UnoEngine implements GameEngine<UnoState> {
     const player = ctx.players.find((p) => p.id === playerId);
     if (!player) return { ok: false, error: 'Player not found.' };
 
+    if (action === 'sync') {
+      ctx.sendPrivateToPlayer(playerId, 'game:uno:private', this.getPrivateState(playerId));
+      return { ok: true };
+    }
+
     if (action === 'call-uno') {
       const hand = this.hands.get(playerId) ?? [];
-      if (hand.length > 2) {
-        return { ok: false, error: 'You can only call UNO when you have 1 or 2 cards!' };
+      const isOwnTurn = playerId === this.state.currentPlayerId;
+      const canCall =
+        (isOwnTurn && hand.length <= 2) ||
+        (hand.length === 1 && this.state.vulnerableUnoPlayerId === playerId);
+      if (!canCall) {
+        return {
+          ok: false,
+          error: 'Call UNO on your turn with 1–2 cards left, or right after dropping to 1 card!',
+        };
       }
       if (!this.state.unoCalledIds.includes(playerId)) {
         this.state.unoCalledIds.push(playerId);

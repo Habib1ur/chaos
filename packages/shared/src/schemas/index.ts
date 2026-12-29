@@ -104,10 +104,11 @@ export const updateRoomSettingsSchema = z.object({
   anonymousMode: z.enum(['classic', 'spotlight']).optional(),
   revealAuthorsInAnonymous: z.boolean().optional(),
   noConsecutiveKing: z.boolean().optional(),
+  allowGuestJoin: z.boolean().optional(),
   imposterSettings: imposterSettingsSchema.partial().optional(),
   doodlSettings: doodlSettingsSchema.partial().optional(),
   unoSettings: unoSettingsSchema.partial().optional(),
-  memorySettings: memorySettingsSchema.optional(),
+  memorySettings: memorySettingsSchema.partial().optional(),
   chessTimeControlSec: z.number().int().min(0).max(600).optional(),
 });
 
@@ -198,5 +199,5 @@ export const authRegisterSchema = z.object({
 
 export const authLoginSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(1),
+  password: z.string().min(1).max(128),
 });

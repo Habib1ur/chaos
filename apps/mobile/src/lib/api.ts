@@ -3,12 +3,29 @@ import { getStoredItem } from './storage';
 
 export const AUTH_TOKEN_KEY = 'chaos_auth_token';
 
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit,
+  timeoutMs = 8000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: options.signal ?? controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = await getStoredItem(AUTH_TOKEN_KEY);
   let baseUrl = getActiveBackendUrl();
 
   const doFetch = (url: string) =>
-    fetch(`${url}${path}`, {
+    fetchWithTimeout(`${url}${path}`, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
@@ -20,7 +37,8 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   let res: Response;
   try {
     res = await doFetch(baseUrl);
-    if (res.status >= 502 && res.status <= 504) {
+    const ct = res.headers.get('content-type') || '';
+    if (res.status >= 500 || (res.status !== 204 && !ct.includes('application/json'))) {
       throw new Error(`Upstream unavailable (${res.status})`);
     }
   } catch {
@@ -33,9 +51,20 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     }
   }
 
-  const data = (await res.json()) as T & { error?: string };
+  let data: (T & { error?: string }) | null = null;
+  if (res.status !== 204) {
+    const text = await res.text().catch(() => '');
+    if (text) {
+      try {
+        data = JSON.parse(text) as T & { error?: string };
+      } catch {
+        data = null;
+      }
+    }
+  }
+
   if (!res.ok) {
     throw new Error(data?.error || `Request failed (${res.status})`);
   }
-  return data;
+  return (data ?? ({} as T)) as T;
 }
