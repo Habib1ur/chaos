@@ -106,8 +106,34 @@ export function DoodlView({
     message: string;
   } | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isGuessFocused, setIsGuessFocused] = useState(false);
+  const [kbOffset, setKbOffset] = useState(0);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const guessInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Track mobile virtual keyboard so the guess box rides directly above the keyboard
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const vv = window.visualViewport;
+    const update = () => {
+      setIsMobileViewport(window.innerWidth < 1024);
+      if (!vv) return;
+      const diff = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      setKbOffset(diff > 10 ? diff : 0);
+    };
+    update();
+    window.addEventListener('resize', update);
+    vv?.addEventListener('resize', update);
+    vv?.addEventListener('scroll', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      vv?.removeEventListener('resize', update);
+      vv?.removeEventListener('scroll', update);
+    };
+  }, []);
+
+  const pinGuessAboveKeyboard = isMobileViewport && isGuessFocused;
 
   // Exit fullscreen on Escape and lock body scroll while open
   useEffect(() => {
@@ -212,11 +238,17 @@ export function DoodlView({
     e.preventDefault();
     const trimmed = guessText.trim();
     if (!trimmed) return;
+    setGuessText('');
+    requestAnimationFrame(() => {
+      guessInputRef.current?.focus({ preventScroll: true });
+    });
     socket.emit('game:submit', { guess: trimmed }, (res) => {
-      if (res?.ok) {
-        setGuessText('');
+      if (!res?.ok) {
+        setGuessText((cur) => (cur ? cur : trimmed));
       }
-      guessInputRef.current?.focus();
+      requestAnimationFrame(() => {
+        guessInputRef.current?.focus({ preventScroll: true });
+      });
     });
   };
 
@@ -419,33 +451,41 @@ export function DoodlView({
 
           {/* Dedicated Guess Box (also works alongside Room Chat) */}
           {state.phase === 'DRAWING' && !isDrawer && !hasGuessed && (
-            <form onSubmit={handleSubmitGuess} className="flex gap-2 scroll-mb-24">
-              <input
-                ref={guessInputRef}
-                type="text"
-                value={guessText}
-                onChange={(e) => setGuessText(e.target.value)}
-                onFocus={() => {
-                  setTimeout(() => {
-                    guessInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                  }, 150);
-                }}
-                enterKeyHint="send"
-                autoComplete="off"
-                aria-label="Your guess"
-                placeholder="Type your guess here (or in Room Chat)..."
-                maxLength={64}
-                className="flex-1 px-3.5 py-2.5 rounded-btn bg-arcade-bg-secondary border-2 border-arcade-border focus:border-arcade-orange focus:ring-2 focus:ring-arcade-orange/40 outline-none text-base sm:text-sm text-arcade-text transition-all"
-              />
-              <button
-                type="submit"
-                onMouseDown={(e) => e.preventDefault()}
-                className="arcade-btn-primary px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-1.5"
+            <>
+              {pinGuessAboveKeyboard && <div className="h-[60px]" aria-hidden="true" />}
+              <form
+                onSubmit={handleSubmitGuess}
+                className={
+                  pinGuessAboveKeyboard
+                    ? 'fixed inset-x-0 z-[60] flex gap-2 bg-arcade-surface/98 backdrop-blur-md border-t-2 border-arcade-orange/60 px-3 py-2.5 shadow-[0_-8px_24px_rgba(0,0,0,0.65)]'
+                    : 'flex gap-2 scroll-mb-24'
+                }
+                style={pinGuessAboveKeyboard ? { bottom: kbOffset } : undefined}
               >
-                <Send className="w-4 h-4" />
-                <span>Guess</span>
-              </button>
-            </form>
+                <input
+                  ref={guessInputRef}
+                  type="text"
+                  value={guessText}
+                  onChange={(e) => setGuessText(e.target.value)}
+                  onFocus={() => setIsGuessFocused(true)}
+                  onBlur={() => setIsGuessFocused(false)}
+                  enterKeyHint="send"
+                  autoComplete="off"
+                  aria-label="Your guess"
+                  placeholder="Type your guess here (or in Room Chat)..."
+                  maxLength={64}
+                  className="flex-1 px-3.5 py-2.5 rounded-btn bg-arcade-bg-secondary border-2 border-arcade-border focus:border-arcade-orange focus:ring-2 focus:ring-arcade-orange/40 outline-none text-base sm:text-sm text-arcade-text transition-all"
+                />
+                <button
+                  type="submit"
+                  onMouseDown={(e) => e.preventDefault()}
+                  className="arcade-btn-primary px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-1.5"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>Guess</span>
+                </button>
+              </form>
+            </>
           )}
 
           {/* Feedback Toast */}

@@ -4,7 +4,6 @@ import {
   AppState,
   BackHandler,
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -16,6 +15,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useKeyboardOffset } from '../../hooks/useKeyboardOffset';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
 import * as Clipboard from 'expo-clipboard';
@@ -546,6 +546,19 @@ export default function RoomScreen() {
   };
 
   const chatScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const chatInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const [isChatFocused, setIsChatFocused] = useState(false);
+  const { offset: kbOffset } = useKeyboardOffset({ extraPadding: 6 });
+
+  useEffect(() => {
+    if (kbOffset > 0 && tab === 'chat') {
+      const t = setTimeout(
+        () => chatScrollRef.current?.scrollToEnd({ animated: true }),
+        80
+      );
+      return () => clearTimeout(t);
+    }
+  }, [kbOffset, tab]);
 
   useEffect(() => {
     const showEv = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -560,8 +573,17 @@ export default function RoomScreen() {
   const handleSendChat = () => {
     const clean = chatInput.trim();
     if (!clean) return;
+    setChatInput('');
+    requestAnimationFrame(() => {
+      chatInputRef.current?.focus();
+    });
     socket.emit('chat:send', { content: clean }, (res) => {
-      if (res?.ok) setChatInput('');
+      if (!res?.ok) {
+        setChatInput((cur) => (cur ? cur : clean));
+      }
+      requestAnimationFrame(() => {
+        chatInputRef.current?.focus();
+      });
     });
   };
 
@@ -920,11 +942,7 @@ export default function RoomScreen() {
         {isDoodlStage && renderActiveGame(roomHeader)}
 
         {tab === 'stage' && !isDoodlStage && (
-          <KeyboardAvoidingView
-            style={{ flex: 1 }}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-            keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
-          >
+          <View style={{ flex: 1, paddingBottom: kbOffset }}>
           <ScrollView
             style={{ flex: 1 }}
             contentContainerStyle={styles.roomScrollContent}
@@ -1389,19 +1407,16 @@ export default function RoomScreen() {
               />
             )}
           </ScrollView>
-          </KeyboardAvoidingView>
+          </View>
         )}
 
         {tab === 'chat' && (
-          <KeyboardAvoidingView
-            style={{ flex: 1 }}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-            keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
-          >
+          <View style={{ flex: 1, paddingBottom: kbOffset }}>
             <ScrollView
               ref={chatScrollRef}
+              style={{ flex: 1 }}
               contentContainerStyle={styles.roomScrollContent}
-              keyboardShouldPersistTaps="handled"
+              keyboardShouldPersistTaps="always"
               onContentSizeChange={() =>
                 chatScrollRef.current?.scrollToEnd({ animated: true })
               }
@@ -1437,15 +1452,19 @@ export default function RoomScreen() {
 
             <View style={styles.chatComposer}>
               <TextInput
+                ref={chatInputRef}
                 value={chatInput}
                 onChangeText={setChatInput}
                 onSubmitEditing={handleSendChat}
-                onFocus={() =>
+                onFocus={() => {
+                  setIsChatFocused(true);
                   setTimeout(
                     () => chatScrollRef.current?.scrollToEnd({ animated: true }),
                     120
-                  )
-                }
+                  );
+                }}
+                onBlur={() => setIsChatFocused(false)}
+                submitBehavior="submit"
                 returnKeyType="send"
                 editable={room.settings.enableChat}
                 placeholder={
@@ -1455,13 +1474,13 @@ export default function RoomScreen() {
                 }
                 placeholderTextColor={colors.textMuted}
                 maxLength={300}
-                style={styles.chatInput}
+                style={[styles.chatInput, isChatFocused && styles.chatInputFocused]}
               />
               <Pressable style={styles.chatSendBtn} onPress={handleSendChat}>
                 <Ionicons name="send" size={18} color="#101014" />
               </Pressable>
             </View>
-          </KeyboardAvoidingView>
+          </View>
         )}
 
         {tab === 'players' && (
@@ -1513,7 +1532,42 @@ export default function RoomScreen() {
                   </View>
 
                   {isHost && p.id !== playerId && (
-                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end' }}>
+                      {!p.isBot && (
+                        <Pressable
+                          style={styles.removeBotBtn}
+                          onPress={() =>
+                            showArcadeAlert({
+                              title: `Voice Ban ${p.nickname}?`,
+                              message:
+                                'Auto-mute & ban them for spoiling the answer (-50 pts). Only you can unmute them.',
+                              tone: 'danger',
+                              icon: 'ban-outline',
+                              buttons: [
+                                { text: 'Cancel', style: 'cancel' },
+                                {
+                                  text: 'Unmute',
+                                  onPress: () => {
+                                    socket.emit('voice:host:unmute', { targetPlayerId: p.id });
+                                  },
+                                },
+                                {
+                                  text: 'Ban & Mute',
+                                  style: 'destructive',
+                                  onPress: () => {
+                                    socket.emit('voice:host:ban', {
+                                      targetPlayerId: p.id,
+                                      reason: 'Said the secret answer in voice!',
+                                    });
+                                  },
+                                },
+                              ],
+                            })
+                          }
+                        >
+                          <Text style={styles.removeBotText}>Voice Ban</Text>
+                        </Pressable>
+                      )}
                       {!p.isBot && (
                         <Pressable
                           style={styles.smallBtn}
@@ -1868,6 +1922,10 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.border,
     fontSize: 14,
+  },
+  chatInputFocused: {
+    borderColor: colors.orange,
+    backgroundColor: '#1F1E28',
   },
   chatSendBtn: {
     width: 42,

@@ -1,9 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Keyboard,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -35,6 +32,7 @@ import { getChaosSocket } from '../../lib/socket';
 import { chaosSound } from '../../lib/sound';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
+import { useKeyboardOffset } from '../../hooks/useKeyboardOffset';
 
 type DockTab = 'draw' | 'shapes' | 'colors' | 'brush';
 
@@ -98,8 +96,9 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
   const [fullscreen, setFullscreen] = useState(false);
   const [fsToolsOpen, setFsToolsOpen] = useState(true);
   const [measureNonce, setMeasureNonce] = useState(0);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [isGuessFocused, setIsGuessFocused] = useState(false);
+  const { keyboardHeight, offset: inlineKbOffset } = useKeyboardOffset({ extraPadding: 6 });
+  const { offset: modalKbOffset } = useKeyboardOffset({ forceOffset: true, extraPadding: 6 });
 
   const isDrawer = state.currentDrawerId === playerId;
   const canDraw = isDrawer && state.phase === 'DRAWING';
@@ -246,22 +245,6 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
     doClear();
   };
 
-  // Track keyboard height on Android so the pinned guess box always rides above the keyboard
-  useEffect(() => {
-    const showEv = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEv = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const s1 = Keyboard.addListener(showEv, (e) => {
-      setKeyboardHeight(e.endCoordinates?.height ?? 0);
-    });
-    const s2 = Keyboard.addListener(hideEv, () => {
-      setKeyboardHeight(0);
-    });
-    return () => {
-      s1.remove();
-      s2.remove();
-    };
-  }, []);
-
   useEffect(() => {
     if (!canDraw) {
       scrollRef.current?.setNativeProps({ scrollEnabled: true });
@@ -397,11 +380,15 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
   const submitGuess = (keepFsFocus = false) => {
     const clean = guessText.trim();
     if (!clean) return;
+    setGuessText('');
+    requestAnimationFrame(() => {
+      if (keepFsFocus) fsGuessInputRef.current?.focus();
+      else guessInputRef.current?.focus();
+    });
     socket.emit('game:submit', { guess: clean }, (res) => {
-      if (res?.ok) {
-        setGuessText('');
-      } else if (res?.error) {
-        setFeedback({ status: 'blocked', message: res.error });
+      if (!res?.ok) {
+        if (res?.error) setFeedback({ status: 'blocked', message: res.error });
+        setGuessText((cur) => (cur ? cur : clean));
       }
       requestAnimationFrame(() => {
         if (keepFsFocus) fsGuessInputRef.current?.focus();
@@ -908,7 +895,7 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
             onSubmitEditing={() => submitGuess(false)}
             onFocus={() => setIsGuessFocused(true)}
             onBlur={() => setIsGuessFocused(false)}
-            blurOnSubmit={false}
+            submitBehavior="submit"
             returnKeyType="send"
             placeholder="Type your guess…"
             placeholderTextColor={colors.textMuted}
@@ -932,11 +919,7 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
 
   return (
     <>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 92 : 0}
-      >
+      <View style={{ flex: 1, paddingBottom: inlineKbOffset }}>
         <ScrollView
           ref={scrollRef}
           style={{ flex: 1 }}
@@ -1086,7 +1069,7 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
 
         {/* Pinned Bottom Guess Dock (always focused & above keyboard) */}
         {showGuessDock && renderPinnedGuessDock()}
-      </KeyboardAvoidingView>
+      </View>
 
       {/* Fullscreen Studio Modal */}
       <Modal
@@ -1095,9 +1078,13 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
         onRequestClose={() => setFullscreen(false)}
       >
         <SafeAreaView style={styles.fsScreen} edges={['top', 'bottom']}>
-          <KeyboardAvoidingView
-            style={{ flex: 1, justifyContent: 'space-between', gap: 6 }}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          <View
+            style={{
+              flex: 1,
+              justifyContent: 'space-between',
+              gap: 6,
+              paddingBottom: modalKbOffset,
+            }}
           >
             <View style={styles.fsHeader}>
               <Text style={[styles.wordDisplay, { flex: 1 }]} numberOfLines={1}>
@@ -1142,14 +1129,7 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
               </View>
             ) : (
               showGuessDock && (
-                <View
-                  style={[
-                    styles.guessDock,
-                    Platform.OS === 'android' && keyboardHeight > 0
-                      ? { marginBottom: keyboardHeight }
-                      : null,
-                  ]}
-                >
+                <View style={styles.guessDock}>
                   {feedback && (
                     <View
                       style={[
@@ -1182,7 +1162,7 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
                         value={guessText}
                         onChangeText={setGuessText}
                         onSubmitEditing={() => submitGuess(true)}
-                        blurOnSubmit={false}
+                        submitBehavior="submit"
                         returnKeyType="send"
                         placeholder="Type your guess…"
                         placeholderTextColor={colors.textMuted}
@@ -1201,7 +1181,7 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
                 </View>
               )
             )}
-          </KeyboardAvoidingView>
+          </View>
         </SafeAreaView>
       </Modal>
     </>

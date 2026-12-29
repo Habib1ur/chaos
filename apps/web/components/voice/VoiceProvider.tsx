@@ -811,6 +811,9 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   const activeGameId = useChaosStore((s) =>
     s.room?.status === 'playing' ? s.room.selectedGame : null
   );
+  const doodlLanguage = useChaosStore(
+    (s) => s.room?.settings?.doodlSettings?.language ?? 'en'
+  );
 
   useEffect(() => {
     const shouldMonitor =
@@ -846,7 +849,8 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     const recognition = new Rec();
     recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.lang = 'en-US';
+    recognition.lang =
+      activeGameId === 'doodl' && doodlLanguage === 'bn-en' ? 'en-IN' : 'en-US';
 
     recognition.onresult = (ev) => {
       if (stopped || useVoiceStore.getState().isVoiceBanned) return;
@@ -903,7 +907,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
         // ignore
       }
     };
-  }, [voiceStatus, voiceMuted, voiceBanned, activeGameId]);
+  }, [voiceStatus, voiceMuted, voiceBanned, activeGameId, doodlLanguage]);
 
   // Clean up all voice tracks if user leaves the room / unmounts
   useEffect(() => {

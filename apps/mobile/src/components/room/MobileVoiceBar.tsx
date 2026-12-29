@@ -1535,6 +1535,84 @@ export function MobileVoiceBar() {
     dismissSpoilerAlert,
   } = useMobileVoice();
 
+  const [modOpen, setModOpen] = useState(false);
+  const humanTargets = (room?.players ?? []).filter(
+    (p) => !p.isBot && p.id !== playerId
+  );
+  const bannedCount = participants.filter((p) => p.isVoiceBanned).length;
+
+  const renderHostQuickMod = () => {
+    if (!isHost || humanTargets.length === 0) return null;
+    return (
+      <View style={styles.hostModWrap}>
+        <Pressable
+          style={[
+            styles.hostModToggle,
+            bannedCount > 0 && styles.hostModToggleBanned,
+          ]}
+          onPress={() => {
+            triggerHaptic('light');
+            setModOpen((v) => !v);
+          }}
+        >
+          <Ionicons name="ban-outline" size={14} color={colors.error} />
+          <Text style={styles.hostModToggleText}>
+            {bannedCount > 0
+              ? `Spoiler Ban / Unmute (${bannedCount} banned)`
+              : 'Host: Spoiler Ban / Unmute Player'}
+          </Text>
+          <Ionicons
+            name={modOpen ? 'chevron-up' : 'chevron-down'}
+            size={14}
+            color={colors.textSecondary}
+          />
+        </Pressable>
+
+        {modOpen && (
+          <View style={styles.hostModList}>
+            {humanTargets.map((p) => {
+              const vp = participants.find((v) => v.playerId === p.id);
+              const banned = Boolean(vp?.isVoiceBanned);
+              return (
+                <View key={p.id} style={styles.hostModRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.hostModName} numberOfLines={1}>
+                      {p.nickname}
+                    </Text>
+                    <Text style={styles.hostModSub}>
+                      {banned
+                        ? 'Voice Banned (Host unmute only)'
+                        : vp
+                          ? vp.isMuted
+                            ? 'In voice · Muted'
+                            : 'In voice · Mic On'
+                          : 'In room'}
+                    </Text>
+                  </View>
+                  {banned ? (
+                    <Pressable
+                      style={styles.modUnmuteBtn}
+                      onPress={() => handleHostUnmute(p.id)}
+                    >
+                      <Text style={styles.modUnmuteText}>Unmute</Text>
+                    </Pressable>
+                  ) : (
+                    <Pressable
+                      style={styles.modBanBtn}
+                      onPress={() => handleHostBanSpoiler(p.id)}
+                    >
+                      <Text style={styles.modBanText}>Ban &amp; Mute</Text>
+                    </Pressable>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        )}
+      </View>
+    );
+  };
+
   const renderSpoilerAlertCard = () =>
     spoilerAlert ? (
       <View style={styles.spoilerBanner}>
@@ -1603,6 +1681,7 @@ export function MobileVoiceBar() {
             <Text style={styles.joinPillText}>Join</Text>
           </View>
         </Pressable>
+        {renderHostQuickMod()}
       </View>
     );
   }
@@ -1792,27 +1871,11 @@ export function MobileVoiceBar() {
                   )}
                   {isHost && !isMe && !banned && (
                     <Pressable
-                      style={styles.chipBanBtn}
-                      onPress={() =>
-                        showArcadeAlert({
-                          title: `Punish ${p.nickname}?`,
-                          message:
-                            'Auto-mute & voice-ban them for spoiling the answer (-50 pts). Only you can unmute them.',
-                          tone: 'danger',
-                          icon: 'ban-outline',
-                          buttons: [
-                            { text: 'Cancel', style: 'cancel' },
-                            {
-                              text: 'Punish & Mute',
-                              style: 'destructive',
-                              onPress: () => handleHostBanSpoiler(p.playerId),
-                            },
-                          ],
-                        })
-                      }
+                      style={styles.chipBanPill}
+                      onPress={() => handleHostBanSpoiler(p.playerId)}
                       hitSlop={6}
                     >
-                      <Ionicons name="ban-outline" size={12} color={colors.error} />
+                      <Text style={styles.chipBanText}>Ban</Text>
                     </Pressable>
                   )}
                 </View>
@@ -1821,6 +1884,7 @@ export function MobileVoiceBar() {
           </View>
         )}
       </View>
+      {renderHostQuickMod()}
     </View>
   );
 }
@@ -2010,10 +2074,76 @@ const styles = StyleSheet.create({
     backgroundColor: colors.lime,
   },
   chipUnmuteText: { color: '#101014', fontSize: 10, fontWeight: '900' },
-  chipBanBtn: {
-    marginLeft: 2,
-    padding: 2,
+  chipBanPill: {
+    marginLeft: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: 'rgba(255, 98, 106, 0.24)',
+    borderWidth: 1,
+    borderColor: colors.error,
   },
+  chipBanText: { color: colors.error, fontSize: 10, fontWeight: '900' },
+  hostModWrap: {
+    width: '100%',
+    gap: 6,
+  },
+  hostModToggle: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 11,
+    backgroundColor: '#191B24',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 98, 106, 0.4)',
+  },
+  hostModToggleBanned: {
+    backgroundColor: 'rgba(255, 98, 106, 0.14)',
+    borderColor: colors.error,
+  },
+  hostModToggleText: {
+    flex: 1,
+    color: colors.text,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  hostModList: {
+    gap: 6,
+    padding: 8,
+    borderRadius: 11,
+    backgroundColor: '#15151B',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  hostModRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 6,
+    borderRadius: 8,
+    backgroundColor: '#1D1D26',
+  },
+  hostModName: { color: colors.text, fontSize: 12.5, fontWeight: '800' },
+  hostModSub: { color: colors.textMuted, fontSize: 10.5, fontWeight: '700' },
+  modBanBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: colors.error,
+  },
+  modBanText: { color: '#101014', fontSize: 11, fontWeight: '900' },
+  modUnmuteBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: colors.lime,
+  },
+  modUnmuteText: { color: '#101014', fontSize: 11, fontWeight: '900' },
   spoilerBanner: {
     width: '100%',
     borderRadius: 13,

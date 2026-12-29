@@ -6,6 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import {
+  Ban,
   Bot,
   Check,
   Copy,
@@ -60,7 +61,7 @@ import { RoomChat } from '@/components/room/RoomChat';
 import { FloatingReactions } from '@/components/room/FloatingReactions';
 import { LobbyGameSwitcher } from '@/components/room/LobbyGameSwitcher';
 import { VoiceProvider, useVoice } from '@/components/voice/VoiceProvider';
-import { VoiceFloatingBar } from '@/components/voice/VoiceFloatingBar';
+import { HostVoiceModButton, VoiceFloatingBar } from '@/components/voice/VoiceFloatingBar';
 import {
   ArcadeSpinner,
   GameStageSkeleton,
@@ -234,6 +235,7 @@ export default function RoomPage() {
   const code = (params.code || '').toUpperCase();
   const toast = useToastStore((s) => s.push);
   const voiceActive = useVoiceStore((s) => s.status !== 'disconnected');
+  const voiceParticipants = useVoiceStore((s) => s.participants);
 
   const room = useChaosStore((s) => s.room);
   const playerId = useChaosStore((s) => s.playerId);
@@ -821,6 +823,7 @@ export default function RoomPage() {
             </button>
 
             <RoomVoiceButton />
+            <HostVoiceModButton />
 
             <button
               type="button"
@@ -1682,10 +1685,14 @@ export default function RoomPage() {
 
               <div className="space-y-2 max-h-72 lg:max-h-none lg:flex-1 lg:min-h-0 overflow-y-auto">
                 {room.players.map((p) => {
+                  const vp = voiceParticipants.find((v) => v.playerId === p.id);
+                  const isVoiceBanned = Boolean(vp?.isVoiceBanned);
                   return (
                     <div
                       key={p.id}
-                      className="flex items-center justify-between gap-2 p-2 rounded-btn bg-arcade-bg-secondary border border-arcade-divider"
+                      className={`flex items-center justify-between gap-2 p-2 rounded-btn bg-arcade-bg-secondary border ${
+                        isVoiceBanned ? 'border-arcade-error/60' : 'border-arcade-divider'
+                      }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <VoiceAvatarBadge
@@ -1695,10 +1702,15 @@ export default function RoomPage() {
                           presence={p.presence}
                         />
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold text-arcade-text truncate flex items-center gap-1">
-                            {p.nickname}
+                          <p className="text-sm font-semibold text-arcade-text truncate flex items-center gap-1.5">
+                            <span className="truncate">{p.nickname}</span>
                             {p.id === playerId && (
                               <span className="text-xs text-arcade-text-muted">(You)</span>
+                            )}
+                            {isVoiceBanned && (
+                              <span className="px-1.5 py-0.5 rounded bg-arcade-error/20 border border-arcade-error/50 font-mono text-[10px] font-bold text-arcade-error shrink-0">
+                                BANNED
+                              </span>
                             )}
                           </p>
                           <div className="flex items-center gap-2 text-[11px] font-mono text-arcade-text-secondary">
@@ -1713,7 +1725,36 @@ export default function RoomPage() {
                       </div>
 
                       {isHost && p.id !== playerId && (
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1 shrink-0">
+                          {!p.isBot && (
+                            isVoiceBanned ? (
+                              <button
+                                type="button"
+                                title={`Unmute ${p.nickname} and lift voice ban`}
+                                onClick={() =>
+                                  socket.emit('voice:host:unmute', { targetPlayerId: p.id })
+                                }
+                                className="px-2 py-1 rounded-lg bg-arcade-lime/20 border border-arcade-lime/50 text-arcade-lime font-mono text-[10px] font-bold hover:bg-arcade-lime/30"
+                              >
+                                Unmute
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                title={`Spoiler Ban & Mute ${p.nickname} (-50 pts)`}
+                                onClick={() =>
+                                  socket.emit('voice:host:ban', {
+                                    targetPlayerId: p.id,
+                                    reason: 'Said the secret answer in voice!',
+                                  })
+                                }
+                                className="px-2 py-1 rounded-lg bg-arcade-error/15 border border-arcade-error/40 text-arcade-error font-mono text-[10px] font-bold hover:bg-arcade-error/25 inline-flex items-center gap-1"
+                              >
+                                <Ban className="w-3 h-3" />
+                                <span>Ban</span>
+                              </button>
+                            )
+                          )}
                           <button
                             type="button"
                             title="Make Host"

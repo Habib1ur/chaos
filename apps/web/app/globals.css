@@ -245,9 +245,11 @@
   color: var(--arcade-text-muted);
 }
 
+.arcade-input:focus,
 .arcade-input:focus-visible {
+  outline: none;
   border-color: var(--arcade-orange);
-  box-shadow: 0 0 0 3px rgba(255, 101, 72, 0.2);
+  box-shadow: 0 0 0 3px rgba(255, 101, 72, 0.24);
 }
 
 .arcade-input:not([type='range']):user-invalid {

@@ -15,6 +15,8 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [kbOffset, setKbOffset] = useState(0);
+  const [isFocused, setIsFocused] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
 
   useEffect(() => {
     if (listRef.current) {
@@ -23,30 +25,44 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
   }, [chatMessages.length]);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.visualViewport) return;
+    if (typeof window === 'undefined') return;
     const vv = window.visualViewport;
     const update = () => {
-      const diff = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-      setKbOffset(diff > 100 ? diff : 0);
+      setIsMobileViewport(window.innerWidth < 1024);
+      if (!vv) return;
+      const diff = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      setKbOffset(diff > 10 ? diff : 0);
     };
-    vv.addEventListener('resize', update);
-    vv.addEventListener('scroll', update);
+    update();
+    window.addEventListener('resize', update);
+    vv?.addEventListener('resize', update);
+    vv?.addEventListener('scroll', update);
     return () => {
-      vv.removeEventListener('resize', update);
-      vv.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+      vv?.removeEventListener('resize', update);
+      vv?.removeEventListener('scroll', update);
     };
   }, []);
 
+  const pinAboveKeyboard = isMobileViewport && isFocused;
+
   const sendMessage = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!text.trim() || !enabled) return;
+    const content = text.trim();
+    if (!content || !enabled) return;
     setSendError(null);
-    socket.emit('chat:send', { content: text.trim() }, (res) => {
-      if (res?.ok) {
-        setText('');
-      } else {
+    setText('');
+    requestAnimationFrame(() => {
+      inputRef.current?.focus({ preventScroll: true });
+    });
+    socket.emit('chat:send', { content }, (res) => {
+      if (!res?.ok) {
         setSendError(res?.error || 'Failed to send message.');
+        setText((cur) => (cur ? cur : content));
       }
+      requestAnimationFrame(() => {
+        inputRef.current?.focus({ preventScroll: true });
+      });
     });
   };
 
@@ -56,8 +72,7 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
 
   return (
     <div
-      className="arcade-card p-4 flex flex-col h-[min(460px,62dvh)] lg:h-auto lg:flex-1 lg:min-h-0 overflow-hidden transition-[margin] duration-150"
-      style={kbOffset > 0 ? { marginBottom: kbOffset } : undefined}
+      className="arcade-card p-4 flex flex-col h-[min(460px,62dvh)] lg:h-auto lg:flex-1 lg:min-h-0 overflow-hidden"
     >
       <div className="flex items-center justify-between pb-2.5 border-b border-arcade-divider shrink-0">
         <h3 className="font-display font-bold text-sm text-arcade-text">Room Chat</h3>
@@ -82,6 +97,7 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
           <button
             key={emoji}
             type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => sendReaction(emoji)}
             className="min-h-[38px] w-full rounded-lg hover:bg-arcade-surface-hover text-lg flex items-center justify-center transition-transform active:scale-125 touch-manipulation"
             aria-label={`React with ${emoji}`}
@@ -119,7 +135,15 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
       </div>
 
       {/* Input */}
-      <div className="pt-2 shrink-0 space-y-1">
+      {pinAboveKeyboard && <div className="h-[62px] shrink-0" aria-hidden="true" />}
+      <div
+        className={
+          pinAboveKeyboard
+            ? 'fixed inset-x-0 z-[60] bg-arcade-surface/98 backdrop-blur-md border-t-2 border-arcade-orange/60 px-3 py-2.5 shadow-[0_-8px_24px_rgba(0,0,0,0.65)] space-y-1'
+            : 'pt-2 shrink-0 space-y-1'
+        }
+        style={pinAboveKeyboard ? { bottom: kbOffset } : undefined}
+      >
         {sendError && (
           <p className="text-xs font-medium text-arcade-error" role="alert">
             {sendError}
@@ -134,16 +158,18 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
             id="room-chat-input"
             name="chatMessage"
             type="text"
+            autoComplete="off"
             maxLength={300}
             value={text}
             onFocus={() => {
+              setIsFocused(true);
               setTimeout(() => {
-                inputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 if (listRef.current) {
                   listRef.current.scrollTop = listRef.current.scrollHeight;
                 }
-              }, 160);
+              }, 120);
             }}
+            onBlur={() => setIsFocused(false)}
             onChange={(e) => {
               setText(e.target.value);
               if (sendError) setSendError(null);
@@ -155,6 +181,7 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
           />
           <button
             type="submit"
+            onMouseDown={(e) => e.preventDefault()}
             disabled={!enabled || !text.trim()}
             aria-label="Send message"
             className="arcade-btn-primary px-3.5 shrink-0"

@@ -30,6 +30,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const viewport: Viewport = {
   themeColor: '#101014',
   viewportFit: 'cover',
+  interactiveWidget: 'resizes-content',
 };
 
 const GAME_COUNT = GAME_CATALOG.length;
