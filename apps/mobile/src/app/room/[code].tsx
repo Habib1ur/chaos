@@ -548,7 +548,9 @@ export default function RoomScreen() {
   const chatScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const chatInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [isChatFocused, setIsChatFocused] = useState(false);
-  const { offset: kbOffset } = useKeyboardOffset({ extraPadding: 6 });
+  const { offset: kbOffset, onContainerLayout: onRoomContainerLayout } = useKeyboardOffset({
+    extraPadding: 10,
+  });
 
   useEffect(() => {
     if (kbOffset > 0 && tab === 'chat') {
@@ -938,7 +940,7 @@ export default function RoomScreen() {
       )}
 
       {/* MAIN STAGE */}
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }} onLayout={onRoomContainerLayout}>
         {isDoodlStage && renderActiveGame(roomHeader)}
 
         {tab === 'stage' && !isDoodlStage && (
@@ -1417,6 +1419,7 @@ export default function RoomScreen() {
               style={{ flex: 1 }}
               contentContainerStyle={styles.roomScrollContent}
               keyboardShouldPersistTaps="always"
+              keyboardDismissMode="none"
               onContentSizeChange={() =>
                 chatScrollRef.current?.scrollToEnd({ animated: true })
               }
@@ -1450,7 +1453,10 @@ export default function RoomScreen() {
               </View>
             </ScrollView>
 
-            <View style={styles.chatComposer}>
+            <Pressable
+              style={styles.chatComposer}
+              onPress={() => chatInputRef.current?.focus()}
+            >
               <TextInput
                 ref={chatInputRef}
                 value={chatInput}
@@ -1479,7 +1485,7 @@ export default function RoomScreen() {
               <Pressable style={styles.chatSendBtn} onPress={handleSendChat}>
                 <Ionicons name="send" size={18} color="#101014" />
               </Pressable>
-            </View>
+            </Pressable>
           </View>
         )}
 

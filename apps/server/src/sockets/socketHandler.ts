@@ -23,6 +23,7 @@ import { createEngineForGame, type InternalRoom, type RoomManager } from '../roo
 import { KingsGameEngine } from '../games/kings-game/kingsGameEngine';
 import { ImposterEngine } from '../games/imposter/imposterEngine';
 import { DoodlEngine } from '../games/doodl/doodlEngine';
+import { HangmanEngine } from '../games/hangman/hangmanEngine';
 import { UnoEngine } from '../games/uno/unoEngine';
 import { isContentSafe, sanitizeText, SlidingWindowLimiter } from '../utils/moderation';
 import { VoiceManager } from '../voice/voiceManager';
@@ -1226,6 +1227,8 @@ export function registerSocketHandlers(io: TypedIO, roomManager: RoomManager) {
       if (ctx.internal.engine instanceof ImposterEngine) {
         check = ctx.internal.engine.checkVoiceSpoiler(ctx.playerId, transcript);
       } else if (ctx.internal.engine instanceof DoodlEngine) {
+        check = ctx.internal.engine.checkVoiceSpoiler(ctx.playerId, transcript);
+      } else if (ctx.internal.engine instanceof HangmanEngine) {
         check = ctx.internal.engine.checkVoiceSpoiler(ctx.playerId, transcript);
       }
 

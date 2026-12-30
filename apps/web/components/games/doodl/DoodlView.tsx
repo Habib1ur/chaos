@@ -133,7 +133,18 @@ export function DoodlView({
     };
   }, []);
 
-  const pinGuessAboveKeyboard = isMobileViewport && isGuessFocused;
+  useEffect(() => {
+    if (!isGuessFocused || !isMobileViewport) return;
+    const scrollBox = () => {
+      guessInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    const t1 = setTimeout(scrollBox, 120);
+    const t2 = setTimeout(scrollBox, 320);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [isGuessFocused, isMobileViewport, kbOffset]);
 
   // Exit fullscreen on Escape and lock body scroll while open
   useEffect(() => {
@@ -269,6 +280,11 @@ export function DoodlView({
         isFullscreen
           ? 'fixed inset-2 sm:inset-5 z-50 bg-arcade-bg/98 backdrop-blur-md rounded-2xl border border-arcade-border p-3 sm:p-5 overflow-y-auto overscroll-contain shadow-2xl space-y-3'
           : 'space-y-3'
+      }
+      style={
+        isMobileViewport && kbOffset > 0
+          ? { paddingBottom: kbOffset + 24 }
+          : undefined
       }
     >
       {/* Top Status Bar: Round, Word/Hint, Timer */}
@@ -451,41 +467,30 @@ export function DoodlView({
 
           {/* Dedicated Guess Box (also works alongside Room Chat) */}
           {state.phase === 'DRAWING' && !isDrawer && !hasGuessed && (
-            <>
-              {pinGuessAboveKeyboard && <div className="h-[60px]" aria-hidden="true" />}
-              <form
-                onSubmit={handleSubmitGuess}
-                className={
-                  pinGuessAboveKeyboard
-                    ? 'fixed inset-x-0 z-[60] flex gap-2 bg-arcade-surface/98 backdrop-blur-md border-t-2 border-arcade-orange/60 px-3 py-2.5 shadow-[0_-8px_24px_rgba(0,0,0,0.65)]'
-                    : 'flex gap-2 scroll-mb-24'
-                }
-                style={pinGuessAboveKeyboard ? { bottom: kbOffset } : undefined}
+            <form onSubmit={handleSubmitGuess} className="flex gap-2 scroll-mb-24">
+              <input
+                ref={guessInputRef}
+                type="text"
+                value={guessText}
+                onChange={(e) => setGuessText(e.target.value)}
+                onFocus={() => setIsGuessFocused(true)}
+                onBlur={() => setIsGuessFocused(false)}
+                enterKeyHint="send"
+                autoComplete="off"
+                aria-label="Your guess"
+                placeholder="Type your guess here (or in Room Chat)..."
+                maxLength={64}
+                className="flex-1 px-3.5 py-2.5 rounded-btn bg-arcade-bg-secondary border-2 border-arcade-border focus:border-arcade-orange focus:ring-2 focus:ring-arcade-orange/40 outline-none text-base sm:text-sm text-arcade-text transition-all"
+              />
+              <button
+                type="submit"
+                onMouseDown={(e) => e.preventDefault()}
+                className="arcade-btn-primary px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-1.5"
               >
-                <input
-                  ref={guessInputRef}
-                  type="text"
-                  value={guessText}
-                  onChange={(e) => setGuessText(e.target.value)}
-                  onFocus={() => setIsGuessFocused(true)}
-                  onBlur={() => setIsGuessFocused(false)}
-                  enterKeyHint="send"
-                  autoComplete="off"
-                  aria-label="Your guess"
-                  placeholder="Type your guess here (or in Room Chat)..."
-                  maxLength={64}
-                  className="flex-1 px-3.5 py-2.5 rounded-btn bg-arcade-bg-secondary border-2 border-arcade-border focus:border-arcade-orange focus:ring-2 focus:ring-arcade-orange/40 outline-none text-base sm:text-sm text-arcade-text transition-all"
-                />
-                <button
-                  type="submit"
-                  onMouseDown={(e) => e.preventDefault()}
-                  className="arcade-btn-primary px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-1.5"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>Guess</span>
-                </button>
-              </form>
-            </>
+                <Send className="w-4 h-4" />
+                <span>Guess</span>
+              </button>
+            </form>
           )}
 
           {/* Feedback Toast */}

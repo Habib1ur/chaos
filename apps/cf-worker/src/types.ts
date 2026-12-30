@@ -14,6 +14,9 @@ export interface PublicRoomSummary {
 export interface Env {
   ROOMS: DurableObjectNamespace;
   SOCIAL: DurableObjectNamespace;
+  AI?: {
+    run: (model: string, input: Record<string, unknown>) => Promise<{ text?: string }>;
+  };
   FRONTEND_URL?: string;
   GOOGLE_CLIENT_ID?: string;
   SESSION_SECRET?: string;

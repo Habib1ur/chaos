@@ -371,13 +371,52 @@ export function evaluateGuess(guess: string, secretWord: string): GuessResult {
 }
 
 function containsWholeTerm(normText: string, normTerm: string): boolean {
-  if (!normTerm || normTerm.length < 3) return false;
-  return (
-    normText === normTerm ||
-    normText.includes(` ${normTerm} `) ||
-    normText.startsWith(`${normTerm} `) ||
-    normText.endsWith(` ${normTerm}`)
-  );
+  if (!normTerm || normTerm.length < 2) return false;
+  const variants = [normTerm, `${normTerm}s`, `${normTerm}es`];
+  for (const v of variants) {
+    if (
+      normText === v ||
+      normText.includes(` ${v} `) ||
+      normText.startsWith(`${v} `) ||
+      normText.endsWith(` ${v}`)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function matchesSpokenTerm(normText: string, normTerm: string): boolean {
+  if (!normText || !normTerm) return false;
+  if (containsWholeTerm(normText, normTerm)) return true;
+
+  const words = normText.split(' ').filter(Boolean);
+  const termWords = normTerm.split(' ').filter(Boolean);
+
+  // Single-word fuzzy check for speech-to-text slips (e.g. "biriyani" vs "biryani", "elefant" vs "elephant")
+  if (termWords.length === 1 && normTerm.length >= 5) {
+    for (const w of words) {
+      if (Math.abs(w.length - normTerm.length) <= 2 && levenshtein(w, normTerm) <= 1) {
+        return true;
+      }
+      if (w.endsWith('s') && w.length > 4 && levenshtein(w.slice(0, -1), normTerm) <= 1) {
+        return true;
+      }
+    }
+  }
+
+  // Multi-word sliding window check inside longer spoken sentences
+  if (termWords.length > 1 && words.length >= termWords.length) {
+    const winLen = termWords.length;
+    for (let i = 0; i <= words.length - winLen; i++) {
+      const slice = words.slice(i, i + winLen).join(' ');
+      if (slice === normTerm || (normTerm.length >= 7 && levenshtein(slice, normTerm) <= 2)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
 }
 
 export function containsSecretSpoiler(rawText: string, secretWord: string): boolean {
@@ -387,10 +426,10 @@ export function containsSecretSpoiler(rawText: string, secretWord: string): bool
   const normSecret = normalizeGuess(secretWord);
   if (!normText || !normSecret) return false;
 
-  if (containsWholeTerm(normText, normSecret)) return true;
+  if (matchesSpokenTerm(normText, normSecret)) return true;
 
   const entry = DOODL_BUILTIN_WORDS.find((w) => normalizeGuess(w.text) === normSecret);
-  if (entry?.aliases?.some((alias) => containsWholeTerm(normText, normalizeGuess(alias)))) {
+  if (entry?.aliases?.some((alias) => matchesSpokenTerm(normText, normalizeGuess(alias)))) {
     return true;
   }
 

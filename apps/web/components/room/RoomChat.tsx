@@ -12,11 +12,11 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
   const chatMessages = useChaosStore((s) => s.chatMessages);
   const reactions = useChaosStore((s) => s.reactions);
   const socket = getChaosSocket();
+  const cardRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const [kbOffset, setKbOffset] = useState(0);
+  const [mobileCardHeight, setMobileCardHeight] = useState<number | null>(null);
   const [isFocused, setIsFocused] = useState(false);
-  const [isMobileViewport, setIsMobileViewport] = useState(false);
 
   useEffect(() => {
     if (listRef.current) {
@@ -28,10 +28,23 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
     if (typeof window === 'undefined') return;
     const vv = window.visualViewport;
     const update = () => {
-      setIsMobileViewport(window.innerWidth < 1024);
-      if (!vv) return;
-      const diff = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
-      setKbOffset(diff > 10 ? diff : 0);
+      const isMobile = window.innerWidth < 1024;
+      if (!isMobile) {
+        setMobileCardHeight(null);
+        return;
+      }
+      const vvHeight = vv ? vv.height : window.innerHeight;
+      const kbOpen = vv ? window.innerHeight - vv.height > 80 : false;
+      if (kbOpen || isFocused) {
+        const rectTop = cardRef.current?.getBoundingClientRect().top ?? 120;
+        const clampedTop = Math.max(8, Math.min(rectTop, 140));
+        setMobileCardHeight(Math.max(230, Math.round(vvHeight - clampedTop - 12)));
+        if (listRef.current) {
+          listRef.current.scrollTop = listRef.current.scrollHeight;
+        }
+      } else {
+        setMobileCardHeight(null);
+      }
     };
     update();
     window.addEventListener('resize', update);
@@ -42,9 +55,7 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
       vv?.removeEventListener('resize', update);
       vv?.removeEventListener('scroll', update);
     };
-  }, []);
-
-  const pinAboveKeyboard = isMobileViewport && isFocused;
+  }, [isFocused]);
 
   const sendMessage = (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,7 +83,9 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
 
   return (
     <div
+      ref={cardRef}
       className="arcade-card p-4 flex flex-col h-[min(460px,62dvh)] lg:h-auto lg:flex-1 lg:min-h-0 overflow-hidden"
+      style={mobileCardHeight ? { height: mobileCardHeight } : undefined}
     >
       <div className="flex items-center justify-between pb-2.5 border-b border-arcade-divider shrink-0">
         <h3 className="font-display font-bold text-sm text-arcade-text">Room Chat</h3>
@@ -135,15 +148,7 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
       </div>
 
       {/* Input */}
-      {pinAboveKeyboard && <div className="h-[62px] shrink-0" aria-hidden="true" />}
-      <div
-        className={
-          pinAboveKeyboard
-            ? 'fixed inset-x-0 z-[60] bg-arcade-surface/98 backdrop-blur-md border-t-2 border-arcade-orange/60 px-3 py-2.5 shadow-[0_-8px_24px_rgba(0,0,0,0.65)] space-y-1'
-            : 'pt-2 shrink-0 space-y-1'
-        }
-        style={pinAboveKeyboard ? { bottom: kbOffset } : undefined}
-      >
+      <div className="pt-2 shrink-0 space-y-1">
         {sendError && (
           <p className="text-xs font-medium text-arcade-error" role="alert">
             {sendError}
@@ -163,11 +168,17 @@ export function RoomChat({ enabled }: { enabled: boolean }) {
             value={text}
             onFocus={() => {
               setIsFocused(true);
-              setTimeout(() => {
+              const keepVisible = () => {
+                if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                  cardRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' });
+                  inputRef.current?.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+                }
                 if (listRef.current) {
                   listRef.current.scrollTop = listRef.current.scrollHeight;
                 }
-              }, 120);
+              };
+              setTimeout(keepVisible, 120);
+              setTimeout(keepVisible, 340);
             }}
             onBlur={() => setIsFocused(false)}
             onChange={(e) => {

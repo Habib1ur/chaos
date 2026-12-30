@@ -70,6 +70,29 @@ export class HangmanEngine implements GameEngine<HangmanState> {
     return this.getPublicState();
   }
 
+  public checkVoiceSpoiler(
+    _playerId: string,
+    transcript: string
+  ): { spoiled: boolean; reason?: string } {
+    if (this.state.phase !== 'playing' || !this.secretWord) {
+      return { spoiled: false };
+    }
+    const clean = transcript
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ');
+    const target = this.secretWord.toLowerCase();
+    const re = new RegExp(`(?:^|\\s)${target}(?:s|es)?(?:$|\\s)`, 'i');
+    if (re.test(clean)) {
+      return {
+        spoiled: true,
+        reason: 'Said the secret Hangman word out loud in voice!',
+      };
+    }
+    return { spoiled: false };
+  }
+
   getPublicState(): HangmanState {
     return {
       ...this.state,

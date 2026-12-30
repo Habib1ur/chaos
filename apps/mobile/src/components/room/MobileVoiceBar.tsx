@@ -10,7 +10,14 @@ import {
   Text,
   View,
 } from 'react-native';
-import { requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
+import {
+  AudioQuality,
+  IOSOutputFormat,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  useAudioRecorder,
+  type RecordingOptions,
+} from 'expo-audio';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type {
   IceServerConfig,
@@ -126,6 +133,46 @@ interface MobileVoiceContextValue {
 
 const MobileVoiceContext = createContext<MobileVoiceContextValue | null>(null);
 const RETRY_DELAYS_MS = [600, 1500, 3000, 5000, 8000] as const;
+
+const MOBILE_SPOILER_RECORDING_OPTIONS: RecordingOptions = {
+  extension: '.m4a',
+  sampleRate: 16000,
+  numberOfChannels: 1,
+  bitRate: 32000,
+  android: {
+    outputFormat: 'mpeg4',
+    audioEncoder: 'aac',
+    audioSource: 'voice_communication',
+  },
+  ios: {
+    outputFormat: IOSOutputFormat.MPEG4AAC,
+    audioQuality: AudioQuality.LOW,
+    linearPCMBitDepth: 16,
+    linearPCMIsBigEndian: false,
+    linearPCMIsFloat: false,
+  },
+  web: {
+    mimeType: 'audio/webm',
+    bitsPerSecond: 32000,
+  },
+};
+
+function readLocalFileArrayBuffer(uri: string): Promise<ArrayBuffer> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', uri, true);
+    xhr.responseType = 'arraybuffer';
+    xhr.onload = () => {
+      if (xhr.response instanceof ArrayBuffer) {
+        resolve(xhr.response);
+      } else {
+        reject(new Error('Empty audio buffer'));
+      }
+    };
+    xhr.onerror = () => reject(new Error('Failed to read local audio clip'));
+    xhr.send(null);
+  });
+}
 
 function cloneIceServers(servers: IceServerConfig[]): IceServerConfig[] {
   const base: IceServerConfig[] =
@@ -334,6 +381,16 @@ function readAudioLevelFromStats(stats: unknown): number {
 export function MobileVoiceProvider({ children }: { children: React.ReactNode }) {
   const playerId = useChaosStore((s) => s.playerId);
   const roomCode = useChaosStore((s) => s.room?.code ?? null);
+  const activeGameId = useChaosStore((s) =>
+    s.room?.status === 'playing' ? s.room.selectedGame : null
+  );
+  const activeGamePhase = useChaosStore((s) => {
+    const gs = s.gameState as { phase?: string } | null;
+    return gs?.phase ?? null;
+  });
+  const spoilerRecorder = useAudioRecorder(MOBILE_SPOILER_RECORDING_OPTIONS);
+  const spoilerRecorderRef = useRef(spoilerRecorder);
+  spoilerRecorderRef.current = spoilerRecorder;
   const [status, setStatus] = useState<'idle' | 'connecting' | 'connected'>('idle');
   const [iceState, setIceState] = useState<'connecting' | 'connected' | 'failed'>('connecting');
   const [transport, setTransport] = useState<'sfu' | 'p2p' | 'none'>('none');
@@ -1466,6 +1523,115 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
     playerId,
     subscribeTrack,
   ]);
+
+  // Automatic Mobile Voice Spoiler Detection (expo-audio -> Cloudflare Workers AI Whisper)
+  const isMobileSpoilerPhaseActive =
+    (activeGameId === 'doodl' && activeGamePhase === 'DRAWING') ||
+    (activeGameId === 'imposter' &&
+      activeGamePhase !== 'FINAL_GUESS_PHASE' &&
+      activeGamePhase !== 'RESULTS_PHASE') ||
+    (activeGameId === 'hangman' && activeGamePhase === 'playing');
+
+  useEffect(() => {
+    const shouldMonitor =
+      status === 'connected' &&
+      !isMuted &&
+      !isVoiceBanned &&
+      Boolean(roomCode) &&
+      isMobileSpoilerPhaseActive;
+
+    if (!shouldMonitor || Platform.OS === 'web') return;
+
+    let cancelled = false;
+    let consecutiveFailures = 0;
+
+    const sleepInterruptible = (ms: number) =>
+      new Promise<void>((resolve) => {
+        const startedAt = Date.now();
+        const tick = () => {
+          if (
+            cancelled ||
+            isMutedRef.current ||
+            isVoiceBannedRef.current ||
+            statusRef.current !== 'connected' ||
+            Date.now() - startedAt >= ms
+          ) {
+            resolve();
+            return;
+          }
+          setTimeout(tick, 200);
+        };
+        setTimeout(tick, Math.min(200, ms));
+      });
+
+    const loop = async () => {
+      // Brief settle delay after unmute/round start so WebRTC audio path stabilizes first
+      await sleepInterruptible(500);
+      while (
+        !cancelled &&
+        !isMutedRef.current &&
+        !isVoiceBannedRef.current &&
+        statusRef.current === 'connected' &&
+        consecutiveFailures < 3
+      ) {
+        const rec = spoilerRecorderRef.current;
+        try {
+          await rec.prepareToRecordAsync();
+          if (cancelled || isMutedRef.current || isVoiceBannedRef.current) break;
+          rec.record();
+          await sleepInterruptible(2600);
+          await rec.stop();
+          const uri = rec.uri;
+          consecutiveFailures = 0;
+          if (uri && !cancelled && !isVoiceBannedRef.current && roomCode) {
+            const token = useChaosStore.getState().sessionToken;
+            if (token) {
+              try {
+                const bytes = await readLocalFileArrayBuffer(uri);
+                if (bytes.byteLength >= 400 && bytes.byteLength <= 250_000) {
+                  const base = getActiveBackendUrl().replace(/\/+$/, '');
+                  await fetch(
+                    `${base}/api/voice/spoiler-audio?room=${encodeURIComponent(roomCode)}`,
+                    {
+                      method: 'POST',
+                      headers: {
+                        Authorization: `Bearer ${token}`,
+                        'Content-Type': 'audio/mp4',
+                      },
+                      body: bytes,
+                    }
+                  );
+                }
+              } catch {
+                // Ignore transient upload error; next slice will retry
+              }
+            }
+          }
+          await sleepInterruptible(350);
+        } catch {
+          consecutiveFailures += 1;
+          try {
+            if (rec.isRecording) await rec.stop();
+          } catch {
+            // ignore
+          }
+          // Restore speaker routing if OEM audio HAL touched it
+          void applyVoiceAudioMode(speakerOnRef.current);
+          await sleepInterruptible(2500);
+        }
+      }
+    };
+
+    void loop();
+
+    return () => {
+      cancelled = true;
+      const rec = spoilerRecorderRef.current;
+      if (rec?.isRecording) {
+        void rec.stop().catch(() => {});
+      }
+    };
+  }, [status, isMuted, isVoiceBanned, roomCode, isMobileSpoilerPhaseActive]);
 
   useEffect(() => {
     return () => {

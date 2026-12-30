@@ -97,8 +97,12 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
   const [fsToolsOpen, setFsToolsOpen] = useState(true);
   const [measureNonce, setMeasureNonce] = useState(0);
   const [isGuessFocused, setIsGuessFocused] = useState(false);
-  const { keyboardHeight, offset: inlineKbOffset } = useKeyboardOffset({ extraPadding: 6 });
-  const { offset: modalKbOffset } = useKeyboardOffset({ forceOffset: true, extraPadding: 6 });
+  const {
+    keyboardHeight,
+    offset: inlineKbOffset,
+    onContainerLayout: onInlineLayout,
+  } = useKeyboardOffset({ extraPadding: 10 });
+  const { offset: modalKbOffset } = useKeyboardOffset({ forceOffset: true, extraPadding: 10 });
 
   const isDrawer = state.currentDrawerId === playerId;
   const canDraw = isDrawer && state.phase === 'DRAWING';
@@ -919,12 +923,14 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
 
   return (
     <>
+      <View style={{ flex: 1 }} onLayout={onInlineLayout}>
       <View style={{ flex: 1, paddingBottom: inlineKbOffset }}>
         <ScrollView
           ref={scrollRef}
           style={{ flex: 1 }}
           contentContainerStyle={{ flexGrow: 1 }}
           keyboardShouldPersistTaps="always"
+          keyboardDismissMode="none"
           onScrollEndDrag={() => setMeasureNonce((n) => n + 1)}
           onMomentumScrollEnd={() => setMeasureNonce((n) => n + 1)}
         >
@@ -1069,6 +1075,7 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
 
         {/* Pinned Bottom Guess Dock (always focused & above keyboard) */}
         {showGuessDock && renderPinnedGuessDock()}
+      </View>
       </View>
 
       {/* Fullscreen Studio Modal */}

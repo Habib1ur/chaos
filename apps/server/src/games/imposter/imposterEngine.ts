@@ -211,12 +211,48 @@ export class ImposterEngine implements GameEngine<ImposterState> {
     const normTranscript = normalizeWord(transcript);
     if (!normSecret || !normTranscript) return { spoiled: false };
     const escaped = normSecret.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const wholeWordRe = new RegExp(`(?:^|\\s)${escaped}(?:$|\\s)`, 'i');
+    const wholeWordRe = new RegExp(`(?:^|\\s)${escaped}(?:s|es)?(?:$|\\s)`, 'i');
     if (wholeWordRe.test(normTranscript)) {
       return {
         spoiled: true,
         reason: 'Said the secret Imposter word out loud in voice!',
       };
+    }
+    // Catch 1-letter speech-to-text slips on words >= 5 characters
+    if (normSecret.length >= 5 && !normSecret.includes(' ')) {
+      const tokens = normTranscript.split(/\s+/).filter(Boolean);
+      for (const tok of tokens) {
+        const cleanTok = tok.endsWith('s') && tok.length > 4 ? tok.slice(0, -1) : tok;
+        if (Math.abs(cleanTok.length - normSecret.length) <= 1) {
+          let diffs = 0;
+          if (cleanTok.length === normSecret.length) {
+            for (let i = 0; i < cleanTok.length; i++) {
+              if (cleanTok[i] !== normSecret[i]) diffs++;
+            }
+          } else {
+            const [shorter, longer] =
+              cleanTok.length < normSecret.length ? [cleanTok, normSecret] : [normSecret, cleanTok];
+            let i = 0;
+            let j = 0;
+            while (i < shorter.length && j < longer.length) {
+              if (shorter[i] === longer[j]) {
+                i++;
+                j++;
+              } else {
+                diffs++;
+                j++;
+              }
+            }
+            diffs += longer.length - j + (shorter.length - i);
+          }
+          if (diffs <= 1) {
+            return {
+              spoiled: true,
+              reason: 'Said the secret Imposter word out loud in voice!',
+            };
+          }
+        }
+      }
     }
     return { spoiled: false };
   }

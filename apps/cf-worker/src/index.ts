@@ -342,6 +342,31 @@ export default {
       );
     }
 
+    // Automatic server-side Voice Anti-Spoiler Speech-to-Text (Cloudflare Workers AI Whisper)
+    if (p === '/api/voice/spoiler-audio' && req.method === 'POST') {
+      const code = (url.searchParams.get('room') || '').trim().toUpperCase();
+      if (!/^[A-Z0-9]{4,10}$/.test(code)) {
+        return withCors(
+          new Response(JSON.stringify({ ok: false, error: 'Invalid room code.' }), {
+            status: 400,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+          cors
+        );
+      }
+      const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+      const fwd = new Request('https://internal/internal/voice/spoiler-audio', {
+        method: 'POST',
+        headers: {
+          Authorization: req.headers.get('Authorization') || '',
+          'Content-Type': req.headers.get('Content-Type') || 'application/octet-stream',
+        },
+        body: req.body,
+      });
+      const res = await stub.fetch(fwd);
+      return withCors(res, cors);
+    }
+
     // Reserve a unique room code for WebSocket room creation
     if (p === '/api/rooms/new-code' && req.method === 'GET') {
       return withCors(

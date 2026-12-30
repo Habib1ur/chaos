@@ -8,6 +8,7 @@ import { useChaosStore } from '@/stores/useChaosStore';
 import { useVoiceStore } from '@/stores/useVoiceStore';
 import { useToastStore } from '@/components/shared/Toast';
 import { CfSfuClient, type SfuTrackRef } from '@/lib/cfSfuClient';
+import { getActiveBackendUrl } from '@/lib/backendResolver';
 
 interface VoiceContextValue {
   joinVoice: () => Promise<void>;
@@ -804,23 +805,194 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     };
   }, [cleanupPeer, createPeerConnection, toast]);
 
-  // Automatic Live Speech-to-Text Spoiler Detection (Chrome/Edge/Safari/Android Chrome)
+  // Automatic Live Speech-to-Text Spoiler Detection
+  // Dual engine:
+  //   1) Universal MediaRecorder -> Cloudflare Workers AI Whisper (/api/voice/spoiler-audio)
+  //      Works on ALL browsers (Chrome, Brave, Edge, Firefox, Safari, Android Chrome, iOS Safari)
+  //      with zero WebRTC mic conflict!
+  //   2) Fast-path Web SpeechRecognition where supported for sub-second detection.
   const voiceStatus = useVoiceStore((s) => s.status);
   const voiceMuted = useVoiceStore((s) => s.isMuted);
   const voiceBanned = useVoiceStore((s) => s.isVoiceBanned);
+  const activeRoomCode = useChaosStore((s) => s.room?.code ?? null);
   const activeGameId = useChaosStore((s) =>
     s.room?.status === 'playing' ? s.room.selectedGame : null
   );
+  const activeGamePhase = useChaosStore((s) => {
+    const gs = s.gameState as { phase?: string } | null;
+    return gs?.phase ?? null;
+  });
   const doodlLanguage = useChaosStore(
     (s) => s.room?.settings?.doodlSettings?.language ?? 'en'
   );
 
+  const isSpoilerPhaseActive =
+    (activeGameId === 'doodl' && activeGamePhase === 'DRAWING') ||
+    (activeGameId === 'imposter' &&
+      activeGamePhase !== 'FINAL_GUESS_PHASE' &&
+      activeGamePhase !== 'RESULTS_PHASE') ||
+    (activeGameId === 'hangman' && activeGamePhase === 'playing');
+
+  // Engine 1: Universal MediaRecorder -> Cloudflare Workers AI Whisper
   useEffect(() => {
     const shouldMonitor =
       voiceStatus === 'connected' &&
       !voiceMuted &&
       !voiceBanned &&
-      (activeGameId === 'imposter' || activeGameId === 'doodl');
+      Boolean(activeRoomCode) &&
+      isSpoilerPhaseActive;
+
+    if (
+      !shouldMonitor ||
+      typeof window === 'undefined' ||
+      typeof MediaRecorder === 'undefined' ||
+      !localStreamRef.current
+    ) {
+      return;
+    }
+
+    const sourceTracks = localStreamRef.current.getAudioTracks();
+    if (sourceTracks.length === 0) return;
+
+    const clonedTracks = sourceTracks.map((t) => {
+      const c = t.clone();
+      c.enabled = true;
+      return c;
+    });
+    const monitorStream = new MediaStream(clonedTracks);
+
+    const mimeCandidates = [
+      'audio/webm;codecs=opus',
+      'audio/webm',
+      'audio/mp4',
+      'audio/ogg;codecs=opus',
+    ];
+    const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
+
+    let stopped = false;
+    let activeRecorder: MediaRecorder | null = null;
+    let stopTimer: ReturnType<typeof setTimeout> | null = null;
+    let speechPoll: ReturnType<typeof setInterval> | null = null;
+    let cycleCount = 0;
+
+    const uploadChunk = async (blob: Blob) => {
+      if (stopped || !activeRoomCode || useVoiceStore.getState().isVoiceBanned) return;
+      const token = useChaosStore.getState().sessionToken;
+      if (!token) return;
+      try {
+        const base = getActiveBackendUrl().replace(/\/+$/, '');
+        await fetch(
+          `${base}/api/voice/spoiler-audio?room=${encodeURIComponent(activeRoomCode)}`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': blob.type || 'audio/webm',
+            },
+            body: blob,
+          }
+        );
+      } catch {
+        // Ignore transient network errors; next speaking segment will retry automatically
+      }
+    };
+
+    const runSegment = () => {
+      if (stopped || useVoiceStore.getState().isVoiceBanned || useVoiceStore.getState().isMuted) {
+        return;
+      }
+
+      let spokeDuringSegment = false;
+      const chunks: Blob[] = [];
+      let recorder: MediaRecorder;
+      try {
+        recorder = mimeType
+          ? new MediaRecorder(monitorStream, { mimeType, audioBitsPerSecond: 24_000 })
+          : new MediaRecorder(monitorStream);
+      } catch {
+        return;
+      }
+      activeRecorder = recorder;
+
+      if (speechPoll) clearInterval(speechPoll);
+      speechPoll = setInterval(() => {
+        if (lastSpeakingRef.current) spokeDuringSegment = true;
+      }, 150);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+
+      recorder.onstop = () => {
+        if (speechPoll) {
+          clearInterval(speechPoll);
+          speechPoll = null;
+        }
+        const blob = new Blob(chunks, { type: recorder.mimeType || mimeType || 'audio/webm' });
+        cycleCount += 1;
+        // Upload if speech was detected OR on every 3rd cycle while unmuted as a soft-voice safety net
+        const shouldSend =
+          !stopped &&
+          blob.size >= 500 &&
+          blob.size <= 250_000 &&
+          (spokeDuringSegment || lastSpeakingRef.current || cycleCount % 3 === 1);
+        if (shouldSend) {
+          void uploadChunk(blob);
+        }
+        if (!stopped && !useVoiceStore.getState().isVoiceBanned && !useVoiceStore.getState().isMuted) {
+          runSegment();
+        }
+      };
+
+      try {
+        recorder.start();
+      } catch {
+        return;
+      }
+
+      stopTimer = setTimeout(() => {
+        if (recorder.state === 'recording') {
+          try {
+            recorder.stop();
+          } catch {
+            // ignore
+          }
+        }
+      }, 2600);
+    };
+
+    runSegment();
+
+    return () => {
+      stopped = true;
+      if (stopTimer) clearTimeout(stopTimer);
+      if (speechPoll) clearInterval(speechPoll);
+      if (activeRecorder && activeRecorder.state === 'recording') {
+        try {
+          activeRecorder.ondataavailable = null;
+          activeRecorder.onstop = null;
+          activeRecorder.stop();
+        } catch {
+          // ignore
+        }
+      }
+      for (const t of clonedTracks) {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, [voiceStatus, voiceMuted, voiceBanned, activeRoomCode, isSpoilerPhaseActive]);
+
+  // Engine 2: Fast-path Web SpeechRecognition (instant sub-second catch on Chrome desktop)
+  useEffect(() => {
+    const shouldMonitor =
+      voiceStatus === 'connected' &&
+      !voiceMuted &&
+      !voiceBanned &&
+      isSpoilerPhaseActive;
 
     if (!shouldMonitor || typeof window === 'undefined') return;
 
@@ -870,7 +1042,12 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     };
 
     recognition.onerror = (ev) => {
-      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+      if (
+        ev.error === 'not-allowed' ||
+        ev.error === 'service-not-allowed' ||
+        ev.error === 'audio-capture' ||
+        ev.error === 'network'
+      ) {
         stopped = true;
       }
     };
@@ -892,7 +1069,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     try {
       recognition.start();
     } catch {
-      // SpeechRecognition may fail if mic is busy on certain devices
+      // SpeechRecognition may fail if mic is busy; Engine 1 (Workers AI) handles it seamlessly
     }
 
     return () => {
@@ -907,7 +1084,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
         // ignore
       }
     };
-  }, [voiceStatus, voiceMuted, voiceBanned, activeGameId, doodlLanguage]);
+  }, [voiceStatus, voiceMuted, voiceBanned, isSpoilerPhaseActive, activeGameId, doodlLanguage]);
 
   // Clean up all voice tracks if user leaves the room / unmounts
   useEffect(() => {

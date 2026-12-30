@@ -561,7 +561,106 @@ export class RoomDurableObject extends DurableObject<Env> {
     };
   }
 
+  private async handleVoiceSpoilerAudio(req: Request): Promise<Response> {
+    const jsonRes = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      });
+
+    if (!this.room || this.room.status !== 'playing' || !this.engine) {
+      return jsonRes({ ok: true, skipped: true });
+    }
+
+    const spoilerEngine = this.engine as {
+      checkVoiceSpoiler?: (playerId: string, text: string) => { spoiled: boolean; reason?: string };
+    };
+    if (typeof spoilerEngine.checkVoiceSpoiler !== 'function') {
+      return jsonRes({ ok: true, skipped: true });
+    }
+
+    let secret: string;
+    try {
+      secret = getSessionSecret(this.env);
+    } catch {
+      return jsonRes({ ok: false, error: 'Server auth unavailable.' }, 503);
+    }
+
+    const auth = req.headers.get('Authorization') || '';
+    const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+    if (!token) {
+      return jsonRes({ ok: false, error: 'Missing room token.' }, 401);
+    }
+    const payload = verifyToken(token, secret);
+    if (
+      !payload ||
+      payload.type !== 'room' ||
+      payload.roomCode !== this.room.code ||
+      typeof payload.playerId !== 'string' ||
+      typeof payload.sessionId !== 'string' ||
+      this.playerSessions.get(payload.playerId) !== payload.sessionId
+    ) {
+      return jsonRes({ ok: false, error: 'Invalid room token.' }, 401);
+    }
+
+    const playerId = payload.playerId;
+    if (this.voiceBans.has(playerId)) {
+      return jsonRes({ ok: true, spoiled: false, banned: true });
+    }
+    if (!this.allowRate(`voice-audio:${playerId}`, 18, 30_000)) {
+      return jsonRes({ ok: true, spoiled: false, rateLimited: true });
+    }
+
+    const buf = await req.arrayBuffer();
+    if (buf.byteLength < 300 || buf.byteLength > 262_144) {
+      return jsonRes({ ok: true, skipped: true });
+    }
+
+    if (!this.env.AI) {
+      return jsonRes({ ok: false, error: 'Workers AI not configured.' }, 503);
+    }
+
+    const audioBytes = Array.from(new Uint8Array(buf));
+    let transcript = '';
+    try {
+      const aiRes = await this.env.AI.run('@cf/openai/whisper-tiny-en', {
+        audio: audioBytes,
+      });
+      transcript = typeof aiRes?.text === 'string' ? aiRes.text.trim().slice(0, 240) : '';
+    } catch {
+      try {
+        const aiRes = await this.env.AI.run('@cf/openai/whisper', {
+          audio: audioBytes,
+        });
+        transcript = typeof aiRes?.text === 'string' ? aiRes.text.trim().slice(0, 240) : '';
+      } catch {
+        return jsonRes({ ok: false, error: 'Transcription failed.' }, 502);
+      }
+    }
+
+    if (!transcript || this.voiceBans.has(playerId)) {
+      return jsonRes({ ok: true, spoiled: false, transcript });
+    }
+
+    const check = spoilerEngine.checkVoiceSpoiler(playerId, transcript);
+    if (check.spoiled) {
+      this.applyVoiceSpoilerPenalty(
+        playerId,
+        check.reason || 'Said the secret answer out loud in voice!',
+        'auto'
+      );
+      return jsonRes({ ok: true, spoiled: true, transcript });
+    }
+
+    return jsonRes({ ok: true, spoiled: false, transcript });
+  }
+
   async fetch(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+    if (url.pathname === '/internal/voice/spoiler-audio' && req.method === 'POST') {
+      return this.handleVoiceSpoilerAudio(req);
+    }
+
     if (req.headers.get('Upgrade') !== 'websocket') {
       return new Response('Expected WebSocket', { status: 426 });
     }
