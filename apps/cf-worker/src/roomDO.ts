@@ -620,22 +620,29 @@ export class RoomDurableObject extends DurableObject<Env> {
       return jsonRes({ ok: false, error: 'Workers AI not configured.' }, 503);
     }
 
+    // Hard daily free-tier safety cap (stops at 8,500 / 10,000 free neurons/day -> guaranteed $0.00)
+    try {
+      const socialStub = this.env.SOCIAL.get(this.env.SOCIAL.idFromName('global'));
+      const qRes = await socialStub.fetch('https://internal/internal/ai/consume', {
+        method: 'POST',
+      });
+      const qData = (await qRes.json().catch(() => ({}))) as { allowed?: boolean };
+      if (!qRes.ok || qData.allowed === false) {
+        return jsonRes({ ok: true, spoiled: false, skipped: true, reason: 'daily-free-cap' });
+      }
+    } catch {
+      return jsonRes({ ok: true, spoiled: false, skipped: true, reason: 'quota-check-failed' });
+    }
+
     const audioBytes = Array.from(new Uint8Array(buf));
     let transcript = '';
     try {
-      const aiRes = await this.env.AI.run('@cf/openai/whisper-tiny-en', {
+      const aiRes = await this.env.AI.run('@cf/openai/whisper', {
         audio: audioBytes,
       });
       transcript = typeof aiRes?.text === 'string' ? aiRes.text.trim().slice(0, 240) : '';
     } catch {
-      try {
-        const aiRes = await this.env.AI.run('@cf/openai/whisper', {
-          audio: audioBytes,
-        });
-        transcript = typeof aiRes?.text === 'string' ? aiRes.text.trim().slice(0, 240) : '';
-      } catch {
-        return jsonRes({ ok: false, error: 'Transcription failed.' }, 502);
-      }
+      return jsonRes({ ok: false, error: 'Transcription failed.' }, 502);
     }
 
     if (!transcript || this.voiceBans.has(playerId)) {

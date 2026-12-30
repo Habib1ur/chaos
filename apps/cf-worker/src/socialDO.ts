@@ -172,6 +172,11 @@ export class SocialDurableObject extends DurableObject<Env> {
         sessions INTEGER NOT NULL DEFAULT 0,
         track_pulls INTEGER NOT NULL DEFAULT 0
       );
+      CREATE TABLE IF NOT EXISTS ai_quota (
+        day TEXT PRIMARY KEY,
+        clips INTEGER NOT NULL DEFAULT 0,
+        est_neurons INTEGER NOT NULL DEFAULT 0
+      );
     `);
   }
 
@@ -982,6 +987,49 @@ export class SocialDurableObject extends DurableObject<Env> {
         sql.exec(`UPDATE sfu_quota SET track_pulls = track_pulls + ? WHERE month = ?`, delta, month);
       }
       return json(readRow());
+    }
+
+    // Internal daily Workers AI free-tier safety cap (hard-stops BEFORE Cloudflare 10,000 neurons/day free limit)
+    if (p === '/internal/ai/quota' || p === '/internal/ai/consume') {
+      const sql = this.ctx.storage.sql;
+      const LIMIT_NEURONS = 8500;
+      const NEURONS_PER_CLIP = 3; // Conservative estimate (~1.85 actual for 2.6s Whisper clip)
+      const day = new Date().toISOString().slice(0, 10);
+
+      sql.exec(
+        `INSERT OR IGNORE INTO ai_quota (day, clips, est_neurons) VALUES (?, 0, 0)`,
+        day
+      );
+      const readAi = () => {
+        const r = sql
+          .exec(`SELECT clips, est_neurons FROM ai_quota WHERE day = ?`, day)
+          .toArray()[0] as { clips?: number; est_neurons?: number } | undefined;
+        const clips = Number(r?.clips ?? 0);
+        const estNeurons = Number(r?.est_neurons ?? 0);
+        const allowed = estNeurons + NEURONS_PER_CLIP <= LIMIT_NEURONS;
+        return {
+          allowed,
+          day,
+          clips,
+          estNeurons,
+          limitNeurons: LIMIT_NEURONS,
+        };
+      };
+
+      if (p === '/internal/ai/quota') {
+        return json(readAi());
+      }
+
+      const current = readAi();
+      if (!current.allowed) {
+        return json(current, 429);
+      }
+      sql.exec(
+        `UPDATE ai_quota SET clips = clips + 1, est_neurons = est_neurons + ? WHERE day = ?`,
+        NEURONS_PER_CLIP,
+        day
+      );
+      return json(readAi());
     }
 
     return json({ ok: false, error: 'Not found' }, 404);

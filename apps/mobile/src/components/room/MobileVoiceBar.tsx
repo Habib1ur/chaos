@@ -139,6 +139,7 @@ const MOBILE_SPOILER_RECORDING_OPTIONS: RecordingOptions = {
   sampleRate: 16000,
   numberOfChannels: 1,
   bitRate: 32000,
+  isMeteringEnabled: true,
   android: {
     outputFormat: 'mpeg4',
     audioEncoder: 'aac',
@@ -1544,11 +1545,16 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
 
     let cancelled = false;
     let consecutiveFailures = 0;
+    let silentFallbackCycle = 0;
 
-    const sleepInterruptible = (ms: number) =>
+    const sleepAndMonitorSpeech = (
+      ms: number,
+      onTick?: () => void
+    ) =>
       new Promise<void>((resolve) => {
         const startedAt = Date.now();
         const tick = () => {
+          onTick?.();
           if (
             cancelled ||
             isMutedRef.current ||
@@ -1566,7 +1572,7 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
 
     const loop = async () => {
       // Brief settle delay after unmute/round start so WebRTC audio path stabilizes first
-      await sleepInterruptible(500);
+      await sleepAndMonitorSpeech(500);
       while (
         !cancelled &&
         !isMutedRef.current &&
@@ -1578,12 +1584,35 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
         try {
           await rec.prepareToRecordAsync();
           if (cancelled || isMutedRef.current || isVoiceBannedRef.current) break;
+          let spokeInClip = false;
+          let sawMetering = false;
           rec.record();
-          await sleepInterruptible(2600);
+          await sleepAndMonitorSpeech(2600, () => {
+            if (lastSpeakingRef.current) {
+              spokeInClip = true;
+            }
+            try {
+              const st = rec.getStatus();
+              if (typeof st?.metering === 'number' && Number.isFinite(st.metering)) {
+                sawMetering = true;
+                if (st.metering > -42) {
+                  spokeInClip = true;
+                }
+              }
+            } catch {
+              // ignore metering read errors
+            }
+          });
           await rec.stop();
           const uri = rec.uri;
           consecutiveFailures = 0;
-          if (uri && !cancelled && !isVoiceBannedRef.current && roomCode) {
+          silentFallbackCycle += 1;
+          // Only upload if speech was detected (or sparse fallback if device reports neither metering nor stats)
+          const shouldUpload =
+            spokeInClip ||
+            lastSpeakingRef.current ||
+            (!sawMetering && silentFallbackCycle % 3 === 1);
+          if (shouldUpload && uri && !cancelled && !isVoiceBannedRef.current && roomCode) {
             const token = useChaosStore.getState().sessionToken;
             if (token) {
               try {
@@ -1607,7 +1636,7 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
               }
             }
           }
-          await sleepInterruptible(350);
+          await sleepAndMonitorSpeech(350);
         } catch {
           consecutiveFailures += 1;
           try {
@@ -1617,7 +1646,7 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
           }
           // Restore speaker routing if OEM audio HAL touched it
           void applyVoiceAudioMode(speakerOnRef.current);
-          await sleepInterruptible(2500);
+          await sleepAndMonitorSpeech(2500);
         }
       }
     };

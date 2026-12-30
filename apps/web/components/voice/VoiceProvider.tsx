@@ -873,7 +873,6 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     let activeRecorder: MediaRecorder | null = null;
     let stopTimer: ReturnType<typeof setTimeout> | null = null;
     let speechPoll: ReturnType<typeof setInterval> | null = null;
-    let cycleCount = 0;
 
     const uploadChunk = async (blob: Blob) => {
       if (stopped || !activeRoomCode || useVoiceStore.getState().isVoiceBanned) return;
@@ -929,13 +928,12 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
           speechPoll = null;
         }
         const blob = new Blob(chunks, { type: recorder.mimeType || mimeType || 'audio/webm' });
-        cycleCount += 1;
-        // Upload if speech was detected OR on every 3rd cycle while unmuted as a soft-voice safety net
+        // Only upload segments where the player actually spoke (0 AI neurons spent during silence)
         const shouldSend =
           !stopped &&
           blob.size >= 500 &&
           blob.size <= 250_000 &&
-          (spokeDuringSegment || lastSpeakingRef.current || cycleCount % 3 === 1);
+          (spokeDuringSegment || lastSpeakingRef.current);
         if (shouldSend) {
           void uploadChunk(blob);
         }
