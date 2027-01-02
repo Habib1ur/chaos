@@ -1,7 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -27,6 +25,7 @@ import { useChaosStore } from '../../stores/useChaosStore';
 import { getChaosSocket } from '../../lib/socket';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
+import { useKeyboardOffset } from '../../hooks/useKeyboardOffset';
 
 export default function CreateRoomScreen() {
   const params = useLocalSearchParams<{ game?: string }>();
@@ -128,17 +127,29 @@ export default function CreateRoomScreen() {
     );
   };
 
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const {
+    containerRef: kbContainerRef,
+    offset: kbOffset,
+    onContainerLayout: onKbLayout,
+    onScroll: onKbScroll,
+  } = useKeyboardOffset({ extraPadding: 14, scrollRef });
   const chosenGame = GAME_CATALOG.find((g) => g.id === selectedGame);
 
   return (
-    <KeyboardAvoidingView
+    <View
+      ref={kbContainerRef}
       style={{ flex: 1, backgroundColor: colors.bg }}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      onLayout={onKbLayout}
     >
+      <View style={{ flex: 1, paddingBottom: kbOffset }}>
       <ScrollView
+        ref={scrollRef}
         style={styles.screen}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        onScroll={onKbScroll}
+        scrollEventThrottle={16}
       >
         <ArcadeCard noPadding>
           <GameArtwork gameId={selectedGame} height={118} />
@@ -396,7 +407,8 @@ export default function CreateRoomScreen() {
           </View>
         </ArcadeCard>
       </ScrollView>
-    </KeyboardAvoidingView>
+      </View>
+    </View>
   );
 }
 

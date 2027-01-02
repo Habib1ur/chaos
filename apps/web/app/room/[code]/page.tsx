@@ -718,6 +718,7 @@ export default function RoomPage() {
   const me = room.players.find((p) => p.id === playerId);
   const selectedGameMeta = GAME_CATALOG.find((g) => g.id === room.selectedGame);
   const isLudoPlaying = room.status === 'playing' && gameState?.gameId === 'ludo';
+  const isDoodlPlaying = room.status === 'playing' && gameState?.gameId === 'doodl';
   const celebrationEvent =
     detectWinFromResults(results) ?? detectWinFromGameState(gameState, room);
   const socket = getChaosSocket();
@@ -749,13 +750,20 @@ export default function RoomPage() {
           isLudoPlaying
             ? `w-full max-w-none px-2.5 sm:px-4 py-2 lg:min-h-[calc(100dvh-4.5rem)] flex flex-col gap-2 ${voiceActive ? 'pb-24 lg:pb-4' : ''
             }`
-            : `max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6 ${voiceActive ? 'pb-28' : ''
-            }`
+            : isDoodlPlaying
+              ? `max-w-[1280px] mx-auto px-1.5 sm:px-6 lg:px-10 py-2 sm:py-6 space-y-2.5 sm:space-y-6 ${voiceActive ? 'pb-28' : ''
+              }`
+              : `max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6 ${voiceActive ? 'pb-28' : ''
+              }`
         }
       >
         {/* Zone 1: Room Header */}
         <div
-          className={`arcade-card flex flex-wrap items-center justify-between gap-3 shrink-0 ${isLudoPlaying ? 'px-3 py-2 sm:px-4 sm:py-2.5' : 'p-4 sm:p-5 gap-4'
+          className={`arcade-card flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0 ${isLudoPlaying
+            ? 'px-3 py-2 sm:px-4 sm:py-2.5'
+            : isDoodlPlaying
+              ? 'px-2.5 py-2 sm:p-5 sm:gap-4'
+              : 'p-4 sm:p-5 gap-4'
             }`}
         >
           <div className="space-y-1">
@@ -941,7 +949,9 @@ export default function RoomPage() {
           <div
             className={`${isLudoPlaying
               ? 'min-w-0 flex-col gap-2 lg:h-full lg:min-h-0'
-              : 'lg:col-span-8 min-w-0 flex-col gap-6'
+              : isDoodlPlaying
+                ? 'lg:col-span-8 min-w-0 flex-col gap-2 sm:gap-6'
+                : 'lg:col-span-8 min-w-0 flex-col gap-6'
               } ${mobileTab === 'stage' ? 'flex' : 'hidden lg:flex'}`}
           >
             {/* Mobile Quick Reactions Strip */}

@@ -33,6 +33,18 @@ import { drawDoodlStroke } from '@/lib/doodlCanvasRenderer';
 import { getChaosSocket } from '@/lib/socket';
 
 type UiTool = DoodlTool | 'eyedropper';
+type MobileDockTab = 'draw' | 'shapes' | 'brush' | 'colors';
+
+const QUICK_MOBILE_COLORS = [
+  { hex: '#111111', name: 'Black' },
+  { hex: '#FFFFFF', name: 'White' },
+  { hex: '#E63946', name: 'Red' },
+  { hex: '#F97316', name: 'Orange' },
+  { hex: '#FACC15', name: 'Yellow' },
+  { hex: '#16A34A', name: 'Green' },
+  { hex: '#2563EB', name: 'Blue' },
+  { hex: '#9333EA', name: 'Purple' },
+] as const;
 
 const OPACITY_OPTIONS = [
   { label: '100%', value: 1 },
@@ -98,6 +110,7 @@ export function DoodlCanvas({
   activeStrokes,
   playerId,
   isFullscreen = false,
+  isKeyboardOpen = false,
   onToggleFullscreen,
   onLocalStrokeStart,
   onLocalStrokeMove,
@@ -110,6 +123,7 @@ export function DoodlCanvas({
   activeStrokes: Record<string, DoodlStroke>;
   playerId: string;
   isFullscreen?: boolean;
+  isKeyboardOpen?: boolean;
   onToggleFullscreen?: () => void;
   onLocalStrokeStart: (stroke: DoodlStroke) => void;
   onLocalStrokeMove: (strokeId: string, point: DoodlPoint) => void;
@@ -137,6 +151,7 @@ export function DoodlCanvas({
   const [opacity, setOpacity] = useState<number>(1);
   const [mirrorMode, setMirrorMode] = useState<boolean>(false);
   const [showGrid, setShowGrid] = useState<boolean>(false);
+  const [mobileDockTab, setMobileDockTab] = useState<MobileDockTab>('draw');
   const [cursorPos, setCursorPos] = useState<{ x: number; y: number; pxSize: number } | null>(null);
 
   const drawingStrokeIdRef = useRef<string | null>(null);
@@ -448,18 +463,22 @@ export function DoodlCanvas({
 
   const previewDiameter = Math.max(6, Math.min(34, brushSize * (tool === 'marker' ? 1.05 : 0.8)));
 
+  const stageSizeClass = isFullscreen
+    ? canDraw
+      ? 'w-full h-[62dvh] min-h-[380px] sm:h-auto sm:min-h-0 sm:aspect-[16/10] sm:max-h-[62dvh] sm:max-w-[calc(62dvh*1.6)] mx-auto'
+      : isKeyboardOpen
+        ? 'w-full h-[44dvh] min-h-[240px] sm:h-auto sm:min-h-0 sm:aspect-[16/10] sm:max-h-[72dvh] sm:max-w-[calc(72dvh*1.6)] mx-auto'
+        : 'w-full h-[70dvh] min-h-[420px] sm:h-auto sm:min-h-0 sm:aspect-[16/10] sm:max-h-[72dvh] sm:max-w-[calc(72dvh*1.6)] mx-auto'
+    : !canDraw && isKeyboardOpen
+      ? 'w-full h-[38dvh] min-h-[220px] max-h-[360px] sm:h-auto sm:min-h-0 sm:max-h-none sm:aspect-[4/3] lg:aspect-[16/10]'
+      : 'w-full h-[54dvh] min-h-[340px] max-h-[540px] sm:h-auto sm:min-h-0 sm:max-h-none sm:aspect-[4/3] lg:aspect-[16/10]';
+
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2 sm:space-y-2.5">
       {/* Canvas Stage */}
       <div
         ref={containerRef}
-        className={`relative rounded-2xl overflow-hidden border-2 border-arcade-border bg-white shadow-xl ${
-          isFullscreen
-            ? canDraw
-              ? 'aspect-[16/10] max-h-[60dvh] w-full max-w-[calc(60dvh*1.6)] mx-auto'
-              : 'aspect-[16/10] max-h-[72dvh] w-full max-w-[calc(72dvh*1.6)] mx-auto'
-            : 'aspect-[16/10] w-full'
-        }`}
+        className={`relative rounded-xl sm:rounded-2xl overflow-hidden border-2 border-arcade-border bg-white shadow-xl ${stageSizeClass}`}
       >
         <canvas
           ref={canvasRef}
@@ -530,9 +549,9 @@ export function DoodlCanvas({
               onClick={downloadPng}
               title="Download drawing as PNG"
               aria-label="Download drawing as PNG"
-              className="p-2 rounded-lg bg-slate-900/80 hover:bg-slate-900 text-white border border-white/15 shadow-sm transition-colors"
+              className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] p-2 rounded-lg bg-slate-900/80 hover:bg-slate-900 text-white border border-white/15 shadow-sm transition-colors inline-flex items-center justify-center touch-manipulation"
             >
-              <Download className="w-4 h-4" />
+              <Download className="w-4 h-4" aria-hidden="true" />
             </button>
           )}
           {onToggleFullscreen && (
@@ -541,25 +560,123 @@ export function DoodlCanvas({
               onClick={onToggleFullscreen}
               title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Canvas'}
               aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Canvas'}
-              className="p-2 rounded-lg bg-slate-900/80 hover:bg-slate-900 text-white border border-white/15 shadow-sm transition-colors"
+              className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] px-2.5 sm:px-2 py-2 rounded-lg bg-slate-900/80 hover:bg-slate-900 text-white border border-white/15 shadow-sm transition-colors inline-flex items-center justify-center gap-1.5 text-xs font-bold touch-manipulation"
             >
               {isFullscreen ? (
-                <Minimize2 className="w-4 h-4" />
+                <Minimize2 className="w-4 h-4" aria-hidden="true" />
               ) : (
-                <Maximize2 className="w-4 h-4" />
+                <Maximize2 className="w-4 h-4" aria-hidden="true" />
               )}
+              <span className="sm:hidden">{isFullscreen ? 'Exit' : 'Big'}</span>
             </button>
           )}
         </div>
       </div>
 
+      {/* Mobile Instant Color + Undo/Redo/Clear Strip (keeps canvas dominant without scrolling) */}
+      {canDraw && (
+        <div className="sm:hidden flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-xl bg-arcade-bg-secondary border border-arcade-border">
+          <div
+            role="region"
+            aria-label="Quick colors"
+            tabIndex={0}
+            className="flex items-center gap-1.5 overflow-x-auto py-0.5 min-w-0"
+          >
+            {QUICK_MOBILE_COLORS.map(({ hex, name }) => {
+              const active = color.toUpperCase() === hex.toUpperCase() && tool !== 'eraser';
+              return (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() => {
+                    selectColor(hex);
+                    if (tool === 'eraser') selectTool('pencil');
+                  }}
+                  aria-label={`Color ${name}`}
+                  className={`min-w-[36px] min-h-[36px] w-9 h-9 shrink-0 rounded-full border-2 transition-transform touch-manipulation ${
+                    active
+                      ? 'scale-105 ring-2 ring-arcade-lime border-slate-900'
+                      : 'border-white/25'
+                  }`}
+                  style={{ backgroundColor: hex }}
+                />
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-1 shrink-0 pl-1 border-l border-arcade-divider">
+            <button
+              type="button"
+              onClick={() => socket.emit('doodl:drawing:undo')}
+              aria-label="Undo"
+              className="min-w-[44px] min-h-[44px] rounded-lg bg-arcade-surface border border-arcade-border text-arcade-text-secondary active:text-arcade-text inline-flex items-center justify-center touch-manipulation"
+            >
+              <Undo2 className="w-4 h-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => socket.emit('doodl:drawing:redo')}
+              aria-label="Redo"
+              className="min-w-[44px] min-h-[44px] rounded-lg bg-arcade-surface border border-arcade-border text-arcade-text-secondary active:text-arcade-text inline-flex items-center justify-center touch-manipulation"
+            >
+              <Redo2 className="w-4 h-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onLocalClear();
+                socket.emit('doodl:drawing:clear');
+              }}
+              aria-label="Clear canvas"
+              className="min-w-[44px] min-h-[44px] rounded-lg bg-red-500/15 border border-red-400/30 text-red-400 inline-flex items-center justify-center touch-manipulation"
+            >
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Modern Organized Studio Dock */}
       {canDraw && (
-        <div className="rounded-2xl bg-arcade-bg-secondary border border-arcade-border p-3 space-y-3 shadow-md">
+        <div className="rounded-xl sm:rounded-2xl bg-arcade-bg-secondary border border-arcade-border p-2 sm:p-3 space-y-2 sm:space-y-3 shadow-md">
+          {/* Mobile Tab Bar (collapses studio panels on phones so canvas stays huge) */}
+          <div
+            role="tablist"
+            aria-label="Drawing studio tools"
+            className="sm:hidden grid grid-cols-4 gap-1 p-1 rounded-xl bg-arcade-surface border border-arcade-border"
+          >
+            {(
+              [
+                { id: 'draw', label: 'Draw' },
+                { id: 'shapes', label: 'Shapes' },
+                { id: 'brush', label: 'Brush' },
+                { id: 'colors', label: 'Colors' },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={mobileDockTab === t.id}
+                onClick={() => setMobileDockTab(t.id)}
+                className={`min-h-[44px] rounded-lg font-mono text-xs font-bold transition-colors touch-manipulation ${
+                  mobileDockTab === t.id
+                    ? 'bg-arcade-orange text-arcade-bg shadow-sm'
+                    : 'text-arcade-text-secondary hover:text-arcade-text'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
           {/* Top Bar: Grouped Draw Tools | Shapes | Guides & History */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-arcade-divider">
+          <div className={`flex-wrap items-center justify-between gap-2 sm:pb-2.5 sm:border-b sm:border-arcade-divider ${
+            mobileDockTab === 'draw' || mobileDockTab === 'shapes' ? 'flex' : 'hidden sm:flex'
+          }`}>
             {/* Draw Group */}
-            <div className="flex flex-wrap items-center gap-1 bg-arcade-surface/80 p-1 rounded-xl border border-arcade-border">
+            <div className={`flex-wrap items-center gap-1 bg-arcade-surface/80 p-1 rounded-xl border border-arcade-border ${
+              mobileDockTab === 'draw' ? 'flex w-full sm:w-auto justify-between sm:justify-start' : 'hidden sm:flex'
+            }`}>
               <span className="hidden xl:inline px-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-arcade-text-muted">
                 Draw
               </span>
@@ -573,7 +690,7 @@ export function DoodlCanvas({
                     onClick={() => selectTool(t.id)}
                     title={`${t.label} (${t.shortcut})`}
                     aria-label={t.label}
-                    className={`min-h-[36px] min-w-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all touch-manipulation ${
+                    className={`min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all touch-manipulation ${
                       active
                         ? 'bg-arcade-orange text-arcade-bg shadow-sm font-bold'
                         : 'text-arcade-text-secondary hover:text-arcade-text hover:bg-arcade-bg-secondary'
@@ -587,7 +704,9 @@ export function DoodlCanvas({
             </div>
 
             {/* Shapes Group */}
-            <div className="flex flex-wrap items-center gap-1 bg-arcade-surface/80 p-1 rounded-xl border border-arcade-border">
+            <div className={`flex-wrap items-center gap-1 bg-arcade-surface/80 p-1 rounded-xl border border-arcade-border ${
+              mobileDockTab === 'shapes' ? 'flex w-full sm:w-auto justify-between sm:justify-start' : 'hidden sm:flex'
+            }`}>
               <span className="hidden xl:inline px-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-arcade-text-muted">
                 Shapes
               </span>
@@ -601,7 +720,7 @@ export function DoodlCanvas({
                     onClick={() => selectTool(t.id)}
                     title={`${t.label} (${t.shortcut})`}
                     aria-label={t.label}
-                    className={`min-h-[36px] min-w-[36px] p-1.5 sm:px-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all touch-manipulation ${
+                    className={`min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] p-1.5 sm:px-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all touch-manipulation ${
                       active
                         ? 'bg-arcade-purple text-white shadow-sm font-bold'
                         : 'text-arcade-text-secondary hover:text-arcade-text hover:bg-arcade-bg-secondary'
@@ -628,7 +747,9 @@ export function DoodlCanvas({
             </div>
 
             {/* Guides & History Group */}
-            <div className="flex items-center gap-1 bg-arcade-surface/80 p-1 rounded-xl border border-arcade-border">
+            <div className={`items-center gap-1 bg-arcade-surface/80 p-1 rounded-xl border border-arcade-border ${
+              mobileDockTab === 'draw' ? 'flex w-full sm:w-auto justify-between sm:justify-start' : 'hidden sm:flex'
+            }`}>
               <button
                 type="button"
                 onClick={() => setMirrorMode((v) => !v)}
@@ -691,9 +812,13 @@ export function DoodlCanvas({
           </div>
 
           {/* Bottom Tray: Brush Studio | Color Studio */}
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-3">
+          <div className={`grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-2 sm:gap-3 ${
+            mobileDockTab === 'brush' || mobileDockTab === 'colors' ? 'grid' : 'hidden sm:grid'
+          }`}>
             {/* Brush Controls */}
-            <div className="flex flex-wrap items-center gap-3 bg-arcade-surface/60 rounded-xl border border-arcade-border px-3 py-2">
+            <div className={`flex-wrap items-center gap-2.5 sm:gap-3 bg-arcade-surface/60 rounded-xl border border-arcade-border px-2.5 sm:px-3 py-2 ${
+              mobileDockTab === 'brush' ? 'flex' : 'hidden sm:flex'
+            }`}>
               <div
                 className="w-10 h-10 rounded-lg bg-white border border-arcade-border flex items-center justify-center shrink-0 shadow-inner"
                 title="Live brush preview"
@@ -767,7 +892,9 @@ export function DoodlCanvas({
             </div>
 
             {/* Color Studio */}
-            <div className="bg-arcade-surface/60 rounded-xl border border-arcade-border px-3 py-2 flex flex-col gap-2">
+            <div className={`bg-arcade-surface/60 rounded-xl border border-arcade-border px-2.5 sm:px-3 py-2 flex-col gap-2 ${
+              mobileDockTab === 'colors' ? 'flex' : 'hidden sm:flex'
+            }`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <label

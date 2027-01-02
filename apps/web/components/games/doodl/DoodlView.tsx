@@ -274,21 +274,32 @@ export function DoodlView({
         ? 5
         : drawTime || 30;
 
+  const isMobileKeyboardOpen = isMobileViewport && kbOffset > 0;
+
   return (
     <div
       className={
         isFullscreen
-          ? 'fixed inset-2 sm:inset-5 z-50 bg-arcade-bg/98 backdrop-blur-md rounded-2xl border border-arcade-border p-3 sm:p-5 overflow-y-auto overscroll-contain shadow-2xl space-y-3'
-          : 'space-y-3'
+          ? 'fixed inset-0 sm:inset-5 z-50 bg-arcade-bg/98 backdrop-blur-md sm:rounded-2xl sm:border sm:border-arcade-border overflow-y-auto overscroll-contain scroll-pb-24 shadow-2xl space-y-2 sm:space-y-3'
+          : 'space-y-2 sm:space-y-3'
       }
       style={
-        isMobileViewport && kbOffset > 0
-          ? { paddingBottom: kbOffset + 24 }
-          : undefined
+        isFullscreen
+          ? {
+              paddingTop: 'max(0.5rem, env(safe-area-inset-top, 0px))',
+              paddingLeft: 'max(0.5rem, env(safe-area-inset-left, 0px))',
+              paddingRight: 'max(0.5rem, env(safe-area-inset-right, 0px))',
+              paddingBottom: isMobileKeyboardOpen
+                ? kbOffset + 24
+                : 'max(0.75rem, env(safe-area-inset-bottom, 0px))',
+            }
+          : isMobileKeyboardOpen
+            ? { paddingBottom: kbOffset + 24 }
+            : undefined
       }
     >
       {/* Top Status Bar: Round, Word/Hint, Timer */}
-      <div className="arcade-card p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="arcade-card p-2 sm:p-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div className="flex items-center gap-2.5">
           <span className="px-2.5 py-1 rounded-full bg-arcade-purple/15 text-arcade-purple font-mono text-xs font-bold">
             Round {state.round}/{state.totalRounds}
@@ -418,7 +429,7 @@ export function DoodlView({
 
       {/* Drawing & Round End Canvas */}
       {(state.phase === 'DRAWING' || state.phase === 'ROUND_END') && (
-        <div className="arcade-card p-3 sm:p-4 space-y-3">
+        <div className="arcade-card p-1.5 sm:p-4 space-y-2 sm:space-y-3">
           <DoodlCanvas
             canDraw={isDrawer && state.phase === 'DRAWING'}
             allowDownload={state.phase === 'ROUND_END'}
@@ -426,6 +437,7 @@ export function DoodlView({
             activeStrokes={canvasState.activeStrokes}
             playerId={playerId}
             isFullscreen={isFullscreen}
+            isKeyboardOpen={isMobileKeyboardOpen}
             onToggleFullscreen={() => setIsFullscreen((v) => !v)}
             onLocalStrokeStart={(s) => dispatchCanvas({ type: 'START', stroke: s })}
             onLocalStrokeMove={(strokeId, pt) =>

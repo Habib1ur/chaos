@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,6 +18,7 @@ import { probeAndResolveBackend } from '../../lib/backendResolver';
 import { getChaosSocket } from '../../lib/socket';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
+import { useKeyboardOffset } from '../../hooks/useKeyboardOffset';
 
 export default function JoinRoomScreen() {
   const params = useLocalSearchParams<{ code?: string }>();
@@ -38,6 +37,13 @@ export default function JoinRoomScreen() {
   const [loading, setLoading] = useState(false);
   const [autoJoining, setAutoJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const {
+    containerRef: kbContainerRef,
+    offset: kbOffset,
+    onContainerLayout: onKbLayout,
+    onScroll: onKbScroll,
+  } = useKeyboardOffset({ extraPadding: 14, scrollRef });
   const autoJoinedRef = useRef(false);
 
   useEffect(() => {
@@ -177,14 +183,19 @@ export default function JoinRoomScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
+    <View
+      ref={kbContainerRef}
       style={{ flex: 1, backgroundColor: colors.bg }}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      onLayout={onKbLayout}
     >
+      <View style={{ flex: 1, paddingBottom: kbOffset }}>
       <ScrollView
+        ref={scrollRef}
         style={styles.screen}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        onScroll={onKbScroll}
+        scrollEventThrottle={16}
       >
       <ArcadeCard accentBorder="rgba(155, 114, 255, 0.45)" style={{ gap: 13 }}>
         <Text style={styles.kicker}>ENTER LOBBY</Text>
@@ -256,7 +267,8 @@ export default function JoinRoomScreen() {
         />
       </ArcadeCard>
       </ScrollView>
-    </KeyboardAvoidingView>
+      </View>
+    </View>
   );
 }
 

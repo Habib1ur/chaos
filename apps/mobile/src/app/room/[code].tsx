@@ -545,11 +545,19 @@ export default function RoomScreen() {
     });
   };
 
+  const stageScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const chatScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const chatInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [isChatFocused, setIsChatFocused] = useState(false);
-  const { offset: kbOffset, onContainerLayout: onRoomContainerLayout } = useKeyboardOffset({
+  const {
+    containerRef: roomContainerRef,
+    keyboardVisible,
+    offset: kbOffset,
+    onContainerLayout: onRoomContainerLayout,
+    onScroll: onStageScroll,
+  } = useKeyboardOffset({
     extraPadding: 10,
+    scrollRef: stageScrollRef,
   });
 
   useEffect(() => {
@@ -940,15 +948,18 @@ export default function RoomScreen() {
       )}
 
       {/* MAIN STAGE */}
-      <View style={{ flex: 1 }} onLayout={onRoomContainerLayout}>
+      <View ref={roomContainerRef} style={{ flex: 1 }} onLayout={onRoomContainerLayout}>
         {isDoodlStage && renderActiveGame(roomHeader)}
 
         {tab === 'stage' && !isDoodlStage && (
           <View style={{ flex: 1, paddingBottom: kbOffset }}>
           <ScrollView
+            ref={stageScrollRef}
             style={{ flex: 1 }}
             contentContainerStyle={styles.roomScrollContent}
             keyboardShouldPersistTaps="handled"
+            onScroll={onStageScroll}
+            scrollEventThrottle={16}
           >
             {roomHeader}
 
@@ -1637,8 +1648,8 @@ export default function RoomScreen() {
         )}
       </View>
 
-      {/* Bottom Quick Emoji Reaction Strip */}
-      {tab === 'stage' && (
+      {/* Bottom Quick Emoji Reaction Strip (hidden while typing so keyboard leaves maximum stage room) */}
+      {tab === 'stage' && !keyboardVisible && (
         <View style={styles.reactionStrip}>
           {REACTION_EMOJIS.map((emoji: ReactionEmoji) => (
             <Pressable

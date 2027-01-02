@@ -97,12 +97,20 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
   const [fsToolsOpen, setFsToolsOpen] = useState(true);
   const [measureNonce, setMeasureNonce] = useState(0);
   const [isGuessFocused, setIsGuessFocused] = useState(false);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const {
+    containerRef: inlineContainerRef,
     keyboardHeight,
     offset: inlineKbOffset,
     onContainerLayout: onInlineLayout,
-  } = useKeyboardOffset({ extraPadding: 10 });
-  const { offset: modalKbOffset } = useKeyboardOffset({ forceOffset: true, extraPadding: 10 });
+    onScroll: onInlineScroll,
+  } = useKeyboardOffset({ extraPadding: 10, scrollRef });
+  const {
+    containerRef: modalContainerRef,
+    keyboardHeight: modalKbHeight,
+    offset: modalKbOffset,
+    onContainerLayout: onModalLayout,
+  } = useKeyboardOffset({ forceOffset: true, extraPadding: 10 });
 
   const isDrawer = state.currentDrawerId === playerId;
   const canDraw = isDrawer && state.phase === 'DRAWING';
@@ -120,11 +128,12 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
       : Math.min(Math.round(inlineW * 0.85), Math.round(height * 0.44));
 
   const fsW = Math.max(260, width - 8);
+  const activeModalKbH = Math.max(keyboardHeight, modalKbHeight);
   const fsH = canDraw
     ? fsToolsOpen
       ? Math.max(290, Math.round(height * 0.48))
       : Math.max(380, Math.round(height * 0.7))
-    : Math.max(260, Math.min(Math.round(fsW * 0.95), height - keyboardHeight - 190));
+    : Math.max(200, Math.min(Math.round(fsW * 0.95), height - activeModalKbH - 190));
 
   const canvasW = Math.round(fullscreen ? fsW : inlineW);
   const canvasH = Math.round(fullscreen ? fsH : inlineH);
@@ -153,7 +162,6 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
     null
   );
 
-  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const guessInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const fsGuessInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -923,7 +931,7 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
 
   return (
     <>
-      <View style={{ flex: 1 }} onLayout={onInlineLayout}>
+      <View ref={inlineContainerRef} style={{ flex: 1 }} onLayout={onInlineLayout}>
       <View style={{ flex: 1, paddingBottom: inlineKbOffset }}>
         <ScrollView
           ref={scrollRef}
@@ -931,6 +939,8 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
           contentContainerStyle={{ flexGrow: 1 }}
           keyboardShouldPersistTaps="always"
           keyboardDismissMode="none"
+          onScroll={onInlineScroll}
+          scrollEventThrottle={16}
           onScrollEndDrag={() => setMeasureNonce((n) => n + 1)}
           onMomentumScrollEnd={() => setMeasureNonce((n) => n + 1)}
         >
@@ -1082,9 +1092,12 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
       <Modal
         visible={fullscreen}
         animationType="slide"
+        statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={() => setFullscreen(false)}
       >
         <SafeAreaView style={styles.fsScreen} edges={['top', 'bottom']}>
+          <View ref={modalContainerRef} style={{ flex: 1 }} onLayout={onModalLayout}>
           <View
             style={{
               flex: 1,
@@ -1188,6 +1201,7 @@ export function DoodlView({ room, state, priv, playerId, isHost, header }: Props
                 </View>
               )
             )}
+          </View>
           </View>
         </SafeAreaView>
       </Modal>

@@ -1,7 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Linking,
   Modal,
   Platform,
@@ -31,6 +30,7 @@ import { getActiveBackendKind, onBackendChanged, type BackendKind } from '../../
 import { getChaosSocket } from '../../lib/socket';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
+import { useKeyboardOffset } from '../../hooks/useKeyboardOffset';
 import {
   getNotificationPermissionState,
   registerPushNotificationsAsync,
@@ -490,18 +490,27 @@ export default function ProfileHubScreen() {
     });
   };
 
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const {
+    containerRef: kbContainerRef,
+    offset: kbOffset,
+    onContainerLayout: onKbLayout,
+    onScroll: onKbScroll,
+  } = useKeyboardOffset({ extraPadding: 14, scrollRef });
+
   const friendsBadge = friends.length + incoming.length;
 
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
+    <View ref={kbContainerRef} style={styles.screen} onLayout={onKbLayout}>
       <ChaosHeader />
 
+      <View style={{ flex: 1, paddingBottom: kbOffset }}>
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        onScroll={onKbScroll}
+        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -1039,15 +1048,18 @@ export default function ProfileHubScreen() {
           </ArcadeCard>
         )}
       </ScrollView>
+      </View>
 
       {/* EDIT PROFILE MODAL */}
       <Modal
         visible={editOpen}
         transparent
+        statusBarTranslucent
+        navigationBarTranslucent
         animationType="fade"
         onRequestClose={() => setEditOpen(false)}
       >
-        <View style={styles.modalBackdrop}>
+        <View style={[styles.modalBackdrop, { paddingBottom: kbOffset }]}>
           <View style={styles.modalCard}>
             <View style={styles.rowBetween}>
               <Text style={styles.cardTitle}>Edit Profile</Text>
@@ -1235,7 +1247,7 @@ export default function ProfileHubScreen() {
           </View>
         </View>
       </Modal>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

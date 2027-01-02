@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import {
   Pressable,
@@ -20,6 +20,7 @@ import { apiFetch } from '../../lib/api';
 import { getChaosSocket } from '../../lib/socket';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
+import { useKeyboardOffset } from '../../hooks/useKeyboardOffset';
 
 interface PublicRoomSummary {
   code: string;
@@ -49,6 +50,13 @@ export default function RoomsTabScreen() {
   const [publicRooms, setPublicRooms] = useState<PublicRoomSummary[]>([]);
   const [roomsError, setRoomsError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const {
+    containerRef: kbContainerRef,
+    offset: kbOffset,
+    onContainerLayout: onKbLayout,
+    onScroll: onKbScroll,
+  } = useKeyboardOffset({ extraPadding: 14, scrollRef });
 
   useEffect(() => {
     if (user) {
@@ -136,10 +144,15 @@ export default function RoomsTabScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <View ref={kbContainerRef} style={styles.screen} onLayout={onKbLayout}>
       <ChaosHeader />
+      <View style={{ flex: 1, paddingBottom: kbOffset }}>
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        onScroll={onKbScroll}
+        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -316,6 +329,7 @@ export default function RoomsTabScreen() {
           })
         )}
       </ScrollView>
+      </View>
     </View>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -18,6 +18,7 @@ import { useChaosStore } from '../../stores/useChaosStore';
 import { warmUpChaosServer } from '../../lib/socket';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
+import { useKeyboardOffset } from '../../hooks/useKeyboardOffset';
 
 export default function HomeScreen() {
   const activeRoom = useChaosStore((s) => s.room);
@@ -27,6 +28,13 @@ export default function HomeScreen() {
     : resumableRoom;
   const [quickCode, setQuickCode] = useState('');
   const [quickError, setQuickError] = useState<string | null>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const {
+    containerRef: kbContainerRef,
+    offset: kbOffset,
+    onContainerLayout: onKbLayout,
+    onScroll: onKbScroll,
+  } = useKeyboardOffset({ extraPadding: 14, scrollRef });
 
   React.useEffect(() => {
     warmUpChaosServer();
@@ -55,10 +63,17 @@ export default function HomeScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <View ref={kbContainerRef} style={styles.screen} onLayout={onKbLayout}>
       <ChaosHeader />
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <View style={{ flex: 1, paddingBottom: kbOffset }}>
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        onScroll={onKbScroll}
+        scrollEventThrottle={16}
+      >
         {/* Active Room Return Banner */}
         {bannerRoom && (
           <Pressable
@@ -347,6 +362,7 @@ export default function HomeScreen() {
           </View>
         </ArcadeCard>
       </ScrollView>
+      </View>
     </View>
   );
 }
