@@ -40,13 +40,20 @@ const SOUND_ASSETS: Record<SoundKey, number> = {
 
 const players: Partial<Record<SoundKey, AudioPlayer>> = {};
 let soundEnabledFlag = true;
+let voiceCallActiveFlag = false;
 
 export function setGlobalSoundEnabled(enabled: boolean): void {
   soundEnabledFlag = enabled;
 }
 
+/** Suppresses expo-audio UI SFX during active Android WebRTC voice calls so AudioFocus is never stolen. */
+export function setVoiceCallAudioActive(active: boolean): void {
+  voiceCallActiveFlag = active;
+}
+
 function playSound(key: SoundKey): void {
   if (!soundEnabledFlag || Platform.OS === 'web') return;
+  if (voiceCallActiveFlag && Platform.OS === 'android') return;
   try {
     let player = players[key];
     if (!player) {

@@ -7,7 +7,7 @@ import { chaosSound } from '@/lib/sound';
 import { useChaosStore } from '@/stores/useChaosStore';
 import { useVoiceStore } from '@/stores/useVoiceStore';
 import { useToastStore } from '@/components/shared/Toast';
-import { CfSfuClient, type SfuTrackRef } from '@/lib/cfSfuClient';
+import { CfSfuClient, tuneOpusSdp, type SfuTrackRef } from '@/lib/cfSfuClient';
 import { getActiveBackendUrl } from '@/lib/backendResolver';
 
 interface VoiceContextValue {
@@ -33,17 +33,69 @@ export function useVoice() {
 
 function tuneVoiceSdp(desc: RTCSessionDescriptionInit): RTCSessionDescriptionInit {
   if (!desc.sdp) return desc;
-  // Enable Opus DTX (silence suppression) and 24kbps voice-optimized bitrate
-  const sdp = desc.sdp.replace(
-    /a=fmtp:111 ([^\r\n]+)/g,
-    (_m, params: string) => {
-      let next = params;
-      if (!next.includes('usedtx=')) next += ';usedtx=1';
-      if (!next.includes('maxaveragebitrate=')) next += ';maxaveragebitrate=24000';
-      return `a=fmtp:111 ${next}`;
+  return { ...desc, sdp: tuneOpusSdp(desc.sdp) };
+}
+
+function downsampleTo16kInt16(input: Float32Array, inputSampleRate: number): Int16Array {
+  if (inputSampleRate <= 16000) {
+    const out = new Int16Array(input.length);
+    for (let i = 0; i < input.length; i++) {
+      const s = Math.max(-1, Math.min(1, input[i] ?? 0));
+      out[i] = s < 0 ? Math.round(s * 0x8000) : Math.round(s * 0x7fff);
     }
-  );
-  return { ...desc, sdp };
+    return out;
+  }
+  const ratio = inputSampleRate / 16000;
+  const outLen = Math.max(1, Math.floor(input.length / ratio));
+  const out = new Int16Array(outLen);
+  let offsetResult = 0;
+  let offsetBuffer = 0;
+  while (offsetResult < outLen) {
+    const nextOffsetBuffer = Math.min(input.length, Math.round((offsetResult + 1) * ratio));
+    let accum = 0;
+    let count = 0;
+    for (let i = offsetBuffer; i < nextOffsetBuffer; i++) {
+      accum += input[i] ?? 0;
+      count++;
+    }
+    const sample = count > 0 ? Math.max(-1, Math.min(1, accum / count)) : 0;
+    out[offsetResult] = sample < 0 ? Math.round(sample * 0x8000) : Math.round(sample * 0x7fff);
+    offsetResult++;
+    offsetBuffer = nextOffsetBuffer;
+  }
+  return out;
+}
+
+function encodeWav16kMono(chunks: Int16Array[]): Blob {
+  let totalSamples = 0;
+  for (const c of chunks) totalSamples += c.length;
+  const dataBytes = totalSamples * 2;
+  const buffer = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(buffer);
+  const writeStr = (off: number, str: string) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataBytes, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM chunk size
+  view.setUint16(20, 1, true); // PCM format
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, 16000, true); // sample rate
+  view.setUint32(28, 32000, true); // byte rate (16000 * 1 * 2)
+  view.setUint16(32, 2, true); // block align
+  view.setUint16(34, 16, true); // bits per sample
+  writeStr(36, 'data');
+  view.setUint32(40, dataBytes, true);
+  let byteOffset = 44;
+  for (const c of chunks) {
+    for (let i = 0; i < c.length; i++) {
+      view.setInt16(byteOffset, c[i] ?? 0, true);
+      byteOffset += 2;
+    }
+  }
+  return new Blob([buffer], { type: 'audio/wav' });
 }
 
 export function VoiceProvider({ children }: { children: React.ReactNode }) {
@@ -276,7 +328,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     analyser.fftSize = 256;
     source.connect(analyser);
 
-    const data = new Uint8Array(analyser.frequencyBinCount);
+    const timeData = new Uint8Array(analyser.fftSize);
     const socket = getChaosSocket();
 
     speakingTimerRef.current = setInterval(() => {
@@ -289,15 +341,21 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
         }
         return;
       }
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
 
-      analyser.getByteFrequencyData(data);
-      let sum = 0;
-      for (let i = 0; i < data.length; i++) sum += data[i];
-      const avg = sum / data.length;
-      const level = Math.min(100, Math.round((avg / 64) * 100));
+      analyser.getByteTimeDomainData(timeData);
+      let sumSq = 0;
+      for (let i = 0; i < timeData.length; i++) {
+        const norm = ((timeData[i] ?? 128) - 128) / 128;
+        sumSq += norm * norm;
+      }
+      const rms = Math.sqrt(sumSq / timeData.length);
+      const level = Math.min(100, Math.round(rms * 420));
       useVoiceStore.getState().setMicLevel(level);
 
-      const speakingNow = avg > 14;
+      const speakingNow = rms > 0.015;
       if (speakingNow) {
         silentFramesRef.current = 0;
         if (!lastSpeakingRef.current) {
@@ -345,6 +403,8 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     return navigator.mediaDevices.getUserMedia({
       audio: {
         ...(selectedInputId ? { deviceId: { exact: selectedInputId } } : {}),
+        channelCount: { ideal: 1 },
+        sampleRate: { ideal: 48000 },
         echoCancellation,
         noiseSuppression,
         autoGainControl,
@@ -501,6 +561,9 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     for (const track of stream.getAudioTracks()) {
       track.enabled = !nextMuted;
     }
+    if (!nextMuted && audioCtxRef.current?.state === 'suspended') {
+      audioCtxRef.current.resume().catch(() => {});
+    }
     useVoiceStore.getState().setMuted(nextMuted);
     getChaosSocket().emit('voice:mute', { isMuted: nextMuted }, (res) => {
       if (res && !res.ok && !nextMuted) {
@@ -639,6 +702,10 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     const onSfuTrack = (ref: SfuTrackRef) => {
       const meId = useChaosStore.getState().playerId;
       if (ref.playerId !== meId) {
+        const prev = knownSfuTracksRef.current.get(ref.playerId);
+        if (prev && (prev.sessionId !== ref.sessionId || prev.trackName !== ref.trackName)) {
+          sfuRef.current?.removePlayer(ref.playerId);
+        }
         knownSfuTracksRef.current.set(ref.playerId, ref);
         if (sfuRef.current) {
           sfuRef.current.subscribeTrack(ref);
@@ -806,11 +873,10 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   }, [cleanupPeer, createPeerConnection, toast]);
 
   // Automatic Live Speech-to-Text Spoiler Detection
-  // Dual engine:
-  //   1) Universal MediaRecorder -> Cloudflare Workers AI Whisper (/api/voice/spoiler-audio)
-  //      Works on ALL browsers (Chrome, Brave, Edge, Firefox, Safari, Android Chrome, iOS Safari)
-  //      with zero WebRTC mic conflict!
-  //   2) Fast-path Web SpeechRecognition where supported for sub-second detection.
+  // Uses direct AudioContext 16kHz mono PCM WAV capture with Voice Activity Detection (VAD):
+  // - Zero MediaRecorder codec/header bugs (valid 16kHz PCM WAV works on ALL browsers + Whisper)
+  // - Zero Web SpeechRecognition mic hijacking (prevents Bluetooth/Android 8kHz narrowband audio!)
+  // - 500ms pre-roll + silence-based utterance flushing so words are never sliced in half
   const voiceStatus = useVoiceStore((s) => s.status);
   const voiceMuted = useVoiceStore((s) => s.isMuted);
   const voiceBanned = useVoiceStore((s) => s.isVoiceBanned);
@@ -822,18 +888,16 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     const gs = s.gameState as { phase?: string } | null;
     return gs?.phase ?? null;
   });
-  const doodlLanguage = useChaosStore(
-    (s) => s.room?.settings?.doodlSettings?.language ?? 'en'
-  );
+  const imposterRole = useChaosStore((s) => s.imposterPrivate?.role ?? null);
 
   const isSpoilerPhaseActive =
     (activeGameId === 'doodl' && activeGamePhase === 'DRAWING') ||
     (activeGameId === 'imposter' &&
+      imposterRole !== 'imposter' &&
       activeGamePhase !== 'FINAL_GUESS_PHASE' &&
       activeGamePhase !== 'RESULTS_PHASE') ||
     (activeGameId === 'hangman' && activeGamePhase === 'playing');
 
-  // Engine 1: Universal MediaRecorder -> Cloudflare Workers AI Whisper
   useEffect(() => {
     const shouldMonitor =
       voiceStatus === 'connected' &&
@@ -842,42 +906,59 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       Boolean(activeRoomCode) &&
       isSpoilerPhaseActive;
 
-    if (
-      !shouldMonitor ||
-      typeof window === 'undefined' ||
-      typeof MediaRecorder === 'undefined' ||
-      !localStreamRef.current
-    ) {
+    if (!shouldMonitor || typeof window === 'undefined' || !localStreamRef.current) {
       return;
     }
 
-    const sourceTracks = localStreamRef.current.getAudioTracks();
-    if (sourceTracks.length === 0) return;
+    const Ctx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
 
-    const clonedTracks = sourceTracks.map((t) => {
-      const c = t.clone();
-      c.enabled = true;
-      return c;
-    });
-    const monitorStream = new MediaStream(clonedTracks);
+    const ctx = audioCtxRef.current ?? new Ctx();
+    const ownsCtx = !audioCtxRef.current;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
 
-    const mimeCandidates = [
-      'audio/webm;codecs=opus',
-      'audio/webm',
-      'audio/mp4',
-      'audio/ogg;codecs=opus',
-    ];
-    const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
+    let source: MediaStreamAudioSourceNode;
+    let processor: ScriptProcessorNode;
+    let silentGain: GainNode;
+    try {
+      source = ctx.createMediaStreamSource(localStreamRef.current);
+      processor = ctx.createScriptProcessor(4096, 1, 1);
+      silentGain = ctx.createGain();
+      silentGain.gain.value = 0;
+      source.connect(processor);
+      processor.connect(silentGain);
+      silentGain.connect(ctx.destination);
+    } catch {
+      if (ownsCtx) ctx.close().catch(() => {});
+      return;
+    }
 
     let stopped = false;
-    let activeRecorder: MediaRecorder | null = null;
-    let stopTimer: ReturnType<typeof setTimeout> | null = null;
-    let speechPoll: ReturnType<typeof setInterval> | null = null;
+    let inFlight = false;
+    const preRollChunks: Int16Array[] = [];
+    let preRollSamples = 0;
+    const PRE_ROLL_MAX_SAMPLES = 8000; // 500ms @ 16kHz
+    const MIN_SPEECH_SAMPLES = 5600; // 350ms @ 16kHz
+    const MAX_CHUNK_SAMPLES = 56000; // 3.5s @ 16kHz
+    const SILENCE_FLUSH_MS = 550;
+    const SPEECH_RMS_THRESHOLD = 0.014;
 
-    const uploadChunk = async (blob: Blob) => {
+    let capturing = false;
+    let captureChunks: Int16Array[] = [];
+    let captureSamples = 0;
+    let lastVoiceAt = 0;
+
+    const uploadWav = async (wavBlob: Blob) => {
       if (stopped || !activeRoomCode || useVoiceStore.getState().isVoiceBanned) return;
       const token = useChaosStore.getState().sessionToken;
       if (!token) return;
+      if (wavBlob.size < 600 || wavBlob.size > 480_000) return;
+      if (inFlight) return;
+      inFlight = true;
       try {
         const base = getActiveBackendUrl().replace(/\/+$/, '');
         await fetch(
@@ -886,204 +967,102 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
             method: 'POST',
             headers: {
               Authorization: `Bearer ${token}`,
-              'Content-Type': blob.type || 'audio/webm',
+              'Content-Type': 'audio/wav',
             },
-            body: blob,
+            body: wavBlob,
           }
         );
       } catch {
-        // Ignore transient network errors; next speaking segment will retry automatically
+        // Ignore transient network errors; next utterance will upload automatically
+      } finally {
+        inFlight = false;
       }
     };
 
-    const runSegment = () => {
-      if (stopped || useVoiceStore.getState().isVoiceBanned || useVoiceStore.getState().isMuted) {
+    const flushCapture = (keepOverlap: boolean) => {
+      if (captureSamples >= MIN_SPEECH_SAMPLES) {
+        const toSend = captureChunks;
+        const wav = encodeWav16kMono(toSend);
+        void uploadWav(wav);
+      }
+      if (keepOverlap && captureChunks.length > 0) {
+        // Retain last ~400ms so a word spanning the 3.5s boundary is still caught
+        const overlap: Int16Array[] = [];
+        let overlapSamples = 0;
+        for (let i = captureChunks.length - 1; i >= 0 && overlapSamples < 6400; i--) {
+          const c = captureChunks[i]!;
+          overlap.unshift(c);
+          overlapSamples += c.length;
+        }
+        captureChunks = overlap;
+        captureSamples = overlapSamples;
+      } else {
+        capturing = false;
+        captureChunks = [];
+        captureSamples = 0;
+      }
+    };
+
+    processor.onaudioprocess = (ev) => {
+      if (stopped || useVoiceStore.getState().isMuted || useVoiceStore.getState().isVoiceBanned) {
+        capturing = false;
+        captureChunks = [];
+        captureSamples = 0;
         return;
       }
-
-      let spokeDuringSegment = false;
-      const chunks: Blob[] = [];
-      let recorder: MediaRecorder;
-      try {
-        recorder = mimeType
-          ? new MediaRecorder(monitorStream, { mimeType, audioBitsPerSecond: 24_000 })
-          : new MediaRecorder(monitorStream);
-      } catch {
-        return;
+      const input = ev.inputBuffer.getChannelData(0);
+      let sumSq = 0;
+      for (let i = 0; i < input.length; i++) {
+        const v = input[i] ?? 0;
+        sumSq += v * v;
       }
-      activeRecorder = recorder;
-
-      if (speechPoll) clearInterval(speechPoll);
-      speechPoll = setInterval(() => {
-        if (lastSpeakingRef.current) spokeDuringSegment = true;
-      }, 150);
-
-      recorder.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-      };
-
-      recorder.onstop = () => {
-        if (speechPoll) {
-          clearInterval(speechPoll);
-          speechPoll = null;
-        }
-        const blob = new Blob(chunks, { type: recorder.mimeType || mimeType || 'audio/webm' });
-        // Only upload segments where the player actually spoke (0 AI neurons spent during silence)
-        const shouldSend =
-          !stopped &&
-          blob.size >= 500 &&
-          blob.size <= 250_000 &&
-          (spokeDuringSegment || lastSpeakingRef.current);
-        if (shouldSend) {
-          void uploadChunk(blob);
-        }
-        if (!stopped && !useVoiceStore.getState().isVoiceBanned && !useVoiceStore.getState().isMuted) {
-          runSegment();
-        }
-      };
-
-      try {
-        recorder.start();
-      } catch {
-        return;
-      }
-
-      stopTimer = setTimeout(() => {
-        if (recorder.state === 'recording') {
-          try {
-            recorder.stop();
-          } catch {
-            // ignore
-          }
-        }
-      }, 2600);
-    };
-
-    runSegment();
-
-    return () => {
-      stopped = true;
-      if (stopTimer) clearTimeout(stopTimer);
-      if (speechPoll) clearInterval(speechPoll);
-      if (activeRecorder && activeRecorder.state === 'recording') {
-        try {
-          activeRecorder.ondataavailable = null;
-          activeRecorder.onstop = null;
-          activeRecorder.stop();
-        } catch {
-          // ignore
-        }
-      }
-      for (const t of clonedTracks) {
-        try {
-          t.stop();
-        } catch {
-          // ignore
-        }
-      }
-    };
-  }, [voiceStatus, voiceMuted, voiceBanned, activeRoomCode, isSpoilerPhaseActive]);
-
-  // Engine 2: Fast-path Web SpeechRecognition (instant sub-second catch on Chrome desktop)
-  useEffect(() => {
-    const shouldMonitor =
-      voiceStatus === 'connected' &&
-      !voiceMuted &&
-      !voiceBanned &&
-      isSpoilerPhaseActive;
-
-    if (!shouldMonitor || typeof window === 'undefined') return;
-
-    type SpeechRecCtor = new () => {
-      continuous: boolean;
-      interimResults: boolean;
-      lang: string;
-      onresult: ((ev: { results: ArrayLike<{ 0?: { transcript?: string } }> }) => void) | null;
-      onerror: ((ev: { error?: string }) => void) | null;
-      onend: (() => void) | null;
-      start: () => void;
-      stop: () => void;
-    };
-    const w = window as unknown as {
-      SpeechRecognition?: SpeechRecCtor;
-      webkitSpeechRecognition?: SpeechRecCtor;
-    };
-    const Rec = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-    if (!Rec) return;
-
-    let stopped = false;
-    let restartTimer: ReturnType<typeof setTimeout> | null = null;
-    let lastSentText = '';
-    let lastSentAt = 0;
-
-    const recognition = new Rec();
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.lang =
-      activeGameId === 'doodl' && doodlLanguage === 'bn-en' ? 'en-IN' : 'en-US';
-
-    recognition.onresult = (ev) => {
-      if (stopped || useVoiceStore.getState().isVoiceBanned) return;
-      const parts: string[] = [];
-      for (let i = Math.max(0, ev.results.length - 3); i < ev.results.length; i++) {
-        const chunk = ev.results[i]?.[0]?.transcript?.trim();
-        if (chunk) parts.push(chunk);
-      }
-      const transcript = parts.join(' ').trim().slice(0, 220);
-      if (!transcript) return;
+      const rms = Math.sqrt(sumSq / input.length);
+      const pcm16k = downsampleTo16kInt16(input, ctx.sampleRate);
       const now = Date.now();
-      if (transcript === lastSentText && now - lastSentAt < 1800) return;
-      if (now - lastSentAt < 450) return;
-      lastSentText = transcript;
-      lastSentAt = now;
-      getChaosSocket().emit('voice:spoiler:check', { transcript });
-    };
+      const hasVoice = rms >= SPEECH_RMS_THRESHOLD || lastSpeakingRef.current;
 
-    recognition.onerror = (ev) => {
-      if (
-        ev.error === 'not-allowed' ||
-        ev.error === 'service-not-allowed' ||
-        ev.error === 'audio-capture' ||
-        ev.error === 'network'
-      ) {
-        stopped = true;
+      if (hasVoice) {
+        lastVoiceAt = now;
+        if (!capturing) {
+          capturing = true;
+          captureChunks = [...preRollChunks];
+          captureSamples = preRollSamples;
+        }
+      }
+
+      if (capturing) {
+        captureChunks.push(pcm16k);
+        captureSamples += pcm16k.length;
+        if (captureSamples >= MAX_CHUNK_SAMPLES) {
+          flushCapture(true);
+        } else if (!hasVoice && now - lastVoiceAt >= SILENCE_FLUSH_MS) {
+          flushCapture(false);
+        }
+      }
+
+      preRollChunks.push(pcm16k);
+      preRollSamples += pcm16k.length;
+      while (preRollSamples > PRE_ROLL_MAX_SAMPLES && preRollChunks.length > 1) {
+        const dropped = preRollChunks.shift();
+        if (dropped) preRollSamples -= dropped.length;
       }
     };
 
-    recognition.onend = () => {
-      if (stopped) return;
-      const st = useVoiceStore.getState();
-      if (st.status !== 'connected' || st.isMuted || st.isVoiceBanned) return;
-      restartTimer = setTimeout(() => {
-        if (stopped) return;
-        try {
-          recognition.start();
-        } catch {
-          // ignore already-started errors
-        }
-      }, 450);
-    };
-
-    try {
-      recognition.start();
-    } catch {
-      // SpeechRecognition may fail if mic is busy; Engine 1 (Workers AI) handles it seamlessly
-    }
-
     return () => {
       stopped = true;
-      if (restartTimer) clearTimeout(restartTimer);
-      recognition.onresult = null;
-      recognition.onerror = null;
-      recognition.onend = null;
+      processor.onaudioprocess = null;
       try {
-        recognition.stop();
+        source.disconnect();
+        processor.disconnect();
+        silentGain.disconnect();
       } catch {
         // ignore
       }
+      if (ownsCtx) {
+        ctx.close().catch(() => {});
+      }
     };
-  }, [voiceStatus, voiceMuted, voiceBanned, isSpoilerPhaseActive, activeGameId, doodlLanguage]);
-
+  }, [voiceStatus, voiceMuted, voiceBanned, activeRoomCode, isSpoilerPhaseActive]);
   // Clean up all voice tracks if user leaves the room / unmounts
   useEffect(() => {
     return () => {

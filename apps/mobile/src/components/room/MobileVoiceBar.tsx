@@ -31,7 +31,7 @@ import { getStoredItem } from '../../lib/storage';
 import { useChaosStore } from '../../stores/useChaosStore';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
-import { chaosSound } from '../../lib/sound';
+import { chaosSound, setVoiceCallAudioActive } from '../../lib/sound';
 import { showArcadeAlert } from '../arcade/ArcadeAlertHost';
 
 interface SfuTrackRef {
@@ -143,7 +143,7 @@ const MOBILE_SPOILER_RECORDING_OPTIONS: RecordingOptions = {
   android: {
     outputFormat: 'mpeg4',
     audioEncoder: 'aac',
-    audioSource: 'voice_communication',
+    audioSource: 'voice_recognition',
   },
   ios: {
     outputFormat: IOSOutputFormat.MPEG4AAC,
@@ -157,6 +157,46 @@ const MOBILE_SPOILER_RECORDING_OPTIONS: RecordingOptions = {
     bitsPerSecond: 32000,
   },
 };
+
+function tuneOpusSdp(sdp: string): string {
+  if (!sdp) return sdp;
+  const match = sdp.match(/a=rtpmap:(\d+)\s+opus\/48000/i);
+  if (!match) return sdp;
+  const pt = match[1];
+  const desired: Record<string, string> = {
+    minptime: '10',
+    useinbandfec: '1',
+    usedtx: '0',
+    maxaveragebitrate: '48000',
+    maxplaybackrate: '48000',
+    'sprop-maxcapturerate': '48000',
+    stereo: '0',
+  };
+  const fmtpRe = new RegExp(`a=fmtp:${pt} ([^\\r\\n]+)`, 'g');
+  if (fmtpRe.test(sdp)) {
+    return sdp.replace(new RegExp(`a=fmtp:${pt} ([^\\r\\n]+)`, 'g'), (_m, params: string) => {
+      const kv = new Map<string, string>();
+      for (const part of params.split(';')) {
+        const trimmed = part.trim();
+        if (!trimmed) continue;
+        const eq = trimmed.indexOf('=');
+        if (eq > 0) kv.set(trimmed.slice(0, eq).trim(), trimmed.slice(eq + 1).trim());
+        else kv.set(trimmed, '');
+      }
+      for (const [k, v] of Object.entries(desired)) kv.set(k, v);
+      return `a=fmtp:${pt} ${Array.from(kv.entries())
+        .map(([k, v]) => (v === '' ? k : `${k}=${v}`))
+        .join(';')}`;
+    });
+  }
+  const paramStr = Object.entries(desired)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(';');
+  return sdp.replace(
+    new RegExp(`(a=rtpmap:${pt}[^\\r\\n]+\\r?\\n)`),
+    `$1a=fmtp:${pt} ${paramStr}\r\n`
+  );
+}
 
 function readLocalFileArrayBuffer(uri: string): Promise<ArrayBuffer> {
   return new Promise((resolve, reject) => {
@@ -352,9 +392,15 @@ async function requestMicPermission(): Promise<{ granted: boolean; permanent: bo
   }
 }
 
-function readAudioLevelFromStats(stats: unknown): number {
-  if (!stats) return 0;
-  let maxLevel = 0;
+interface AudioEnergySample {
+  level: number;
+  totalEnergy: number | null;
+  totalDuration: number | null;
+}
+
+function readAudioLevelFromStats(stats: unknown): AudioEnergySample {
+  const result: AudioEnergySample = { level: 0, totalEnergy: null, totalDuration: null };
+  if (!stats) return result;
 
   const inspectEntry = (entry: unknown) => {
     if (!entry || typeof entry !== 'object') return;
@@ -364,8 +410,14 @@ function readAudioLevelFromStats(stats: unknown): number {
     const kind = rec.kind ?? rec.mediaType;
     if (kind !== undefined && kind !== 'audio') return;
     const level = Number(rec.audioLevel ?? 0);
-    if (Number.isFinite(level) && level > maxLevel) {
-      maxLevel = level;
+    if (Number.isFinite(level) && level > result.level) {
+      result.level = level;
+    }
+    const energy = Number(rec.totalAudioEnergy);
+    const dur = Number(rec.totalSamplesDuration);
+    if (Number.isFinite(energy) && Number.isFinite(dur) && dur > 0) {
+      result.totalEnergy = energy;
+      result.totalDuration = dur;
     }
   };
 
@@ -376,7 +428,7 @@ function readAudioLevelFromStats(stats: unknown): number {
       inspectEntry(v);
     }
   }
-  return maxLevel;
+  return result;
 }
 
 export function MobileVoiceProvider({ children }: { children: React.ReactNode }) {
@@ -389,6 +441,7 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
     const gs = s.gameState as { phase?: string } | null;
     return gs?.phase ?? null;
   });
+  const imposterRole = useChaosStore((s) => s.imposterPrivate?.role ?? null);
   const spoilerRecorder = useAudioRecorder(MOBILE_SPOILER_RECORDING_OPTIONS);
   const spoilerRecorderRef = useRef(spoilerRecorder);
   spoilerRecorderRef.current = spoilerRecorder;
@@ -423,6 +476,8 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
   const speakingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastSpeakingRef = useRef(false);
   const silentTicksRef = useRef(0);
+  const prevEnergyRef = useRef<{ energy: number; duration: number } | null>(null);
+  const sawWebRtcStatsEnergyRef = useRef(false);
   const attemptSeqRef = useRef(0);
   const statusRef = useRef<'idle' | 'connecting' | 'connected'>('idle');
   const isMutedRef = useRef(true);
@@ -461,16 +516,33 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
     []
   );
 
+  const applyRemoteGain = useCallback((useSpeaker: boolean) => {
+    // WebRTC org.webrtc.AudioTrack.setVolume supports 0.0..10.0 (1.0 is often quiet on phone speakers)
+    const gain = Platform.OS === 'android' ? (useSpeaker ? 3.0 : 1.5) : 1.5;
+    for (const item of remoteStreamsRef.current.values()) {
+      const obj = item as {
+        _setVolume?: (v: number) => void;
+        getAudioTracks?: () => NativeAudioTrack[];
+      };
+      if (typeof obj.getAudioTracks === 'function') {
+        for (const t of obj.getAudioTracks()) t._setVolume?.(gain);
+      } else {
+        obj._setVolume?.(gain);
+      }
+    }
+  }, []);
+
   const retainRemoteTrack = useCallback((key: string, ev: NativeTrackEvent) => {
+    const gain = Platform.OS === 'android' ? (speakerOnRef.current ? 3.0 : 1.5) : 1.5;
     if (ev.track) {
       ev.track.enabled = true;
-      ev.track._setVolume?.(1.0);
+      ev.track._setVolume?.(gain);
     }
     if (Array.isArray(ev.streams) && ev.streams.length > 0) {
       for (const s of ev.streams) {
         for (const t of s.getAudioTracks?.() ?? []) {
           t.enabled = true;
-          t._setVolume?.(1.0);
+          t._setVolume?.(gain);
         }
       }
       remoteStreamsRef.current.set(key, ev.streams[0]);
@@ -573,8 +645,23 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
 
       void statsPromise
         .then((stats) => {
-          const level = readAudioLevelFromStats(stats);
-          const speakingNow = level > 0.015;
+          const sample = readAudioLevelFromStats(stats);
+          let effectiveLevel = sample.level;
+          if (sample.totalEnergy !== null && sample.totalDuration !== null) {
+            const prev = prevEnergyRef.current;
+            if (prev && sample.totalDuration > prev.duration && sample.totalEnergy >= prev.energy) {
+              const dt = sample.totalDuration - prev.duration;
+              const de = sample.totalEnergy - prev.energy;
+              const rms = Math.sqrt(Math.max(0, de / dt));
+              if (rms > effectiveLevel) effectiveLevel = rms;
+              if (de > 0) sawWebRtcStatsEnergyRef.current = true;
+            }
+            prevEnergyRef.current = { energy: sample.totalEnergy, duration: sample.totalDuration };
+          }
+          if (sample.level > 0.001) {
+            sawWebRtcStatsEnergyRef.current = true;
+          }
+          const speakingNow = effectiveLevel > 0.01;
           const meId = useChaosStore.getState().playerId;
 
           if (speakingNow) {
@@ -668,6 +755,9 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
       interruptionMode: 'mixWithOthers',
     }).catch(() => {});
 
+    prevEnergyRef.current = null;
+    sawWebRtcStatsEnergyRef.current = false;
+    setVoiceCallAudioActive(false);
     setIsMuted(true);
     setStatus('idle');
   }, [cleanupPeer, stopSpeakingMonitor]);
@@ -773,11 +863,12 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
               new webrtc.RTCSessionDescription(pullRes.sessionDescription)
             );
             if (sessionIdRef.current !== expectedSid || pcRef.current !== expectedPc) return;
-            const answer = await expectedPc.createAnswer();
+            const rawAnswer = await expectedPc.createAnswer();
+            const answer = { type: rawAnswer.type, sdp: tuneOpusSdp(rawAnswer.sdp) };
             if (sessionIdRef.current !== expectedSid || pcRef.current !== expectedPc) return;
             await expectedPc.setLocalDescription(answer);
             if (sessionIdRef.current !== expectedSid || pcRef.current !== expectedPc) return;
-            const ansSdp = expectedPc.localDescription?.sdp || answer.sdp;
+            const ansSdp = tuneOpusSdp(expectedPc.localDescription?.sdp || answer.sdp);
             await postSfu(`/sessions/${expectedSid}/renegotiate`, 'PUT', {
               sessionDescription: { type: 'answer', sdp: ansSdp },
             });
@@ -889,11 +980,12 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
         if (attemptSeqRef.current !== attemptId) return;
         if (!meId || peer.playerId === meId) continue;
         const pc = createP2pPeerConnection(webrtc, peer.playerId);
-        const offer = await pc.createOffer();
+        const rawOffer = await pc.createOffer();
+        const offer = { type: rawOffer.type, sdp: tuneOpusSdp(rawOffer.sdp) };
         await pc.setLocalDescription(offer);
         const localDesc = {
           type: 'offer' as const,
-          sdp: pc.localDescription?.sdp || offer.sdp,
+          sdp: tuneOpusSdp(pc.localDescription?.sdp || offer.sdp),
         };
         socket.emit('voice:offer', {
           targetPlayerId: peer.playerId,
@@ -944,12 +1036,23 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
     setTransport('none');
 
     try {
+      setVoiceCallAudioActive(true);
       await applyVoiceAudioMode(speakerOnRef.current);
       const stream = await webrtc.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
+          googEchoCancellation: true,
+          googEchoCancellation2: true,
+          googDAEchoCancellation: true,
+          googAutoGainControl: true,
+          googAutoGainControl2: true,
+          googNoiseSuppression: true,
+          googNoiseSuppression2: true,
+          googHighpassFilter: true,
+          googTypingNoiseDetection: true,
+          googAudioMirroring: false,
         },
         video: false,
       });
@@ -1031,10 +1134,11 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
               streamIds: stream.id ? [stream.id] : [],
             });
 
-            const offer = await pc.createOffer();
+            const rawOffer = await pc.createOffer();
+            const offer = { type: rawOffer.type, sdp: tuneOpusSdp(rawOffer.sdp) };
             await pc.setLocalDescription(offer);
             await waitForIceGathering(pc, 1200);
-            const localSdp = pc.localDescription?.sdp || offer.sdp;
+            const localSdp = tuneOpusSdp(pc.localDescription?.sdp || offer.sdp);
             const mid =
               trans.mid ??
               pc.getTransceivers?.().find((t) => t.sender?.track?.id === audioTrack.id)?.mid ??
@@ -1257,8 +1361,9 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
     const nextSpeaker = !speakerOn;
     setSpeakerOn(nextSpeaker);
     triggerHaptic('light', false);
+    applyRemoteGain(nextSpeaker);
     void applyVoiceAudioMode(nextSpeaker);
-  }, [speakerOn]);
+  }, [applyRemoteGain, speakerOn]);
 
   useEffect(() => {
     const socket = getChaosSocket();
@@ -1317,11 +1422,12 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
           void (async () => {
             try {
               const pc = createP2pPeerConnection(webrtc, p.playerId);
-              const offer = await pc.createOffer();
+              const rawOffer = await pc.createOffer();
+              const offer = { type: rawOffer.type, sdp: tuneOpusSdp(rawOffer.sdp) };
               await pc.setLocalDescription(offer);
               getChaosSocket().emit('voice:offer', {
                 targetPlayerId: p.playerId,
-                sdp: { type: 'offer', sdp: pc.localDescription?.sdp || offer.sdp },
+                sdp: { type: 'offer', sdp: tuneOpusSdp(pc.localDescription?.sdp || offer.sdp) },
               });
             } catch {
               cleanupPeer(p.playerId);
@@ -1361,6 +1467,10 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
     };
     const onSfuTrack = (ref: SfuTrackRef) => {
       if (ref.playerId === playerId) return;
+      const prev = knownSfuTracksRef.current.get(ref.playerId);
+      if (prev && (prev.sessionId !== ref.sessionId || prev.trackName !== ref.trackName)) {
+        deleteSubscribedForPlayer(ref.playerId);
+      }
       knownSfuTracksRef.current.set(ref.playerId, ref);
       const webrtc = loadWebRtc();
       if (webrtc && sessionIdRef.current) subscribeTrack(webrtc, ref);
@@ -1397,11 +1507,12 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
           new webrtc.RTCSessionDescription(sdp as { type: string; sdp: string })
         );
         await flushPendingIce(webrtc, fromPlayerId, pc);
-        const answer = await pc.createAnswer();
+        const rawAnswer = await pc.createAnswer();
+        const answer = { type: rawAnswer.type, sdp: tuneOpusSdp(rawAnswer.sdp) };
         await pc.setLocalDescription(answer);
         getChaosSocket().emit('voice:answer', {
           targetPlayerId: fromPlayerId,
-          sdp: { type: 'answer', sdp: pc.localDescription?.sdp || answer.sdp },
+          sdp: { type: 'answer', sdp: tuneOpusSdp(pc.localDescription?.sdp || answer.sdp) },
         });
       } catch {
         cleanupPeer(fromPlayerId);
@@ -1525,10 +1636,15 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
     subscribeTrack,
   ]);
 
-  // Automatic Mobile Voice Spoiler Detection (expo-audio -> Cloudflare Workers AI Whisper)
+  // Automatic Mobile Voice Spoiler Detection (speech-gated expo-audio -> Cloudflare Workers AI)
+  // - Uses Android VOICE_RECOGNITION source (avoids fighting WebRTC's VOICE_COMMUNICATION pipeline)
+  // - Only activates on speech (or sparse probe if stats unavailable) so listening stays crystal clear
+  // - Cleanly resets AudioRecorder state to prevent AudioRecorderAlreadyPreparedException
+  // - Self-disables for the session if the OEM Android HAL blocks concurrent capture or outputs silence
   const isMobileSpoilerPhaseActive =
     (activeGameId === 'doodl' && activeGamePhase === 'DRAWING') ||
     (activeGameId === 'imposter' &&
+      imposterRole !== 'imposter' &&
       activeGamePhase !== 'FINAL_GUESS_PHASE' &&
       activeGamePhase !== 'RESULTS_PHASE') ||
     (activeGameId === 'hangman' && activeGamePhase === 'playing');
@@ -1545,12 +1661,23 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
 
     let cancelled = false;
     let consecutiveFailures = 0;
-    let silentFallbackCycle = 0;
+    let consecutiveHalSilences = 0;
+    let fallbackProbeCounter = 0;
 
-    const sleepAndMonitorSpeech = (
-      ms: number,
-      onTick?: () => void
-    ) =>
+    const resetRecorderIfNeeded = async () => {
+      const rec = spoilerRecorderRef.current;
+      if (!rec) return;
+      try {
+        const st = rec.getStatus();
+        if (rec.isRecording || st?.isRecording || st?.canRecord) {
+          await rec.stop();
+        }
+      } catch {
+        // ignore cleanup errors
+      }
+    };
+
+    const sleepInterruptible = (ms: number, onTick?: () => void) =>
       new Promise<void>((resolve) => {
         const startedAt = Date.now();
         const tick = () => {
@@ -1565,59 +1692,94 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
             resolve();
             return;
           }
-          setTimeout(tick, 200);
+          setTimeout(tick, 180);
         };
-        setTimeout(tick, Math.min(200, ms));
+        setTimeout(tick, Math.min(180, ms));
       });
 
+    const waitForSpeechTrigger = async (): Promise<boolean> => {
+      const started = Date.now();
+      while (
+        !cancelled &&
+        !isMutedRef.current &&
+        !isVoiceBannedRef.current &&
+        statusRef.current === 'connected'
+      ) {
+        if (lastSpeakingRef.current) return true;
+        // If this device's WebRTC getStats() does not expose audioLevel/totalAudioEnergy,
+        // wait 2.2s before running a probe clip rather than hammering the mic constantly
+        if (!sawWebRtcStatsEnergyRef.current && Date.now() - started >= 2200) {
+          return true;
+        }
+        await sleepInterruptible(220);
+      }
+      return false;
+    };
+
     const loop = async () => {
-      // Brief settle delay after unmute/round start so WebRTC audio path stabilizes first
-      await sleepAndMonitorSpeech(500);
+      // Settle delay so WebRTC audio pipeline stabilizes completely before any secondary capture
+      await sleepInterruptible(900);
       while (
         !cancelled &&
         !isMutedRef.current &&
         !isVoiceBannedRef.current &&
         statusRef.current === 'connected' &&
-        consecutiveFailures < 3
+        consecutiveFailures < 2 &&
+        consecutiveHalSilences < 2
       ) {
+        const triggered = await waitForSpeechTrigger();
+        if (!triggered || cancelled) break;
+
         const rec = spoilerRecorderRef.current;
         try {
-          await rec.prepareToRecordAsync();
+          await resetRecorderIfNeeded();
           if (cancelled || isMutedRef.current || isVoiceBannedRef.current) break;
-          let spokeInClip = false;
+          await rec.prepareToRecordAsync();
+          if (cancelled || isMutedRef.current || isVoiceBannedRef.current) {
+            await resetRecorderIfNeeded();
+            break;
+          }
+
+          let maxMetering = -160;
           let sawMetering = false;
+          let webrtcSpoke = lastSpeakingRef.current;
           rec.record();
-          await sleepAndMonitorSpeech(2600, () => {
-            if (lastSpeakingRef.current) {
-              spokeInClip = true;
-            }
+          await sleepInterruptible(2800, () => {
+            if (lastSpeakingRef.current) webrtcSpoke = true;
             try {
               const st = rec.getStatus();
               if (typeof st?.metering === 'number' && Number.isFinite(st.metering)) {
                 sawMetering = true;
-                if (st.metering > -42) {
-                  spokeInClip = true;
-                }
+                if (st.metering > maxMetering) maxMetering = st.metering;
               }
             } catch {
-              // ignore metering read errors
+              // ignore metering errors
             }
           });
           await rec.stop();
           const uri = rec.uri;
           consecutiveFailures = 0;
-          silentFallbackCycle += 1;
-          // Only upload if speech was detected (or sparse fallback if device reports neither metering nor stats)
-          const shouldUpload =
-            spokeInClip ||
-            lastSpeakingRef.current ||
-            (!sawMetering && silentFallbackCycle % 3 === 1);
-          if (shouldUpload && uri && !cancelled && !isVoiceBannedRef.current && roomCode) {
+
+          // If Android OEM HAL silently zeroes out concurrent capture while WebRTC confirms speech,
+          // stop touching AudioRecorder so voice clarity is never compromised
+          if (sawMetering && maxMetering <= -120 && webrtcSpoke) {
+            consecutiveHalSilences += 1;
+            await sleepInterruptible(1200);
+            continue;
+          }
+          consecutiveHalSilences = 0;
+
+          fallbackProbeCounter += 1;
+          const hasAudibleSignal = sawMetering
+            ? maxMetering > -48
+            : webrtcSpoke || fallbackProbeCounter % 2 === 1;
+
+          if (hasAudibleSignal && uri && !cancelled && !isVoiceBannedRef.current && roomCode) {
             const token = useChaosStore.getState().sessionToken;
             if (token) {
               try {
                 const bytes = await readLocalFileArrayBuffer(uri);
-                if (bytes.byteLength >= 400 && bytes.byteLength <= 250_000) {
+                if (bytes.byteLength >= 400 && bytes.byteLength <= 480_000) {
                   const base = getActiveBackendUrl().replace(/\/+$/, '');
                   await fetch(
                     `${base}/api/voice/spoiler-audio?room=${encodeURIComponent(roomCode)}`,
@@ -1632,21 +1794,15 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
                   );
                 }
               } catch {
-                // Ignore transient upload error; next slice will retry
+                // Ignore transient upload error
               }
             }
           }
-          await sleepAndMonitorSpeech(350);
+          await sleepInterruptible(400);
         } catch {
           consecutiveFailures += 1;
-          try {
-            if (rec.isRecording) await rec.stop();
-          } catch {
-            // ignore
-          }
-          // Restore speaker routing if OEM audio HAL touched it
-          void applyVoiceAudioMode(speakerOnRef.current);
-          await sleepAndMonitorSpeech(2500);
+          await resetRecorderIfNeeded();
+          await sleepInterruptible(2500);
         }
       }
     };
@@ -1655,13 +1811,9 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
 
     return () => {
       cancelled = true;
-      const rec = spoilerRecorderRef.current;
-      if (rec?.isRecording) {
-        void rec.stop().catch(() => {});
-      }
+      void resetRecorderIfNeeded();
     };
   }, [status, isMuted, isVoiceBanned, roomCode, isMobileSpoilerPhaseActive]);
-
   useEffect(() => {
     return () => {
       attemptSeqRef.current += 1;

@@ -29,6 +29,46 @@ interface CfTracksResponse {
   errorDescription?: string;
 }
 
+export function tuneOpusSdp(sdp: string): string {
+  if (!sdp) return sdp;
+  const match = sdp.match(/a=rtpmap:(\d+)\s+opus\/48000/i);
+  if (!match) return sdp;
+  const pt = match[1];
+  const desired: Record<string, string> = {
+    minptime: '10',
+    useinbandfec: '1',
+    usedtx: '0',
+    maxaveragebitrate: '48000',
+    maxplaybackrate: '48000',
+    'sprop-maxcapturerate': '48000',
+    stereo: '0',
+  };
+  const fmtpRe = new RegExp(`a=fmtp:${pt} ([^\\r\\n]+)`, 'g');
+  if (fmtpRe.test(sdp)) {
+    return sdp.replace(new RegExp(`a=fmtp:${pt} ([^\\r\\n]+)`, 'g'), (_m, params: string) => {
+      const kv = new Map<string, string>();
+      for (const part of params.split(';')) {
+        const trimmed = part.trim();
+        if (!trimmed) continue;
+        const eq = trimmed.indexOf('=');
+        if (eq > 0) kv.set(trimmed.slice(0, eq).trim(), trimmed.slice(eq + 1).trim());
+        else kv.set(trimmed, '');
+      }
+      for (const [k, v] of Object.entries(desired)) kv.set(k, v);
+      return `a=fmtp:${pt} ${Array.from(kv.entries())
+        .map(([k, v]) => (v === '' ? k : `${k}=${v}`))
+        .join(';')}`;
+    });
+  }
+  const paramStr = Object.entries(desired)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(';');
+  return sdp.replace(
+    new RegExp(`(a=rtpmap:${pt}[^\\r\\n]+\\r?\\n)`),
+    `$1a=fmtp:${pt} ${paramStr}\r\n`
+  );
+}
+
 const RETRY_DELAYS_MS = [600, 1500, 3000, 5000] as const;
 
 function waitForIceGathering(pc: RTCPeerConnection, timeoutMs = 1200): Promise<void> {
@@ -202,10 +242,11 @@ export class CfSfuClient {
     });
     this.localTransceiver = transceiver;
 
-    const offer = await this.pc.createOffer();
+    const rawOffer = await this.pc.createOffer();
+    const offer = rawOffer.sdp ? { ...rawOffer, sdp: tuneOpusSdp(rawOffer.sdp) } : rawOffer;
     await this.pc.setLocalDescription(offer);
     await waitForIceGathering(this.pc, 1200);
-    const localSdp = this.pc.localDescription?.sdp || offer.sdp;
+    const localSdp = tuneOpusSdp(this.pc.localDescription?.sdp || offer.sdp || '');
 
     const pubRes = await this.postJson<CfTracksResponse>(
       `/sessions/${this.sessionId}/tracks/new`,

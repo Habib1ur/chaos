@@ -83,12 +83,39 @@ export class HangmanEngine implements GameEngine<HangmanState> {
       .replace(/[^a-z0-9\s]/g, ' ')
       .replace(/\s+/g, ' ');
     const target = this.secretWord.toLowerCase();
-    const re = new RegExp(`(?:^|\\s)${target}(?:s|es)?(?:$|\\s)`, 'i');
+    const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`(?:^|\\s)${escaped}(?:s|es)?(?:$|\\s)`, 'i');
     if (re.test(clean)) {
       return {
         spoiled: true,
         reason: 'Said the secret Hangman word out loud in voice!',
       };
+    }
+    // Catch 1-letter speech-to-text slips on words >= 5 characters
+    if (target.length >= 5) {
+      for (const tok of clean.split(' ').filter(Boolean)) {
+        const w = tok.endsWith('s') && tok.length > 4 ? tok.slice(0, -1) : tok;
+        if (Math.abs(w.length - target.length) <= 1) {
+          let diffs = 0;
+          if (w.length === target.length) {
+            for (let i = 0; i < w.length; i++) if (w[i] !== target[i]) diffs++;
+          } else {
+            const [shorter, longer] = w.length < target.length ? [w, target] : [target, w];
+            let i = 0;
+            let j = 0;
+            while (i < shorter.length && j < longer.length) {
+              if (shorter[i] === longer[j]) { i++; j++; } else { diffs++; j++; }
+            }
+            diffs += longer.length - j + (shorter.length - i);
+          }
+          if (diffs <= 1) {
+            return {
+              spoiled: true,
+              reason: 'Said the secret Hangman word out loud in voice!',
+            };
+          }
+        }
+      }
     }
     return { spoiled: false };
   }

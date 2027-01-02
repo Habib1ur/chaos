@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { DurableObject } from 'cloudflare:workers';
 import {
   GAME_CATALOG,
@@ -612,7 +613,7 @@ export class RoomDurableObject extends DurableObject<Env> {
     }
 
     const buf = await req.arrayBuffer();
-    if (buf.byteLength < 300 || buf.byteLength > 262_144) {
+    if (buf.byteLength < 300 || buf.byteLength > 524_288) {
       return jsonRes({ ok: true, skipped: true });
     }
 
@@ -634,19 +635,30 @@ export class RoomDurableObject extends DurableObject<Env> {
       return jsonRes({ ok: true, spoiled: false, skipped: true, reason: 'quota-check-failed' });
     }
 
-    const audioBytes = Array.from(new Uint8Array(buf));
+    const bytes = new Uint8Array(buf);
     let transcript = '';
+    let modelUsed = 'whisper-large-v3-turbo';
     try {
-      const aiRes = await this.env.AI.run('@cf/openai/whisper', {
-        audio: audioBytes,
+      const base64Audio = Buffer.from(bytes).toString('base64');
+      const aiRes = await this.env.AI.run('@cf/openai/whisper-large-v3-turbo', {
+        audio: base64Audio,
+        vad_filter: true,
       });
       transcript = typeof aiRes?.text === 'string' ? aiRes.text.trim().slice(0, 240) : '';
     } catch {
-      return jsonRes({ ok: false, error: 'Transcription failed.' }, 502);
+      modelUsed = 'whisper';
+      try {
+        const aiRes = await this.env.AI.run('@cf/openai/whisper', {
+          audio: Array.from(bytes),
+        });
+        transcript = typeof aiRes?.text === 'string' ? aiRes.text.trim().slice(0, 240) : '';
+      } catch {
+        return jsonRes({ ok: false, error: 'Transcription failed.' }, 502);
+      }
     }
 
     if (!transcript || this.voiceBans.has(playerId)) {
-      return jsonRes({ ok: true, spoiled: false, transcript });
+      return jsonRes({ ok: true, spoiled: false, transcript, model: modelUsed });
     }
 
     const check = spoilerEngine.checkVoiceSpoiler(playerId, transcript);
@@ -656,10 +668,10 @@ export class RoomDurableObject extends DurableObject<Env> {
         check.reason || 'Said the secret answer out loud in voice!',
         'auto'
       );
-      return jsonRes({ ok: true, spoiled: true, transcript });
+      return jsonRes({ ok: true, spoiled: true, transcript, model: modelUsed });
     }
 
-    return jsonRes({ ok: true, spoiled: false, transcript });
+    return jsonRes({ ok: true, spoiled: false, transcript, model: modelUsed });
   }
 
   async fetch(req: Request): Promise<Response> {
