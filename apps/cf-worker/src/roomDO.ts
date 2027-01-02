@@ -85,6 +85,8 @@ export class RoomDurableObject extends DurableObject<Env> {
   private readonly voiceParticipants = new Map<string, VoiceParticipant>(); // playerId -> VoiceParticipant
   private readonly voiceBans = new Map<string, { reason: string; count: number; bannedAt: number }>();
   private readonly voiceSpoilerCounts = new Map<string, number>();
+  private readonly lastSelfAudioAt = new Map<string, number>();
+  private readonly lastTranscribedAt = new Map<string, number>();
   private readonly sfuTracks = new Map<string, { sessionId: string; trackName: string }>(); // playerId -> published SFU audio track
   private readonly rateHits = new Map<string, number[]>();
   private lastActivityAt = 0;
@@ -604,13 +606,40 @@ export class RoomDurableObject extends DurableObject<Env> {
       return jsonRes({ ok: false, error: 'Invalid room token.' }, 401);
     }
 
-    const playerId = payload.playerId;
+    const callerId = payload.playerId;
+    const reqUrl = new URL(req.url);
+    const requestedTarget = (reqUrl.searchParams.get('targetPlayerId') || '').trim();
+    const isPeerAssisted = Boolean(requestedTarget && requestedTarget !== callerId);
+    const playerId = isPeerAssisted ? requestedTarget : callerId;
+    const now = Date.now();
+
+    if (isPeerAssisted) {
+      const targetPlayer = this.room.players.find((p) => p.id === playerId && !p.isBot);
+      const targetVoice = this.voiceParticipants.get(playerId);
+      if (!targetPlayer || !targetVoice || targetVoice.isMuted || targetVoice.isVoiceBanned) {
+        return jsonRes({ ok: true, skipped: true, reason: 'target-not-speaking' });
+      }
+      // If the target device already sends its own audio clips, skip duplicate remote uploads
+      const lastSelf = this.lastSelfAudioAt.get(playerId) ?? 0;
+      if (now - lastSelf < 8000) {
+        return jsonRes({ ok: true, skipped: true, reason: 'target-self-monitored' });
+      }
+      // Deduplicate across multiple web listeners in the same room
+      const lastTx = this.lastTranscribedAt.get(playerId) ?? 0;
+      if (now - lastTx < 2200) {
+        return jsonRes({ ok: true, skipped: true, reason: 'deduped' });
+      }
+    } else {
+      this.lastSelfAudioAt.set(callerId, now);
+    }
+
     if (this.voiceBans.has(playerId)) {
       return jsonRes({ ok: true, spoiled: false, banned: true });
     }
     if (!this.allowRate(`voice-audio:${playerId}`, 18, 30_000)) {
       return jsonRes({ ok: true, spoiled: false, rateLimited: true });
     }
+    this.lastTranscribedAt.set(playerId, now);
 
     const buf = await req.arrayBuffer();
     if (buf.byteLength < 300 || buf.byteLength > 524_288) {

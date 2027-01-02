@@ -354,8 +354,10 @@ export default {
           cors
         );
       }
+      const targetPlayerId = (url.searchParams.get('targetPlayerId') || '').trim();
+      const targetQs = targetPlayerId ? `?targetPlayerId=${encodeURIComponent(targetPlayerId)}` : '';
       const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
-      const fwd = new Request('https://internal/internal/voice/spoiler-audio', {
+      const fwd = new Request(`https://internal/internal/voice/spoiler-audio${targetQs}`, {
         method: 'POST',
         headers: {
           Authorization: req.headers.get('Authorization') || '',

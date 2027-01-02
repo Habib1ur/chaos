@@ -37,8 +37,8 @@ export function tuneOpusSdp(sdp: string): string {
   const desired: Record<string, string> = {
     minptime: '10',
     useinbandfec: '1',
-    usedtx: '0',
-    maxaveragebitrate: '48000',
+    usedtx: '1',
+    maxaveragebitrate: '32000',
     maxplaybackrate: '48000',
     'sprop-maxcapturerate': '48000',
     stereo: '0',

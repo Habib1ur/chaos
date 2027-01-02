@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useRef } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { IceServerConfig, VoiceParticipant, VoiceSpoilerAlertPayload } from '@chaos/shared';
 import { getChaosSocket } from '@/lib/socket';
 import { chaosSound } from '@/lib/sound';
@@ -108,6 +108,8 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   const knownSfuTracksRef = useRef<Map<string, SfuTrackRef>>(new Map());
   const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const remoteAudioRef = useRef<Map<string, HTMLAudioElement>>(new Map());
+  const remoteStreamsRef = useRef<Map<string, MediaStream>>(new Map());
+  const [remoteStreamsRev, setRemoteStreamsRev] = useState(0);
   const iceServersRef = useRef<IceServerConfig[]>([]);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const speakingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -132,6 +134,9 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       audio.srcObject = null;
       audio.remove();
       remoteAudioRef.current.delete(peerId);
+    }
+    if (remoteStreamsRef.current.delete(peerId)) {
+      setRemoteStreamsRev((v) => v + 1);
     }
   }, []);
 
@@ -172,6 +177,10 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       audio.remove();
     }
     remoteAudioRef.current.clear();
+    if (remoteStreamsRef.current.size > 0) {
+      remoteStreamsRef.current.clear();
+      setRemoteStreamsRev((v) => v + 1);
+    }
     lastSpeakingRef.current = false;
   }, [cleanupPeer]);
 
@@ -185,6 +194,8 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       remoteAudioRef.current.set(targetPlayerId, audio);
     }
     audio.srcObject = stream;
+    remoteStreamsRef.current.set(targetPlayerId, stream);
+    setRemoteStreamsRev((v) => v + 1);
     for (const track of stream.getAudioTracks()) {
       track.onunmute = () => {
         audio?.play().catch(() => { });
@@ -722,6 +733,9 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
         audio.remove();
         remoteAudioRef.current.delete(leftId);
       }
+      if (remoteStreamsRef.current.delete(leftId)) {
+        setRemoteStreamsRev((v) => v + 1);
+      }
     };
 
     const onParticipantUpdated = (p: VoiceParticipant) => {
@@ -1063,6 +1077,193 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       }
     };
   }, [voiceStatus, voiceMuted, voiceBanned, activeRoomCode, isSpoilerPhaseActive]);
+  // Peer-assisted remote stream spoiler monitoring (catches mobile players whose Android OS blocks
+  // concurrent local MediaRecorder alongside WebRTC; server deduplicates across listeners and skips self-monitored peers)
+  const isRemoteSpoilerGameActive =
+    (activeGameId === 'doodl' && activeGamePhase === 'DRAWING') ||
+    (activeGameId === 'imposter' &&
+      activeGamePhase !== 'FINAL_GUESS_PHASE' &&
+      activeGamePhase !== 'RESULTS_PHASE') ||
+    (activeGameId === 'hangman' && activeGamePhase === 'playing');
+
+  useEffect(() => {
+    if (
+      voiceStatus !== 'connected' ||
+      !activeRoomCode ||
+      !isRemoteSpoilerGameActive ||
+      typeof window === 'undefined'
+    ) {
+      return;
+    }
+
+    const entries = Array.from(remoteStreamsRef.current.entries());
+    if (entries.length === 0) return;
+
+    const Ctx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+
+    const ctx = audioCtxRef.current ?? new Ctx();
+    const ownsCtx = !audioCtxRef.current;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+
+    let stopped = false;
+    const cleanups: Array<() => void> = [];
+
+    for (const [remotePlayerId, stream] of entries) {
+      let source: MediaStreamAudioSourceNode;
+      let processor: ScriptProcessorNode;
+      let silentGain: GainNode;
+      try {
+        source = ctx.createMediaStreamSource(stream);
+        processor = ctx.createScriptProcessor(4096, 1, 1);
+        silentGain = ctx.createGain();
+        silentGain.gain.value = 0;
+        source.connect(processor);
+        processor.connect(silentGain);
+        silentGain.connect(ctx.destination);
+      } catch {
+        continue;
+      }
+
+      let inFlight = false;
+      const preRollChunks: Int16Array[] = [];
+      let preRollSamples = 0;
+      const PRE_ROLL_MAX_SAMPLES = 8000;
+      const MIN_SPEECH_SAMPLES = 5600;
+      const MAX_CHUNK_SAMPLES = 56000;
+      const SILENCE_FLUSH_MS = 550;
+      const REMOTE_RMS_THRESHOLD = 0.016;
+
+      let capturing = false;
+      let captureChunks: Int16Array[] = [];
+      let captureSamples = 0;
+      let lastVoiceAt = 0;
+
+      const uploadRemoteWav = async (wavBlob: Blob) => {
+        if (stopped || !activeRoomCode) return;
+        const vp = useVoiceStore
+          .getState()
+          .participants.find((p) => p.playerId === remotePlayerId);
+        if (!vp || vp.isMuted || vp.isVoiceBanned) return;
+        const token = useChaosStore.getState().sessionToken;
+        if (!token || wavBlob.size < 600 || wavBlob.size > 480_000) return;
+        if (inFlight) return;
+        inFlight = true;
+        try {
+          const base = getActiveBackendUrl().replace(/\/+$/, '');
+          await fetch(
+            `${base}/api/voice/spoiler-audio?room=${encodeURIComponent(activeRoomCode)}&targetPlayerId=${encodeURIComponent(remotePlayerId)}`,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'audio/wav',
+              },
+              body: wavBlob,
+            }
+          );
+        } catch {
+          // ignore transient upload errors
+        } finally {
+          inFlight = false;
+        }
+      };
+
+      const flushRemote = (keepOverlap: boolean) => {
+        if (captureSamples >= MIN_SPEECH_SAMPLES) {
+          const wav = encodeWav16kMono(captureChunks);
+          void uploadRemoteWav(wav);
+        }
+        if (keepOverlap && captureChunks.length > 0) {
+          const overlap: Int16Array[] = [];
+          let overlapSamples = 0;
+          for (let i = captureChunks.length - 1; i >= 0 && overlapSamples < 6400; i--) {
+            const c = captureChunks[i]!;
+            overlap.unshift(c);
+            overlapSamples += c.length;
+          }
+          captureChunks = overlap;
+          captureSamples = overlapSamples;
+        } else {
+          capturing = false;
+          captureChunks = [];
+          captureSamples = 0;
+        }
+      };
+
+      processor.onaudioprocess = (ev) => {
+        if (stopped) return;
+        const vp = useVoiceStore
+          .getState()
+          .participants.find((p) => p.playerId === remotePlayerId);
+        if (!vp || vp.isMuted || vp.isVoiceBanned) {
+          capturing = false;
+          captureChunks = [];
+          captureSamples = 0;
+          return;
+        }
+        const input = ev.inputBuffer.getChannelData(0);
+        let sumSq = 0;
+        for (let i = 0; i < input.length; i++) {
+          const v = input[i] ?? 0;
+          sumSq += v * v;
+        }
+        const rms = Math.sqrt(sumSq / input.length);
+        const pcm16k = downsampleTo16kInt16(input, ctx.sampleRate);
+        const now = Date.now();
+        const hasVoice = rms >= REMOTE_RMS_THRESHOLD;
+
+        if (hasVoice) {
+          lastVoiceAt = now;
+          if (!capturing) {
+            capturing = true;
+            captureChunks = [...preRollChunks];
+            captureSamples = preRollSamples;
+          }
+        }
+
+        if (capturing) {
+          captureChunks.push(pcm16k);
+          captureSamples += pcm16k.length;
+          if (captureSamples >= MAX_CHUNK_SAMPLES) {
+            flushRemote(true);
+          } else if (!hasVoice && now - lastVoiceAt >= SILENCE_FLUSH_MS) {
+            flushRemote(false);
+          }
+        }
+
+        preRollChunks.push(pcm16k);
+        preRollSamples += pcm16k.length;
+        while (preRollSamples > PRE_ROLL_MAX_SAMPLES && preRollChunks.length > 1) {
+          const dropped = preRollChunks.shift();
+          if (dropped) preRollSamples -= dropped.length;
+        }
+      };
+
+      cleanups.push(() => {
+        processor.onaudioprocess = null;
+        try {
+          source.disconnect();
+          processor.disconnect();
+          silentGain.disconnect();
+        } catch {
+          // ignore
+        }
+      });
+    }
+
+    return () => {
+      stopped = true;
+      for (const fn of cleanups) fn();
+      if (ownsCtx) {
+        ctx.close().catch(() => {});
+      }
+    };
+  }, [voiceStatus, activeRoomCode, isRemoteSpoilerGameActive, remoteStreamsRev]);
   // Clean up all voice tracks if user leaves the room / unmounts
   useEffect(() => {
     return () => {

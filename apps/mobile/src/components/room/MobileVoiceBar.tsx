@@ -166,8 +166,8 @@ function tuneOpusSdp(sdp: string): string {
   const desired: Record<string, string> = {
     minptime: '10',
     useinbandfec: '1',
-    usedtx: '0',
-    maxaveragebitrate: '48000',
+    usedtx: '1',
+    maxaveragebitrate: '32000',
     maxplaybackrate: '48000',
     'sprop-maxcapturerate': '48000',
     stereo: '0',
@@ -518,7 +518,8 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
 
   const applyRemoteGain = useCallback((useSpeaker: boolean) => {
     // WebRTC org.webrtc.AudioTrack.setVolume supports 0.0..10.0 (1.0 is often quiet on phone speakers)
-    const gain = Platform.OS === 'android' ? (useSpeaker ? 3.0 : 1.5) : 1.5;
+    const gain = 1.0;
+    void useSpeaker;
     for (const item of remoteStreamsRef.current.values()) {
       const obj = item as {
         _setVolume?: (v: number) => void;
@@ -533,7 +534,7 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
   }, []);
 
   const retainRemoteTrack = useCallback((key: string, ev: NativeTrackEvent) => {
-    const gain = Platform.OS === 'android' ? (speakerOnRef.current ? 3.0 : 1.5) : 1.5;
+    const gain = 1.0;
     if (ev.track) {
       ev.track.enabled = true;
       ev.track._setVolume?.(gain);
@@ -1042,12 +1043,12 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
-          autoGainControl: true,
+          autoGainControl: false,
           googEchoCancellation: true,
           googEchoCancellation2: true,
           googDAEchoCancellation: true,
-          googAutoGainControl: true,
-          googAutoGainControl2: true,
+          googAutoGainControl: false,
+          googAutoGainControl2: false,
           googNoiseSuppression: true,
           googNoiseSuppression2: true,
           googHighpassFilter: true,
@@ -1657,7 +1658,9 @@ export function MobileVoiceProvider({ children }: { children: React.ReactNode })
       Boolean(roomCode) &&
       isMobileSpoilerPhaseActive;
 
-    if (!shouldMonitor || Platform.OS === 'web') return;
+    // Android AudioPolicyManager blocks/silences concurrent MediaRecorder alongside WebRTC VOICE_COMMUNICATION
+    // and degrades voice clarity. Mobile speakers are monitored cleanly via peer-assisted Web VAD or host controls.
+    if (!shouldMonitor || Platform.OS === 'web' || Platform.OS === 'android') return;
 
     let cancelled = false;
     let consecutiveFailures = 0;

@@ -66,7 +66,7 @@ export const useVoiceStore = create<VoiceStoreState>((set) => ({
   selectedOutputId: '',
   echoCancellation: true,
   noiseSuppression: true,
-  autoGainControl: true,
+  autoGainControl: false,
   micLevel: 0,
 
   setStatus: (status, error = null) => set({ status, error }),
