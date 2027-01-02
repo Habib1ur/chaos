@@ -3,10 +3,13 @@ import Constants from 'expo-constants';
 import { getCachedItem, getStoredItem, removeStoredItem, setStoredItem } from './storage';
 
 const SERVER_URL_KEY = 'chaos_server_url';
-const PRODUCTION_SERVER_URL = 'https://chaos-xagx.onrender.com';
+const PRODUCTION_SERVER_URL = 'https://chaos-cf-worker.habiburrahman-1-chowdhury.workers.dev';
 
 function detectDefaultServerUrl(): string {
-  const envUrl = process.env.EXPO_PUBLIC_API_URL || process.env.EXPO_PUBLIC_SOCKET_URL;
+  const envUrl =
+    process.env.EXPO_PUBLIC_CF_WORKER_URL ||
+    process.env.EXPO_PUBLIC_API_URL ||
+    process.env.EXPO_PUBLIC_SOCKET_URL;
   if (envUrl && envUrl.trim()) {
     return envUrl.trim().replace(/\/+$/, '');
   }
@@ -31,6 +34,11 @@ function detectDefaultServerUrl(): string {
   }
 
   return 'http://localhost:4000';
+}
+
+export function hasCustomServerUrl(): boolean {
+  const cached = getCachedItem(SERVER_URL_KEY);
+  return Boolean(cached && cached.trim());
 }
 
 export async function hydrateServerUrl(): Promise<string> {

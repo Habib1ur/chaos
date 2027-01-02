@@ -21,6 +21,7 @@ type AnyListener = (...args: unknown[]) => void;
  */
 let realSocket: ChaosSocket | null = null;
 let activeSocketUrl: string | null = null;
+let activeSocketKind: string | null = null;
 let proxyInstance: ChaosSocket | null = null;
 const registeredListeners = new Map<string, Set<AnyListener>>();
 let latestAuthToken: string | null = null;
@@ -50,15 +51,13 @@ function createRealSocket(targetUrl: string): ChaosSocket {
     });
   });
 
-  if (kind === 'render') {
-    sock.on('connect_error', () => {
-      consecutiveSocketErrors += 1;
-      if (consecutiveSocketErrors >= 2) {
-        consecutiveSocketErrors = 0;
-        void probeAndResolveBackend(true);
-      }
-    });
-  }
+  sock.on('connect_error', () => {
+    consecutiveSocketErrors += 1;
+    if (consecutiveSocketErrors >= 2) {
+      consecutiveSocketErrors = 0;
+      void probeAndResolveBackend(true);
+    }
+  });
 
   // Migrate all existing screen listeners onto the new socket
   for (const [ev, set] of registeredListeners.entries()) {
@@ -72,7 +71,8 @@ function createRealSocket(targetUrl: string): ChaosSocket {
 
 function ensureRealSocket(): ChaosSocket {
   const targetUrl = getActiveBackendUrl();
-  if (!realSocket || activeSocketUrl !== targetUrl) {
+  const kind = getActiveBackendKind();
+  if (!realSocket || activeSocketUrl !== targetUrl || activeSocketKind !== kind) {
     if (realSocket) {
       try {
         realSocket.disconnect();
@@ -81,6 +81,7 @@ function ensureRealSocket(): ChaosSocket {
       }
     }
     activeSocketUrl = targetUrl;
+    activeSocketKind = kind;
     realSocket = createRealSocket(targetUrl);
   }
   return realSocket;
@@ -179,6 +180,7 @@ onBackendChanged(() => {
     }
     realSocket = null;
     activeSocketUrl = null;
+    activeSocketKind = null;
   }
   // Immediately spin up new socket and re-attach all active listeners
   ensureRealSocket();
@@ -229,6 +231,7 @@ export function reconnectChaosSocket(): ChaosSocket {
     }
     realSocket = null;
     activeSocketUrl = null;
+    activeSocketKind = null;
   }
   void probeAndResolveBackend(true).then(() => {
     ensureRealSocket();

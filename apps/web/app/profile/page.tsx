@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import { AVATAR_PRESETS, GAME_CATALOG, type RoomInvitePayload } from '@chaos/shared';
 import { apiFetch } from '@/lib/api';
-import { getActiveBackendKind, probeAndResolveBackend } from '@/lib/backendResolver';
+import { getActiveBackendKind, onBackendChanged, probeAndResolveBackend } from '@/lib/backendResolver';
 import { enablePushNotifications, isPushSupported } from '@/lib/push';
 import { useChaosStore, type AuthUser } from '@/stores/useChaosStore';
 import { AvatarBadge } from '@/components/shared/AvatarBadge';
@@ -86,7 +86,7 @@ export default function ProfilePage() {
   const [socialTab, setSocialTab] = useState<'friends' | 'invites'>('friends');
   const [inviteCount, setInviteCount] = useState(0);
   const [pushState, setPushState] = useState<'default' | 'granted' | 'denied' | 'unsupported'>('unsupported');
-  const [backendLabel, setBackendLabel] = useState<'Render' | 'Cloudflare Edge'>('Render');
+  const [backendLabel, setBackendLabel] = useState<'Render' | 'Cloudflare Edge'>('Cloudflare Edge');
   const [checkingServer, setCheckingServer] = useState(false);
   const soundEnabled = useChaosStore((s) => s.soundEnabled);
   const setSoundEnabled = useChaosStore((s) => s.setSoundEnabled);
@@ -99,6 +99,9 @@ export default function ProfilePage() {
       setPushState(Notification.permission);
     }
     setBackendLabel(getActiveBackendKind() === 'cloudflare' ? 'Cloudflare Edge' : 'Render');
+    return onBackendChanged((kind) => {
+      setBackendLabel(kind === 'cloudflare' ? 'Cloudflare Edge' : 'Render');
+    });
   }, []);
 
   useEffect(() => {

@@ -1,6 +1,6 @@
 # Deployment Guide
 
-## 1. Primary Real-Time Server (`apps/server` → Render)
+## 1. Failover Backup Server (`apps/server` → Render)
 - **Build Command**:
   ```bash
   pnpm install --frozen-lockfile && pnpm db:generate && pnpm --filter @chaos/shared build && pnpm --filter @chaos/server build
@@ -18,7 +18,7 @@
   - `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` (for `POST /api/auth/supabase`)
   - Optional: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (Web Push), `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL`
 
-## 2. Failover Backend (`apps/cf-worker` → Cloudflare Workers)
+## 2. Primary Backend (`apps/cf-worker` → Cloudflare Workers)
 ```bash
 cd apps/cf-worker
 npx wrangler login
@@ -51,4 +51,4 @@ pnpm deploy
 - **Security recommendation**: Migrate `apps/mobile/google-services.json` out of git into an EAS File Secret (`GOOGLE_SERVICES_JSON`) and reference `process.env.GOOGLE_SERVICES_JSON` in `app.config.js`.
 
 ## 5. Supabase Keep-Alive
-`.github/workflows/supabase-keepalive.yml` pings Render `/health/db` every 3 days and automatically falls back to Cloudflare Worker `/health/db` if Render is unavailable.
+`.github/workflows/supabase-keepalive.yml` pings Cloudflare Worker `/health/db` every 3 days and automatically falls back to Render `/health/db` if Cloudflare Worker is unavailable.

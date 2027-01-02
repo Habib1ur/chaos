@@ -27,7 +27,7 @@ import { showArcadeAlert } from '../../components/arcade/ArcadeAlertHost';
 import { AvatarBadge } from '../../components/AvatarBadge';
 import { useChaosStore } from '../../stores/useChaosStore';
 import { apiFetch } from '../../lib/api';
-import { getActiveBackendKind } from '../../lib/backendResolver';
+import { getActiveBackendKind, onBackendChanged, type BackendKind } from '../../lib/backendResolver';
 import { getChaosSocket } from '../../lib/socket';
 import { colors } from '../../theme/colors';
 import { triggerHaptic } from '../../lib/feedback';
@@ -126,7 +126,12 @@ export default function ProfileHubScreen() {
   const [joiningInviteId, setJoiningInviteId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const backendKind = getActiveBackendKind();
+  const [backendKind, setBackendKind] = useState<BackendKind>(() => getActiveBackendKind());
+
+  useEffect(() => {
+    setBackendKind(getActiveBackendKind());
+    return onBackendChanged((kind) => setBackendKind(kind));
+  }, []);
 
   useEffect(() => {
     if (user) {
@@ -1196,8 +1201,8 @@ export default function ProfileHubScreen() {
                   <Text style={styles.rowTitle}>Server Connection</Text>
                   <Text style={styles.rowSub}>
                     {backendKind === 'cloudflare'
-                      ? 'Backup: Cloudflare Edge (Auto)'
-                      : 'Primary: Render (Auto)'}
+                      ? 'Primary: Cloudflare Edge (Auto)'
+                      : 'Backup: Render (Auto)'}
                   </Text>
                 </View>
                 <Text style={styles.badgeLime}>AUTO</Text>

@@ -10,11 +10,11 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping CHAOS DB health check (Render with Cloudflare Worker fallback)
+      - name: Ping CHAOS DB health check (Cloudflare Worker primary with Render fallback)
         run: |
-          if curl -fsSL --retry 3 --retry-delay 10 --max-time 45 https://chaos-xagx.onrender.com/health/db; then
-            echo "Render DB keep-alive succeeded."
+          if curl -fsSL --retry 3 --retry-delay 5 --max-time 30 https://chaos-cf-worker.habiburrahman-1-chowdhury.workers.dev/health/db; then
+            echo "Cloudflare Worker DB keep-alive succeeded."
           else
-            echo "Render unavailable; falling back to Cloudflare Worker..."
-            curl -fsSL --retry 3 --retry-delay 5 --max-time 30 https://chaos-cf-worker.habiburrahman-1-chowdhury.workers.dev/health/db
+            echo "Cloudflare Worker unavailable; falling back to Render..."
+            curl -fsSL --retry 3 --retry-delay 10 --max-time 45 https://chaos-xagx.onrender.com/health/db
           fi

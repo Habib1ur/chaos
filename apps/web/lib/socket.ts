@@ -50,15 +50,13 @@ function createRealSocket(targetUrl: string, kind: 'render' | 'cloudflare'): Cha
     }
   });
 
-  if (kind === 'render') {
-    sock.on('connect_error', () => {
-      consecutiveErrors += 1;
-      if (consecutiveErrors >= 2) {
-        consecutiveErrors = 0;
-        void probeAndResolveBackend(true);
-      }
-    });
-  }
+  sock.on('connect_error', () => {
+    consecutiveErrors += 1;
+    if (consecutiveErrors >= 2) {
+      consecutiveErrors = 0;
+      void probeAndResolveBackend(true);
+    }
+  });
 
   for (const [ev, set] of registeredListeners.entries()) {
     for (const fn of set) {
@@ -222,7 +220,7 @@ export function forceCycleChaosSocket(): void {
   sock.connect();
 }
 
-/** Pre-wake Primary (Render) or automatically fail over to Cloudflare Workers. */
+/** Pre-wake Primary (Cloudflare Workers) or automatically fail over to Render. */
 export function warmUpChaosServer() {
   if (typeof window === 'undefined' || warmedUp) return;
   warmedUp = true;
