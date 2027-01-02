@@ -12,6 +12,7 @@ import type {
   UnoPrivateState,
 } from '@chaos/shared';
 import { AUTH_TOKEN_KEY, apiFetch } from '../lib/api';
+import { probeAndResolveBackend } from '../lib/backendResolver';
 import { getServerUrl, hydrateServerUrl, setCustomServerUrl } from '../lib/config';
 import { getChaosSocket, identifySocketWithToken, reconnectChaosSocket } from '../lib/socket';
 import { getStoredItem, removeStoredItem, setStoredItem } from '../lib/storage';
@@ -163,6 +164,7 @@ export const useChaosStore = create<ChaosStoreState>((set, get) => ({
   bootstrap: async () => {
     const resolvedUrl = await hydrateServerUrl();
     set({ serverUrl: resolvedUrl });
+    await probeAndResolveBackend();
 
     const mutedPref = await getStoredItem('chaos_sound_muted');
     if (mutedPref === '1') {

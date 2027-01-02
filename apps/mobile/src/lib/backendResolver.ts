@@ -9,10 +9,22 @@ const CF_BACKUP_URL = (
 
 export type BackendKind = 'render' | 'cloudflare';
 
+const MIN_PRIMARY_API_VERSION = 2;
+
 let activeKind: BackendKind = 'render';
 let resolvedUrl: string | null = null;
 let probePromise: Promise<string> | null = null;
 const listeners: Array<(kind: BackendKind, url: string) => void> = [];
+
+function isLocalDevUrl(url: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+)(:\d+)?(\/|$)/i.test(
+    url
+  );
+}
+
+export function hasResolvedBackend(): boolean {
+  return resolvedUrl !== null;
+}
 
 export function getActiveBackendKind(): BackendKind {
   return activeKind;
@@ -50,7 +62,18 @@ function setActive(kind: BackendKind, url: string): void {
   }
 }
 
-async function isHealthyJson(url: string, timeoutMs = 4500): Promise<boolean> {
+interface HealthResponse {
+  ok?: boolean;
+  service?: string;
+  apiVersion?: number;
+  supabaseAuth?: boolean;
+}
+
+async function isHealthyJson(
+  url: string,
+  timeoutMs = 4500,
+  requireFullCapabilities = false
+): Promise<boolean> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -61,8 +84,15 @@ async function isHealthyJson(url: string, timeoutMs = 4500): Promise<boolean> {
     if (!res.ok) return false;
     const ct = res.headers.get('content-type') || '';
     if (!ct.includes('application/json')) return false;
-    const json = (await res.json()) as { ok?: boolean };
-    return json?.ok === true;
+    const json = (await res.json()) as HealthResponse;
+    if (json?.ok !== true) return false;
+    if (!requireFullCapabilities) return true;
+    if (json.service === 'chaos-cf-worker') return true;
+    return (
+      typeof json.apiVersion === 'number' &&
+      json.apiVersion >= MIN_PRIMARY_API_VERSION &&
+      json.supabaseAuth === true
+    );
   } catch {
     return false;
   } finally {
@@ -71,9 +101,9 @@ async function isHealthyJson(url: string, timeoutMs = 4500): Promise<boolean> {
 }
 
 /**
- * Checks Primary (Render) first. If Render is out of monthly hours
- * (503 / suspended HTML / unreachable), automatically fails over to
- * Cloudflare Workers. Next month when Render resets, switches right back!
+ * Checks Primary (Render) first. If Render is unreachable, out of monthly hours,
+ * running an outdated build, or missing Supabase Auth configuration, automatically
+ * fails over to Cloudflare Workers. Once Render is updated and ready, switches right back!
  */
 export async function probeAndResolveBackend(force = false): Promise<string> {
   const primaryUrl = getServerUrl();
@@ -81,25 +111,50 @@ export async function probeAndResolveBackend(force = false): Promise<string> {
     setActive('render', primaryUrl);
     return primaryUrl;
   }
+  if (primaryUrl === CF_BACKUP_URL) {
+    setActive('cloudflare', CF_BACKUP_URL);
+    return CF_BACKUP_URL;
+  }
   if (probePromise && !force) return probePromise;
 
-  probePromise = (async () => {
-    const renderOk = await isHealthyJson(primaryUrl, 4500);
+  const currentProbe = (async () => {
+    const localDev = isLocalDevUrl(primaryUrl);
+    const renderOk = await isHealthyJson(primaryUrl, 4500, !localDev);
     if (renderOk) {
       setActive('render', primaryUrl);
       return primaryUrl;
     }
-    const cfOk = await isHealthyJson(CF_BACKUP_URL, 5000);
+    const cfOk = await isHealthyJson(CF_BACKUP_URL, 5000, false);
     if (cfOk) {
       setActive('cloudflare', CF_BACKUP_URL);
       return CF_BACKUP_URL;
     }
+    if (!localDev && (await isHealthyJson(primaryUrl, 2500, false))) {
+      setActive('render', primaryUrl);
+      return primaryUrl;
+    }
     return getActiveBackendUrl();
   })();
+  probePromise = currentProbe;
 
   try {
-    return await probePromise;
+    return await currentProbe;
   } finally {
-    probePromise = null;
+    if (probePromise === currentProbe) {
+      probePromise = null;
+    }
   }
+}
+
+export async function failoverToBackupBackend(): Promise<string | null> {
+  if (!CF_BACKUP_URL) return null;
+  const primaryUrl = getServerUrl();
+  if (isLocalDevUrl(primaryUrl)) return null;
+  if (getActiveBackendUrl() === CF_BACKUP_URL) return null;
+  const cfOk = await isHealthyJson(CF_BACKUP_URL, 5000, false);
+  if (cfOk) {
+    setActive('cloudflare', CF_BACKUP_URL);
+    return CF_BACKUP_URL;
+  }
+  return null;
 }

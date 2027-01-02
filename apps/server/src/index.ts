@@ -56,6 +56,8 @@ export function createChaosServer() {
     res.json({
       ok: true,
       service: 'chaos-server',
+      apiVersion: 2,
+      supabaseAuth: Boolean(env.SUPABASE_URL?.trim() && env.SUPABASE_SERVICE_ROLE_KEY?.trim()),
       uptimeSeconds: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
     });

@@ -1,4 +1,9 @@
-import { getActiveBackendUrl, probeAndResolveBackend } from './backendResolver';
+import {
+  failoverToBackupBackend,
+  getActiveBackendUrl,
+  hasResolvedBackend,
+  probeAndResolveBackend,
+} from './backendResolver';
 import { getStoredItem } from './storage';
 
 export const AUTH_TOKEN_KEY = 'chaos_auth_token';
@@ -22,7 +27,7 @@ async function fetchWithTimeout(
 
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = await getStoredItem(AUTH_TOKEN_KEY);
-  let baseUrl = getActiveBackendUrl();
+  let baseUrl = hasResolvedBackend() ? getActiveBackendUrl() : await probeAndResolveBackend();
 
   const doFetch = (url: string) =>
     fetchWithTimeout(`${url}${path}`, {
@@ -35,17 +40,33 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     });
 
   let res: Response;
+  let firstRes: Response | null = null;
+  let firstWasJson = false;
   try {
-    res = await doFetch(baseUrl);
-    const ct = res.headers.get('content-type') || '';
-    if (res.status >= 500 || (res.status !== 204 && !ct.includes('application/json'))) {
-      throw new Error(`Upstream unavailable (${res.status})`);
+    const candidate = await doFetch(baseUrl);
+    const ct = candidate.headers.get('content-type') || '';
+    const isJson = candidate.status === 204 || ct.includes('application/json');
+    if (candidate.status >= 500 || !isJson) {
+      firstRes = candidate;
+      firstWasJson = isJson;
+      throw new Error(`Upstream unavailable (${candidate.status})`);
     }
+    res = candidate;
   } catch {
-    const resolved = await probeAndResolveBackend(true);
+    let resolved = await probeAndResolveBackend(true);
+    if (resolved === baseUrl) {
+      const backup = await failoverToBackupBackend();
+      if (backup) resolved = backup;
+    }
     if (resolved !== baseUrl) {
       baseUrl = resolved;
-      res = await doFetch(baseUrl);
+      try {
+        res = await doFetch(baseUrl);
+      } catch {
+        throw new Error('Could not reach CHAOS server.');
+      }
+    } else if (firstRes && firstWasJson) {
+      res = firstRes;
     } else {
       throw new Error('Could not reach CHAOS server.');
     }
